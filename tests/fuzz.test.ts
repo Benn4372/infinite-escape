@@ -1,0 +1,52 @@
+// Generator fuzzing: 10,000 rooms across random seeds and room numbers 1-300.
+// Every room must be fair, fallbacks must be rare, and the mechanic mix must
+// stay varied. A failing case prints its seed so it can be replayed.
+
+import { describe, expect, it } from 'vitest';
+import { generateRoom } from '../src/generator/generate';
+import { validateRoom } from '../src/generator/solver';
+import { Rng } from '../src/core/rng';
+import type { RecentRoom } from '../src/core/types';
+
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+const ROOMS = Number(env.FUZZ_ROOMS ?? 10_000);
+
+describe('generator fuzz', () => {
+  it(`builds ${ROOMS} fair rooms`, () => {
+    const rng = new Rng(20261209);
+    let fallbacks = 0;
+    let attempts = 0;
+    const mechanicCounts = new Map<string, number>();
+    const areaCounts = new Map<number, number>();
+    const failures: string[] = [];
+    let maxMs = 0;
+
+    for (let i = 0; i < ROOMS; i++) {
+      const runSeed = rng.nextU32();
+      const roomNumber = rng.range(1, 300);
+      const recent: RecentRoom[] = [];
+      const t0 = performance.now();
+      const room = generateRoom(runSeed, roomNumber, recent);
+      maxMs = Math.max(maxMs, performance.now() - t0);
+      const report = validateRoom(room);
+      if (!report.fair) failures.push(`runSeed=${runSeed} room=${roomNumber}: ${report.problems.join('; ')}`);
+      if (room.fallback) fallbacks++;
+      attempts += room.attempts;
+      for (const m of room.mechanics) mechanicCounts.set(m, (mechanicCounts.get(m) ?? 0) + 1);
+      areaCounts.set(room.areas.length, (areaCounts.get(room.areas.length) ?? 0) + 1);
+    }
+
+    console.log(
+      `rooms=${ROOMS} fallbacks=${fallbacks} (${((100 * fallbacks) / ROOMS).toFixed(2)}%) avgAttempts=${(attempts / ROOMS).toFixed(2)} slowest=${maxMs.toFixed(1)}ms`,
+    );
+    console.log('mechanics', Object.fromEntries(mechanicCounts), 'areas', Object.fromEntries(areaCounts));
+
+    expect(failures.slice(0, 5)).toEqual([]);
+    expect(fallbacks / ROOMS).toBeLessThan(0.01);
+    expect(attempts / ROOMS).toBeLessThan(3);
+    // Every mechanic should show up in a meaningful share of rooms.
+    for (const m of ['combination-lock', 'key-lock', 'hidden-object']) {
+      expect((mechanicCounts.get(m) ?? 0) / ROOMS).toBeGreaterThan(0.2);
+    }
+  });
+});
