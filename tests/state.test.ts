@@ -81,7 +81,7 @@ describe('save service', () => {
     const data = JSON.stringify({ schema: 1, savedAt: 0, state: old });
     const migrated = decodeSave(JSON.stringify({ sum: hashString(data), data }));
     expect(migrated?.roomNumber).toBe(7);
-    expect(migrated?.room?.generatorVersion).toBe(5);
+    expect(migrated?.room?.generatorVersion).toBe(6);
     expect(migrated?.roomState?.currentArea).toBe(migrated?.room?.startArea);
   });
 

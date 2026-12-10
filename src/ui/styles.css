@@ -552,3 +552,12 @@ button.item.used {
     grid-template-columns: repeat(5, 1fr);
   }
 }
+
+.credits {
+  font-size: 0.8rem;
+  margin: 8px 0 0;
+}
+
+.credits a {
+  color: inherit;
+}

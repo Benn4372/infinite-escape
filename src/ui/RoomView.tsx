@@ -1,7 +1,8 @@
 import { exitsFrom, isConnectorOpen, locksOn, partKey } from '../core/play';
 import type { GameAction } from '../core/state';
 import type { Room, RoomObject, RoomState } from '../core/types';
-import { boxFor, ObjectArt, plaqueFor, propLine, type Box, type FixtureLook } from './ObjectArt';
+import { variantOf, WALKWAY_DOOR } from './glitchArt';
+import { boxFor, ObjectArt, Padlock, PieceImage, plaqueFor, propLine, type Box, type FixtureLook } from './ObjectArt';
 import { PROP_W, PropArt } from './Props';
 import { FLOOR_Y, LAB, slotCenter, STAGE_H, STAGE_W } from './theme';
 
@@ -85,8 +86,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
         if (!target) return null;
         const right = target.column > area.column;
         const open = isConnectorOpen(rs, connector);
-        const x = right ? STAGE_W - 120 : 20;
-        const b: Box = { x, y: FLOOR_Y - 360, w: 100, h: 360 };
+        const b: Box = { x: right ? STAGE_W - 140 : 10, y: FLOOR_Y - 300, w: 130, h: 300 };
         const go = () =>
           open
             ? dispatch({ type: 'play', action: { type: 'move', areaId: to } })
@@ -95,13 +95,9 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
         return (
           <g class="hotspot" tabIndex={0} role="button" aria-label={label} key={connector.id} {...activate(go)}>
             <FocusRing b={b} />
-            <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={open ? LAB.dark : LAB.mid} stroke={LAB.dark} stroke-width="4" />
-            {!open && (
-              <g aria-hidden="true">
-                <rect x={b.x + 30} y={b.y + 160} width="40" height="32" rx="4" fill={LAB.light} stroke={LAB.dark} stroke-width="4" />
-                <path d={`M${b.x + 38} ${b.y + 160} v-12 a12 12 0 0 1 24 0 v12`} fill="none" stroke={LAB.dark} stroke-width="5" />
-              </g>
-            )}
+            <PieceImage piece={WALKWAY_DOOR} r={b} />
+            {open && <rect x={b.x + b.w * 0.14} y={b.y + b.h * 0.08} width={b.w * 0.72} height={b.h * 0.9} fill={LAB.dark} opacity="0.85" />}
+            {!open && <Padlock x={b.x + b.w * 0.5} y={b.y + b.h * 0.52} s={1.2} />}
             {/* Always-visible chevron: touch has no hover. */}
             <path
               d={right ? `M${b.x + 36} ${b.y - 58} l28 22 l-28 22` : `M${b.x + 64} ${b.y - 58} l-28 22 l28 22`}
@@ -139,6 +135,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
               open={open}
               lock={fixtureLook(room, o)}
               frame={o.frame}
+              variant={variantOf(o.id)}
               searched={o.searchable ? Array.from({ length: o.parts }, (_, p) => rs.searched.includes(partKey(o.id, p))) : undefined}
               fixtures={o.kind === 'exit-door' ? locksOn(room, o).map((l) => ({ look: l.kind === 'code' ? 'keypad' : l.fixture, open: rs.openedLocks.includes(l.id) })) : undefined}
             />

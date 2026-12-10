@@ -23,8 +23,9 @@ export function layersUsed(kind: ObjectKind): Layer[] {
 
 /** Searchable parts: drawers, shelves, the pot. */
 export const PARTS: Partial<Record<ObjectKind, number>> = {
-  desk: 3,
-  workbench: 2,
+  // Must match the drawers painted on each piece (src/ui/glitchArt.ts).
+  desk: 2,
+  workbench: 1,
   bookshelf: 4,
   plant: 1,
 };

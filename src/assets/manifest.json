@@ -1,0 +1,17 @@
+{
+  "assets": [
+    {
+      "name": "Glitch furniture (17 pieces: cabinets, desk, bookcases, vase, barrel, strongbox, stove, shelf, doors)",
+      "files": "public/art/glitch/*.svg",
+      "author": "Tiny Speck",
+      "source": "https://opengameart.org/content/glitch-furniture-svg",
+      "license": "CC0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "credit": "Furniture art from Glitch by Tiny Speck",
+      "creditUrl": "https://www.glitchthegame.com/",
+      "retrieved": "2026-12-10",
+      "archive": "furniture.7z, sha256 a0072f925100c8b0f77ba34e7a3d0fce341d7d4631917ea120674044f67ce29d",
+      "notes": "Unmodified SVGs. Checked on import: no scripts, event handlers, external links or entities; embedded images are data URIs only."
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { emptyState, reduce, type GameAction, type GameState } from '../core/state';
 import { browserStorage, claimWriterLock, loadSave, SaveService, type LoadResult } from '../save/saveService';
 import { ClueText } from './ClueView';
+import manifest from '../assets/manifest.json';
 import { CloseUp } from './CloseUp';
 import { ItemButtons } from './Items';
 import { RoomView } from './RoomView';
@@ -142,6 +143,13 @@ export function App() {
             </select>
           </label>
           {notice && <p class="notice">{notice}</p>}
+          <p class="credits quiet">
+            {manifest.assets.map((m) => (
+              <span key={m.name}>
+                <a href={m.creditUrl} target="_blank" rel="noopener noreferrer">{m.credit}</a> ({m.license}).{' '}
+              </span>
+            ))}
+          </p>
         </div>
       </main>
     );

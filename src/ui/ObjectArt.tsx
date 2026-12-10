@@ -2,6 +2,7 @@
 // chosen free asset family later; layout, hit areas and clue plaques stay.
 
 import type { Frame, ObjectKind } from '../core/types';
+import { fitRect, fracRect, pieceFor, pieceUrl, type Piece } from './glitchArt';
 import { FLOOR_Y, LAB } from './theme';
 
 export interface Shape {
@@ -12,25 +13,25 @@ export interface Shape {
 }
 
 export const SHAPES: Record<ObjectKind, Shape> = {
-  'exit-door': { w: 200, h: 470, wall: false },
-  cabinet: { w: 160, h: 290, wall: false },
-  locker: { w: 120, h: 390, wall: false },
-  safe: { w: 160, h: 170, wall: false },
-  toolbox: { w: 150, h: 100, wall: false },
-  'filing-cabinet': { w: 130, h: 270, wall: false },
-  crate: { w: 165, h: 150, wall: false },
-  desk: { w: 190, h: 165, wall: false },
-  plant: { w: 110, h: 210, wall: false },
-  bookshelf: { w: 170, h: 370, wall: false },
-  workbench: { w: 190, h: 175, wall: false },
-  'specimen-tank': { w: 150, h: 310, wall: false },
+  'exit-door': { w: 220, h: 280, wall: false },
+  cabinet: { w: 158, h: 200, wall: false },
+  locker: { w: 190, h: 235, wall: false },
+  safe: { w: 161, h: 105, wall: false },
+  toolbox: { w: 136, h: 170, wall: false },
+  'filing-cabinet': { w: 183, h: 225, wall: false },
+  crate: { w: 123, h: 120, wall: false },
+  desk: { w: 185, h: 109, wall: false },
+  plant: { w: 86, h: 190, wall: false },
+  bookshelf: { w: 191, h: 250, wall: false },
+  workbench: { w: 170, h: 125, wall: false },
+  'specimen-tank': { w: 176, h: 250, wall: false },
   // Up to 148% for order puzzles: 120 wide stays inside one 192-unit slot.
   painting: { w: 120, h: 90, wall: true },
   poster: { w: 140, h: 190, wall: true },
   clock: { w: 140, h: 140, wall: true },
   whiteboard: { w: 180, h: 150, wall: true },
-  'wall-shelf': { w: 180, h: 20, wall: true },
-  'wall-panel': { w: 160, h: 120, wall: true },
+  'wall-shelf': { w: 180, h: 24, wall: true },
+  'wall-panel': { w: 111, h: 140, wall: true },
 };
 
 const WALL_CENTER_Y = 330;
@@ -69,7 +70,8 @@ export function plaqueFor(kind: ObjectKind, b: Box): Box {
 
 /** The line props stand on, for objects that can hold them. */
 export function propLine(kind: ObjectKind, b: Box): { y: number; x0: number; x1: number } {
-  if (kind === 'wall-shelf') return { y: b.y, x0: b.x + 10, x1: b.x + b.w - 10 };
+  // Props stand on the plank, below the shelf's brackets.
+  if (kind === 'wall-shelf') return { y: b.y + b.h * 0.62, x0: b.x + 10, x1: b.x + b.w - 10 };
   return { y: b.y, x0: b.x + 14, x1: b.x + b.w - 14 };
 }
 
@@ -136,6 +138,8 @@ export interface ArtProps {
   searched?: boolean[];
   /** Exit door: its real locks, so the room view matches the close-up. */
   fixtures?: { look: FixtureLook; open: boolean }[];
+  /** Which art variant to use (from the object's id), so both views agree. */
+  variant?: number;
 }
 
 /** A small mark showing a lock is open, the same idea as the close-up's "open" tag. */
@@ -159,7 +163,98 @@ function PaintingFrame({ b, frame }: { b: Box; frame?: Frame }) {
   );
 }
 
-export function ObjectArt({ kind, box: b, open, lock, frame, searched, fixtures }: ArtProps) {
+/** Where a searchable object's parts are, in a given box. Shared by room view and close-up. */
+export function partBoxes(kind: ObjectKind, box: Box, count: number, variant = 0): Box[] {
+  const piece = pieceFor(kind, variant);
+  const parts = piece?.parts;
+  const b = piece ? fitRect(piece, box) : box;
+  if (parts) return Array.from({ length: count }, (_, i) => fracRect(b, parts[Math.min(i, parts.length - 1)] as NonNullable<Piece['parts']>[number]));
+  return Array.from({ length: count }, (_, i) => ({ x: b.x + b.w * 0.6, y: b.y + (b.h / count) * i, w: b.w * 0.35, h: b.h / count - 4 }));
+}
+
+/** Where a container's door is, in a given box. */
+export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
+  const piece = pieceFor(kind, variant);
+  const d = piece?.door;
+  const b = piece ? fitRect(piece, box) : box;
+  return d ? fracRect(b, d) : { x: b.x + 12, y: b.y + 12, w: b.w - 24, h: b.h - 24 };
+}
+
+/** Where a lock fixture sits, in a given box. */
+export function lockPoint(kind: ObjectKind, box: Box, variant = 0): { x: number; y: number } {
+  const piece = pieceFor(kind, variant);
+  const l = piece?.lock;
+  const b = piece ? fitRect(piece, box) : box;
+  return l ? { x: b.x + b.w * l.x, y: b.y + b.h * l.y } : { x: b.x + b.w - 34, y: b.y + b.h / 2 };
+}
+
+/** A Glitch piece drawn into a rectangle, cropped to its painted area. */
+export function PieceImage({ piece, r }: { piece: Piece; r: Box }) {
+  const [x0, y0, x1, y1] = piece.crop;
+  return (
+    <svg x={r.x} y={r.y} width={r.w} height={r.h} viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} preserveAspectRatio="none" overflow="visible">
+      <image href={pieceUrl(piece)} x="0" y="0" width={piece.size[0]} height={piece.size[1]} />
+    </svg>
+  );
+}
+
+function PieceArt({ piece, kind, box, open, lock, searched, fixtures, variant = 0 }: ArtProps & { piece: Piece }) {
+  const wall = SHAPES[kind].wall;
+  const b = fitRect(piece, box);
+  const s = Math.max(0.6, Math.min(1.6, b.h / 220));
+  const lp = lockPoint(kind, box, variant);
+  return (
+    <g>
+      {!wall && <ellipse cx={b.x + b.w / 2} cy={FLOOR_Y + 4} rx={b.w * 0.5} ry="11" fill={LAB.dark} opacity="0.18" />}
+      <PieceImage piece={piece} r={b} />
+      {/* Searched drawers and shelves show as dark openings, in both views. */}
+      {searched?.map((done, i) => {
+        if (!done) return null;
+        const r = partBoxes(kind, box, searched.length, variant).at(i) as Box;
+        // The vase opens as an oval; drawers and shelves as rectangles.
+        return kind === 'plant' ? (
+          <ellipse key={i} cx={r.x + r.w / 2} cy={r.y + r.h / 2} rx={r.w / 2} ry={r.h / 2} fill={LAB.dark} opacity="0.85" />
+        ) : (
+          <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} rx="3" fill={LAB.dark} opacity="0.82" />
+        );
+      })}
+      {open && kind !== 'exit-door' && (() => {
+        const d = doorBox(kind, box, variant);
+        return kind === 'crate' ? (
+          <ellipse cx={d.x + d.w / 2} cy={d.y + d.h / 2} rx={d.w / 2} ry={d.h / 2} fill={LAB.dark} opacity="0.92" />
+        ) : (
+          <rect x={d.x} y={d.y} width={d.w} height={d.h} rx="3" fill={LAB.dark} opacity="0.9" />
+        );
+      })()}
+      {open && kind === 'exit-door' && <rect x={b.x + b.w * 0.12} y={b.y + b.h * 0.06} width={b.w * 0.76} height={b.h * 0.92} fill={LAB.dark} />}
+      {!open && lock === 'keypad' && <Keypad x={lp.x} y={lp.y} s={s} />}
+      {!open && lock === 'keyhole' && <Keyhole x={lp.x} y={lp.y} s={s} />}
+      {!open && lock === 'padlock' && <Padlock x={lp.x} y={lp.y} s={s} />}
+      {!open && lock === 'screws' && <Screws b={doorBox(kind, box, variant)} />}
+      {!open && lock === 'nails' && [0.25, 0.5, 0.75].map((f) => <circle key={f} cx={b.x + b.w * f} cy={b.y + b.h * 0.08} r={4 * s} fill={LAB.dark} />)}
+      {!open &&
+        kind === 'exit-door' &&
+        (fixtures ?? []).map((f, i) => {
+          const fx = b.x + b.w * (i % 2 ? 0.68 : 0.36);
+          const fy = b.y + b.h * (0.32 + Math.floor(i / 2) * 0.24);
+          return (
+            <g key={i}>
+              {f.look === 'keypad' ? <Keypad x={fx} y={fy} s={s * 0.7} /> : f.look === 'padlock' ? <Padlock x={fx} y={fy} s={s * 0.8} /> : <Keyhole x={fx} y={fy} s={s * 0.8} />}
+              {f.open && <OpenMark x={fx} y={fy} />}
+            </g>
+          );
+        })}
+    </g>
+  );
+}
+
+export function ObjectArt(props: ArtProps) {
+  const piece = pieceFor(props.kind, props.variant);
+  if (piece) return <PieceArt {...props} piece={piece} />;
+  return <FlatArt {...props} />;
+}
+
+function FlatArt({ kind, box: b, open, lock, frame, searched, fixtures }: ArtProps) {
   const s = SHAPES[kind];
   const shadow = s.wall ? null : <ellipse cx={b.x + b.w / 2} cy={FLOOR_Y + 4} rx={b.w * 0.55} ry="12" fill={LAB.dark} opacity="0.18" />;
   const body = (fill: string = LAB.mid) => <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="6" fill={fill} {...stroke} />;

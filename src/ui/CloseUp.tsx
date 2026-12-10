@@ -9,8 +9,9 @@ import { holderOf, locksOn, objectById, partKey } from '../core/play';
 import type { GameAction, GameState } from '../core/state';
 import type { Clue, CodeLock, Lock, ObjectKind, Room, RoomObject, RoomState } from '../core/types';
 import { ClueSvg } from './ClueView';
-import { Keyhole, Keypad as KeypadArt, ObjectArt, Padlock, SHAPES, type Box } from './ObjectArt';
+import { doorBox, Keyhole, Keypad as KeypadArt, lockPoint, ObjectArt, Padlock, partBoxes as partBoxesFor, PieceImage, SHAPES, type Box } from './ObjectArt';
 import { PropArt, PROP_W } from './Props';
+import { variantOf, WALKWAY_DOOR } from './glitchArt';
 import { ItemButtons } from './Items';
 import { ItemArt, NoteArt } from './Things';
 import { LAB } from './theme';
@@ -25,24 +26,24 @@ interface Props {
 }
 
 const DESCRIPTIONS: Record<ObjectKind, string> = {
-  'exit-door': 'A heavy steel door. The way out.',
-  cabinet: 'A steel cabinet with two doors.',
-  desk: 'A metal desk with a stack of drawers.',
-  locker: 'A narrow staff locker, dented at the bottom.',
-  safe: 'A squat floor safe.',
-  toolbox: 'A tin toolbox with a stiff clasp.',
+  'exit-door': 'A heavy wooden door. The way out.',
+  cabinet: 'A wooden cabinet with two doors.',
+  desk: 'A roll-top desk with deep drawers.',
+  locker: 'A tall mahogany cabinet.',
+  safe: 'A mahogany strongbox with a brass slot.',
+  toolbox: 'A small white cupboard.',
   painting: 'A framed landscape: hills and a pale sky.',
-  poster: 'A safety poster, curling at the corners.',
+  poster: 'A notice, curling at the corners.',
   clock: 'A wall clock. It stopped some time ago.',
-  whiteboard: 'A whiteboard, wiped but not quite clean.',
-  plant: 'A potted plant that has seen better days.',
-  bookshelf: 'Shelves of binders and lab manuals.',
-  crate: 'A wooden shipping crate.',
-  'specimen-tank': 'A tall specimen tank. Something pale floats inside.',
-  workbench: 'A workbench scarred with burns and scratches.',
-  'filing-cabinet': 'A filing cabinet.',
-  'wall-shelf': 'A narrow shelf bolted to the wall.',
-  'wall-panel': 'A ventilation panel set into the wall.',
+  whiteboard: 'A board with something chalked on it.',
+  plant: 'A vase of pale roses.',
+  bookshelf: 'A bookcase, mostly empty.',
+  crate: 'An old barrel with a wooden lid.',
+  'specimen-tank': 'A cast-iron wood stove, long gone cold.',
+  workbench: 'A small side table with one drawer.',
+  'filing-cabinet': 'A tall white cabinet.',
+  'wall-shelf': 'A wooden shelf on the wall.',
+  'wall-panel': 'A steel cabinet fixed to the wall.',
 };
 
 function hot(label: string, onClick: () => void) {
@@ -303,8 +304,8 @@ export function CloseUp({ state, dispatch }: Props) {
     scene = (
       <>
         <g {...hot(open ? 'Go through the door' : 'Locked door', () => (open ? play({ type: 'move', areaId: otherId }) : lock ? useLock(lock) : undefined))}>
-          <rect x="330" y="40" width="340" height={FLOOR - 40} fill={open ? LAB.dark : LAB.mid} stroke={LAB.dark} stroke-width="6" />
-          <circle cx="400" cy="330" r="14" fill={LAB.light} stroke={LAB.dark} stroke-width="4" />
+          <PieceImage piece={WALKWAY_DOOR} r={{ x: 330, y: 40, w: 340, h: FLOOR - 40 }} />
+          {open && <rect x={330 + 340 * 0.14} y={40 + (FLOOR - 40) * 0.08} width={340 * 0.72} height={(FLOOR - 40) * 0.9} fill={LAB.dark} opacity="0.85" />}
         </g>
         {lock && <Fixture lock={lock} x={590} y={300} open={open} onUse={() => useLock(lock)} />}
       </>
@@ -344,15 +345,15 @@ export function CloseUp({ state, dispatch }: Props) {
             })}
           >
             {/* Screws and nails are drawn as part of the object; keypads and keyholes are their own fixtures. */}
-            <ObjectArt kind={o.kind} box={b} open={opened} lock={lock?.kind === 'item' && (lock.fixture === 'screws' || lock.fixture === 'nails') ? lock.fixture : null} />
+            <ObjectArt kind={o.kind} box={b} open={opened} variant={variantOf(o.id)} lock={lock?.kind === 'item' && (lock.fixture === 'screws' || lock.fixture === 'nails') ? lock.fixture : null} />
           </g>
           <PropsOn room={room} o={o} b={b} line={b.y} />
-          {opened && <Pickups room={room} rs={rs} o={o} x={b.x + 12} y={b.y + b.h / 2} w={b.w - 24} dispatch={dispatch} />}
+          {opened && (() => { const d = doorBox(o.kind, b, variantOf(o.id)); return <Pickups room={room} rs={rs} o={o} x={d.x} y={d.y + d.h / 2} w={d.w} dispatch={dispatch} />; })()}
           {lock && !opened && (
             <Fixture
               lock={lock}
-              x={lock.kind === 'item' && (lock.fixture === 'screws' || lock.fixture === 'nails') ? b.x + b.w / 2 : b.x + b.w - 50}
-              y={lock.kind === 'item' && lock.fixture === 'nails' ? b.y + 20 : lock.kind === 'item' && lock.fixture === 'screws' ? b.y + b.h / 2 : b.y + b.h / 2}
+              x={lockPoint(o.kind, b, variantOf(o.id)).x}
+              y={lockPoint(o.kind, b, variantOf(o.id)).y}
               open={rs.openedLocks.includes(lock.id)}
               onUse={() => useLock(lock)}
             />
@@ -362,41 +363,15 @@ export function CloseUp({ state, dispatch }: Props) {
     } else if (o.searchable) {
       const b = fitBox(o.kind, 560, 470);
       const parts = Array.from({ length: o.parts }, (_, p) => p);
-      let partBoxes: Box[] = [];
-      if (o.kind === 'desk' || o.kind === 'workbench') {
-        const dw = 200;
-        const top = b.y + 50;
-        const dh = (b.h - 60) / o.parts;
-        partBoxes = parts.map((p) => ({ x: b.x + b.w - dw - 30, y: top + p * dh, w: dw, h: dh - 8 }));
-      } else if (o.kind === 'bookshelf') {
-        partBoxes = parts.map((p) => ({ x: b.x + 10, y: b.y + 10 + (p * b.h) / o.parts, w: b.w - 20, h: b.h / o.parts - 20 }));
-      } else {
-        // The soil at the top of the pot.
-        partBoxes = [{ x: b.x + b.w * 0.2, y: b.y + b.h * 0.5, w: b.w * 0.6, h: Math.max(70, b.h * 0.16) }];
-      }
+      const partBoxes: Box[] = partBoxesFor(o.kind, b, o.parts, variantOf(o.id));
       const searchedAll = parts.every((p) => rs.searched.includes(partKey(o.id, p)));
-      const what = o.kind === 'bookshelf' ? 'the shelves' : o.kind === 'plant' ? 'the pot' : 'the drawers';
+      const what = o.kind === 'bookshelf' ? 'the shelves' : o.kind === 'plant' ? 'the vase' : 'the drawers';
       const drawers = o.kind === 'desk' || o.kind === 'workbench';
       scene = (
         <>
           {/* Shelves and pots are one big target. Drawers open one at a time, each a full-width target. */}
           <g {...(drawers ? {} : hot(searchedAll ? `${o.name}, searched` : `Search ${what}`, () => (searchedAll ? undefined : play({ type: 'search', objectId: o.id }))))}>
-            <ObjectArt kind={o.kind} box={b} open={false} lock={null} searched={parts.map((p) => rs.searched.includes(partKey(o.id, p)))} />
-            {parts.map((p) => {
-              const pb = partBoxes[p] as Box;
-              const done = rs.searched.includes(partKey(o.id, p));
-              return (
-                <g key={p}>
-                  {/* Drawers show open (dark); shelves and the pot are drawn searched by the object art itself, exactly as in the room view. */}
-                  {o.kind === 'desk' || o.kind === 'workbench' ? (
-                    <rect x={pb.x} y={pb.y} width={pb.w} height={pb.h} fill={done ? LAB.dark : LAB.mid} stroke={LAB.dark} stroke-width="4" />
-                  ) : (
-                    <rect x={pb.x} y={pb.y} width={pb.w} height={pb.h} fill="transparent" />
-                  )}
-                  {!done && o.kind !== 'bookshelf' && o.kind !== 'plant' && <rect x={pb.x + pb.w / 2 - 24} y={pb.y + pb.h / 2 - 5} width="48" height="10" rx="5" fill={LAB.light} stroke={LAB.dark} stroke-width="3" />}
-                </g>
-              );
-            })}
+            <ObjectArt kind={o.kind} box={b} open={false} lock={null} variant={variantOf(o.id)} searched={parts.map((p) => rs.searched.includes(partKey(o.id, p)))} />
             <rect x={b.x - 20} y={b.y - 20} width={b.w + 40} height={b.h + 40} fill="transparent" />
           </g>
           {drawers &&
@@ -406,7 +381,7 @@ export function CloseUp({ state, dispatch }: Props) {
               if (done) return null;
               return (
                 <g key={`d${p}`} {...hot(`Open drawer ${p + 1}`, () => play({ type: 'search', objectId: o.id, part: p }))}>
-                  <rect x={b.x} y={pb.y - 2} width={b.w} height={pb.h + 4} fill="transparent" />
+                  <rect x={pb.x - 10} y={pb.y - 10} width={pb.w + 20} height={pb.h + 20} fill="transparent" />
                 </g>
               );
             })}
@@ -424,7 +399,7 @@ export function CloseUp({ state, dispatch }: Props) {
       const b = fitBox(o.kind, o.kind === 'wall-shelf' ? 700 : 560, o.kind === 'wall-shelf' ? 40 : 460, scale);
       scene = (
         <>
-          <ObjectArt kind={o.kind} box={b} open={false} lock={null} frame={o.frame} />
+          <ObjectArt kind={o.kind} box={b} open={false} lock={null} frame={o.frame} variant={variantOf(o.id)} />
           <Surface room={room} o={o} b={b} />
           <PropsOn room={room} o={o} b={b} line={b.y} />
         </>
@@ -446,8 +421,8 @@ export function CloseUp({ state, dispatch }: Props) {
           </button>
         </header>
         <svg class="closeup-scene" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Close-up of the ${title.toLowerCase()}`}>
-          <rect x="0" y="0" width={W} height={FLOOR} fill={LAB.wall} />
-          <rect x="0" y={FLOOR} width={W} height={H - FLOOR} fill={LAB.mid} />
+          <rect x={-W} y="0" width={W * 3} height={FLOOR} fill={LAB.wall} />
+          <rect x={-W} y={FLOOR} width={W * 3} height={H - FLOOR} fill={LAB.mid} />
           {scene}
         </svg>
         <p class="caption">{caption}</p>

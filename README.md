@@ -43,13 +43,18 @@ Done:
 - UI: room view (no map or area names), hands-on close-ups (`src/ui/CloseUp.tsx`), keypads,
   item and notes tray, phone portrait and landscape layouts, reduced motion,
   text size.
-- Placeholder art drawn in the lab palette (`src/ui/ObjectArt.tsx`). It is
-  replaced by the chosen free asset family later; hit areas and clue plaques
-  stay the same.
+- Furniture art from the Glitch set by Tiny Speck (CC0): 17 hand-painted SVGs
+  in `public/art/glitch/`, mapped to object kinds in `src/ui/glitchArt.ts`.
+  Each piece's drawers, doors and lock spot are defined there once and used by
+  both the room view and the close-up. Locks, paintings, notice boards and the
+  counting props are still drawn in code. Credits: `src/assets/manifest.json`
+  (shown on the title screen).
+- Dev-only page `artcheck.html` (with `npm run dev`) shows every piece closed
+  and opened with its areas outlined, for lining them up with the art.
 
 Not yet (later milestones): ladders, hatches and elevators; the other five
-mechanics; hints; the tutorial room; save codes; sound; the other two themes;
-offline/Home Screen support; found assets and fonts.
+mechanics; hints; the tutorial room; save codes; sound; themes; offline/Home
+Screen support; fonts; painted versions of locks, paintings and props.
 
 ## Run it
 
@@ -78,10 +83,10 @@ rooms. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v5): 10,000 rooms, 0 unfair, 0 fallbacks, 1.32 attempts
-per room on average, slowest room 39 ms.
+Last run (generator v6): 10,000 rooms, 0 unfair, 0 fallbacks, 1.33 attempts
+per room on average, slowest room 47 ms.
 
-Older saves are migrated (schema 1 to 5): the run keeps its room number and
+Older saves are migrated (schema 1 to 6): the run keeps its room number and
 gets a fresh room in the current format.
 
 ## Build and deploy
