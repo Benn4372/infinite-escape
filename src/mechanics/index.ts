@@ -1,10 +1,12 @@
 // Mechanic registry: pure logic metadata, no UI imports.
 //
-// Milestone 1 ships three mechanics. Each records the generator version that
-// introduced it, so adding a mechanic later never reshuffles the picks made
-// for rooms built by an older generator version.
+// Each mechanic records the generator version that introduced it, so adding
+// one later never reshuffles the picks made by an older generator version.
+// Generator v2 replaced v1's direct "marker + digit" clues with deductions.
 
-export type MechanicId = 'combination-lock' | 'key-lock' | 'hidden-object';
+export type MechanicId = 'count-code' | 'legend-code' | 'order-code' | 'key-lock' | 'hidden-object';
+
+export type LockMechanic = 'count-code' | 'legend-code' | 'order-code' | 'key-lock';
 
 export interface MechanicInfo {
   id: MechanicId;
@@ -17,13 +19,19 @@ export interface MechanicInfo {
 }
 
 export const MECHANICS: MechanicInfo[] = [
-  { id: 'combination-lock', introducedIn: 1, minRoom: 1, weight: 10, cost: 2 },
-  { id: 'key-lock', introducedIn: 1, minRoom: 1, weight: 10, cost: 1 },
+  { id: 'count-code', introducedIn: 2, minRoom: 1, weight: 10, cost: 2 },
+  { id: 'order-code', introducedIn: 2, minRoom: 1, weight: 10, cost: 3 },
+  { id: 'legend-code', introducedIn: 2, minRoom: 4, weight: 10, cost: 3 },
+  { id: 'key-lock', introducedIn: 1, minRoom: 1, weight: 7, cost: 1 },
   { id: 'hidden-object', introducedIn: 1, minRoom: 1, weight: 10, cost: 1 },
 ];
 
 export function mechanicsFor(generatorVersion: number, roomNumber: number): MechanicInfo[] {
   return MECHANICS.filter((m) => m.introducedIn <= generatorVersion && m.minRoom <= roomNumber);
+}
+
+export function mechanicCost(id: string): number {
+  return MECHANICS.find((m) => m.id === id)?.cost ?? 0;
 }
 
 /** Lower the weight of mechanics used in recent rooms, never below 2. */

@@ -14,8 +14,14 @@ Done:
 
 - Seeded generator (`src/generator/generate.ts`): backward chaining from the
   exit door, rooms of 1 to 3 areas joined by walkways, locked walkways.
-- Three mechanics: combination locks (code split across marked clues), key
-  locks, hidden objects (search).
+- Puzzles follow one rule: clicking everything gives the pieces, never the
+  answer. Every code needs a deduction (generator v2):
+  - count: keypad slots are colored; count the props of each color in the area
+  - legend: a note of symbols, decoded with a chart found elsewhere
+  - order: paintings each show a digit; a note says the order to read them in
+  Plus key locks (keys never name their lock) and hidden objects (search).
+- No hover highlight; every object is inspectable. The notes tray holds only
+  notes you picked up.
 - Fairness validation (`src/generator/solver.ts`): a knowledge-aware solver
   that plays through the same `applyAction` as the game, a uniqueness check
   per lock, and a backtracking limit. Failed rooms retry deterministically;
@@ -60,8 +66,11 @@ rooms. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run: 10,000 rooms, 0 unfair, 0 fallbacks, 1.31 attempts per room on
-average, slowest room 3 ms.
+Last run (generator v2): 10,000 rooms, 0 unfair, 0 fallbacks, 1.87 attempts
+per room on average, slowest room 3 ms.
+
+Saves from generator v1 are migrated (schema 1 to 2): the run keeps its room
+number and gets a fresh room in the new puzzle format.
 
 ## Build and deploy
 

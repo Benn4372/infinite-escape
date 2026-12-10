@@ -91,7 +91,16 @@ export function describeContent(room: Room, c: Content): string {
     return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
   }
   const clue = room.clues.find((x) => x.id === c.id);
-  return clue?.kind === 'fragment' ? 'a note with numbers' : 'a scrap of paper';
+  switch (clue?.kind) {
+    case 'symbols':
+      return 'a note covered in symbols';
+    case 'legend':
+      return 'a chart of symbols and numbers';
+    case 'order':
+      return 'a note about some paintings';
+    default:
+      return 'a scrap of paper';
+  }
 }
 
 function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: string, revealed: Content[]): string | null {

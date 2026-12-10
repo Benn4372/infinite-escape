@@ -43,7 +43,8 @@ function Tray({ state }: { state: GameState }) {
   const { room, roomState: rs } = state;
   if (!room || !rs) return null;
   const items = room.items.filter((i) => rs.inventory.includes(i.id));
-  const notes = room.clues.filter((c) => rs.knownClues.includes(c.id) && c.kind === 'fragment');
+  // Only notes she picked up. Things drawn in the room stay in the room: she has to go back and look.
+  const notes = room.clues.filter((c) => rs.pickedUp.includes(c.id));
   return (
     <section class="tray" aria-label="Inventory">
       <div>
@@ -54,8 +55,8 @@ function Tray({ state }: { state: GameState }) {
       </div>
       <div>
         <h3>Notes</h3>
-        {notes.length === 0 ? <p class="quiet">No numbers found yet.</p> : (
-          <ul>{notes.map((c) => <li key={c.id}><ClueText clue={c} /></li>)}</ul>
+        {notes.length === 0 ? <p class="quiet">No notes picked up yet.</p> : (
+          <ul>{notes.map((c) => <li key={c.id}><ClueText clue={c} room={room} /></li>)}</ul>
         )}
       </div>
     </section>

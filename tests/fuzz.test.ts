@@ -39,14 +39,14 @@ describe('generator fuzz', () => {
     console.log(
       `rooms=${ROOMS} fallbacks=${fallbacks} (${((100 * fallbacks) / ROOMS).toFixed(2)}%) avgAttempts=${(attempts / ROOMS).toFixed(2)} slowest=${maxMs.toFixed(1)}ms`,
     );
-    console.log('mechanics', Object.fromEntries(mechanicCounts), 'areas', Object.fromEntries(areaCounts));
+    console.log(`mechanics ${JSON.stringify(Object.fromEntries(mechanicCounts))} areas ${JSON.stringify(Object.fromEntries(areaCounts))}`);
 
     expect(failures.slice(0, 5)).toEqual([]);
     expect(fallbacks / ROOMS).toBeLessThan(0.01);
     expect(attempts / ROOMS).toBeLessThan(3);
     // Every mechanic should show up in a meaningful share of rooms.
-    for (const m of ['combination-lock', 'key-lock', 'hidden-object']) {
-      expect((mechanicCounts.get(m) ?? 0) / ROOMS).toBeGreaterThan(0.2);
+    for (const m of ['count-code', 'order-code', 'legend-code', 'key-lock', 'hidden-object']) {
+      expect((mechanicCounts.get(m) ?? 0) / ROOMS, m).toBeGreaterThan(0.2);
     }
   });
 });

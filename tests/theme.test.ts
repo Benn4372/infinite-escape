@@ -1,6 +1,6 @@
 // Contrast checks for the lab palette (visual design doc, "Color").
 import { describe, expect, it } from 'vitest';
-import { MARKERS } from '../src/core/markers';
+import { COLORS } from '../src/core/markers';
 import { LAB, TEXT_PAIRS } from '../src/ui/theme';
 
 function luminance(hex: string): number {
@@ -27,7 +27,8 @@ describe('lab palette', () => {
     expect(contrast(LAB.wall, LAB.mid)).toBeGreaterThanOrEqual(3);
   });
 
-  it('color-family clue markers reach 3:1 on the light plaque they are drawn on', () => {
-    for (const m of MARKERS.color) expect(contrast(m.color ?? LAB.dark, LAB.light), m.name).toBeGreaterThanOrEqual(3);
+  it('count-puzzle colors reach 3:1 on the keypad (light) and are told apart by shape too', () => {
+    for (const c of COLORS) expect(contrast(c.hex, LAB.light), c.name).toBeGreaterThanOrEqual(3);
+    expect(new Set(COLORS.map((c) => c.glyph)).size).toBe(COLORS.length);
   });
 });

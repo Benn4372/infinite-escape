@@ -1,43 +1,39 @@
-import type { MarkerFamily } from './types';
+import type { OrderRule, PropColor } from './types';
 
-// Slot markers tie a code clue to one slot of one code lock. Every marker has
-// a text name as well as a look, so no clue relies on color alone.
-
-export interface Marker {
-  name: string;
-  /** Short glyph used in the art and in the keypad. */
+// Count puzzles tie keypad slots to colored props. Every color also has its own
+// shape and name, so no clue relies on color alone.
+export interface ColorDef {
+  name: PropColor;
+  /** Drawn color, checked for 3:1 contrast on the lab palette's light and wall. */
+  hex: string;
+  /** Glyph shown on the keypad slot and matching the prop's shape. */
   glyph: string;
-  /** Theme-independent color for the color family; undefined for others. */
-  color?: string;
+  /** Lab prop of this color. */
+  prop: string;
 }
 
-export const MARKERS: Record<MarkerFamily, Marker[]> = {
-  color: [
-    { name: 'red', glyph: '●', color: '#B3261E' },
-    { name: 'blue', glyph: '■', color: '#1D5FA8' },
-    { name: 'green', glyph: '▲', color: '#2E7D32' },
-    { name: 'yellow', glyph: '★', color: '#946600' },
-  ],
-  shape: [
-    { name: 'circle', glyph: '○' },
-    { name: 'square', glyph: '□' },
-    { name: 'triangle', glyph: '△' },
-    { name: 'diamond', glyph: '◇' },
-  ],
-  roman: [
-    { name: 'I', glyph: 'I' },
-    { name: 'II', glyph: 'II' },
-    { name: 'III', glyph: 'III' },
-    { name: 'IV', glyph: 'IV' },
-  ],
+export const COLORS: ColorDef[] = [
+  { name: 'red', hex: '#B3261E', glyph: '●', prop: 'round flask' },
+  { name: 'blue', hex: '#1D5FA8', glyph: '■', prop: 'square jar' },
+  { name: 'green', hex: '#2E6B31', glyph: '▲', prop: 'tall bottle' },
+  { name: 'yellow', hex: '#946600', glyph: '★', prop: 'star-labelled tin' },
+];
+
+export function colorDef(c: PropColor): ColorDef {
+  const d = COLORS.find((x) => x.name === c);
+  if (!d) throw new Error(`unknown color ${c}`);
+  return d;
+}
+
+/** Symbols for legend puzzles: alchemical-style marks a lab would use. */
+export const LEGEND_SYMBOLS = ['☉', '☽', '♀', '♂', '♃', '♄', '☿', '♆', '♇', '⊕'];
+
+export const ORDER_RULE_TEXT: Record<OrderRule, string> = {
+  'small-to-large': 'from the smallest to the largest',
+  'large-to-small': 'from the largest to the smallest',
+  'high-to-low': 'from the one hung highest to the one hung lowest',
+  'low-to-high': 'from the one hung lowest to the one hung highest',
 };
 
-export const FAMILIES: MarkerFamily[] = ['color', 'shape', 'roman'];
-
-export function marker(family: MarkerFamily, slot: number): Marker {
-  const m = MARKERS[family].at(slot);
-  if (!m) throw new Error(`No marker for ${family} slot ${slot}`);
-  return m;
-}
-
-export const KEY_LABELS = ['brass', 'iron', 'silver', 'copper', 'red-tagged', 'blue-tagged'];
+/** Key looks. A key's name never says which lock it opens. */
+export const KEY_NAMES = ['small key', 'heavy key', 'bent key', 'long key', 'tarnished key', 'flat key'];

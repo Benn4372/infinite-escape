@@ -1,7 +1,10 @@
 // Room data model. A room is pure data: the generator produces it, the save
 // stores it whole, and the game and the solver both play it through play.ts.
+//
+// Design rule: clicking everything gives the pieces, never the answer. Every
+// code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 1;
+export const GENERATOR_VERSION = 2;
 
 export type AreaId = string;
 export type LockId = string;
@@ -31,9 +34,6 @@ export interface Connector {
   lockId?: LockId;
 }
 
-/** Families of slot markers that tie code clues to code locks. */
-export type MarkerFamily = 'color' | 'shape' | 'roman';
-
 export type Guard =
   | { type: 'exit'; objectId: ObjectId }
   | { type: 'container'; objectId: ObjectId }
@@ -43,18 +43,34 @@ export interface KeyLock {
   id: LockId;
   kind: 'key';
   guard: Guard;
-  /** Shared by the key and the lock, e.g. "brass". */
-  label: string;
   keyItemId: ItemId;
 }
+
+/** Colors used by count puzzles. Each also has a shape, so color is never the only cue. */
+export type PropColor = 'red' | 'blue' | 'green' | 'yellow';
+
+export type OrderRule = 'small-to-large' | 'large-to-small' | 'high-to-low' | 'low-to-high';
+
+/**
+ * How the code is worked out:
+ * - count: each keypad slot has a color; the digit is how many props of that
+ *   color are in the lock's area.
+ * - legend: a note shows symbols; a wall chart maps symbols to digits.
+ * - order: paintings in one area each show a digit; a note says the order to
+ *   read them in.
+ */
+export type CodeScheme =
+  | { type: 'count'; colors: PropColor[]; areaId: AreaId }
+  | { type: 'legend'; noteClueId: ClueId; chartClueId: ClueId }
+  | { type: 'order'; areaId: AreaId; noteClueId: ClueId; paintingIds: ObjectId[] };
 
 export interface CodeLock {
   id: LockId;
   kind: 'code';
   guard: Guard;
-  family: MarkerFamily;
   /** Digits as a string, one per slot, e.g. "407". */
   code: string;
+  scheme: CodeScheme;
 }
 
 export type Lock = KeyLock | CodeLock;
@@ -62,18 +78,21 @@ export type Lock = KeyLock | CodeLock;
 export interface ItemDef {
   id: ItemId;
   kind: 'key';
+  /** Describes the key's look, never which lock it opens. */
   name: string;
   lockId: LockId;
 }
 
-export interface CodeEntry {
-  slot: number;
-  digit: number;
-}
-
 export type Clue =
-  | { id: ClueId; kind: 'fragment'; family: MarkerFamily; entries: CodeEntry[] }
-  /** A number with no marker: a red herring that feeds no lock. */
+  /** A note of symbols, read with a legend chart. */
+  | { id: ClueId; kind: 'symbols'; symbols: string[] }
+  /** A wall chart mapping symbols to digits; includes unused decoy symbols. */
+  | { id: ClueId; kind: 'legend'; pairs: { symbol: string; digit: number }[] }
+  /** A note saying how to read the paintings in an area. */
+  | { id: ClueId; kind: 'order'; areaId: AreaId; count: number; rule: OrderRule }
+  /** A single digit on a painting, read in the order an order-note gives. */
+  | { id: ClueId; kind: 'digit'; digit: number }
+  /** A number that feeds no lock. */
   | { id: ClueId; kind: 'herring'; text: string };
 
 export type Content = { type: 'item'; id: ItemId } | { type: 'clue'; id: ClueId };
@@ -94,7 +113,8 @@ export type ObjectKind =
   | 'crate'
   | 'specimen-tank'
   | 'workbench'
-  | 'filing-cabinet';
+  | 'filing-cabinet'
+  | 'wall-shelf';
 
 export interface RoomObject {
   id: ObjectId;
@@ -111,6 +131,17 @@ export interface RoomObject {
   hidden: Content[];
   /** Present when the object opens (cabinet door, safe, crate lid). */
   container?: { lockId?: LockId; contents: Content[] };
+  /** Paintings: relative size (70-130) and height on the wall (0-3), for order puzzles. */
+  size?: number;
+  height?: number;
+}
+
+/** A small colored item drawn on a holder object, for count puzzles. */
+export interface Prop {
+  id: string;
+  areaId: AreaId;
+  holderId: ObjectId;
+  color: PropColor;
 }
 
 export interface RecentRoom {
@@ -128,6 +159,7 @@ export interface Room {
   areas: Area[];
   connectors: Connector[];
   objects: RoomObject[];
+  props: Prop[];
   locks: Lock[];
   items: ItemDef[];
   clues: Clue[];
@@ -150,6 +182,9 @@ export interface RoomState {
   openedLocks: LockId[];
   openedContainers: ObjectId[];
   searched: ObjectId[];
+  /** Clues she has seen: on walls of visited areas, or picked up. */
   knownClues: ClueId[];
+  /** Clues she picked up (found by searching or opening). These go in the notes tray. */
+  pickedUp: ClueId[];
   escaped: boolean;
 }

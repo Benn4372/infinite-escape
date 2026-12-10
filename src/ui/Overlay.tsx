@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { marker } from '../core/markers';
+import { colorDef } from '../core/markers';
 import { lockById, objectById } from '../core/play';
 import { lockForOverlay, type GameAction, type GameState } from '../core/state';
-import type { CodeLock, KeyLock } from '../core/types';
+import type { CodeLock, KeyLock, ObjectKind, Room, RoomObject } from '../core/types';
 import { ClueText } from './ClueView';
 import { LAB } from './theme';
 
@@ -11,45 +11,80 @@ interface Props {
   dispatch: (a: GameAction) => void;
 }
 
+const DESCRIPTIONS: Record<ObjectKind, string> = {
+  'exit-door': 'A heavy steel door. The way out.',
+  cabinet: 'A steel cabinet with two doors.',
+  desk: 'A metal desk with a single drawer.',
+  locker: 'A narrow staff locker, dented at the bottom.',
+  safe: 'A squat floor safe.',
+  toolbox: 'A tin toolbox with a stiff clasp.',
+  painting: 'A framed landscape: hills and a pale sky.',
+  poster: 'A safety poster, curling at the corners.',
+  clock: 'A wall clock. It stopped some time ago.',
+  whiteboard: 'A whiteboard, wiped but not quite clean.',
+  plant: 'A potted plant that has seen better days.',
+  bookshelf: 'Shelves of binders and lab manuals.',
+  crate: 'A wooden shipping crate.',
+  'specimen-tank': 'A tall specimen tank. Something pale floats inside.',
+  workbench: 'A workbench scarred with burns and scratches.',
+  'filing-cabinet': 'A filing cabinet with four drawers.',
+  'wall-shelf': 'A narrow shelf bolted to the wall.',
+};
+
+function describe(room: Room, o: RoomObject): string {
+  let text = DESCRIPTIONS[o.kind];
+  if (room.props.some((p) => p.holderId === o.id)) text += ' A few containers stand on top.';
+  return text;
+}
+
 function Keypad({ lock, dispatch, seq }: { lock: CodeLock; dispatch: (a: GameAction) => void; seq: number }) {
   const [digits, setDigits] = useState<string>('');
-  const first = useRef<HTMLButtonElement>(null);
   // Clear the entry after a wrong attempt.
   useEffect(() => setDigits(''), [seq]);
-  useEffect(() => first.current?.focus(), []);
   const press = (d: string) => setDigits((cur) => (cur.length < lock.code.length ? cur + d : cur));
   const submit = () => {
     if (digits.length === lock.code.length) dispatch({ type: 'play', action: { type: 'enter-code', lockId: lock.id, code: digits } });
   };
+  const scheme = lock.scheme;
   return (
-    <div class="keypad" onKeyDown={(e) => {
-      // preventDefault stops a focused digit button from also being "clicked".
-      if (/^[0-9]$/.test(e.key)) {
-        e.preventDefault();
-        press(e.key);
-      } else if (e.key === 'Backspace') {
-        e.preventDefault();
-        setDigits((c) => c.slice(0, -1));
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        submit();
-      }
-    }}>
+    <div
+      class="keypad"
+      onKeyDown={(e) => {
+        // preventDefault stops a focused digit button from also being "clicked".
+        if (/^[0-9]$/.test(e.key)) {
+          e.preventDefault();
+          press(e.key);
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          setDigits((c) => c.slice(0, -1));
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          submit();
+        }
+      }}
+    >
+      <p class="quiet">{scheme.type === 'count' ? 'A keypad with colored buttons above each digit.' : `A keypad. It takes ${lock.code.length} digits.`}</p>
       <div class="slots" aria-label="Code entered so far">
         {Array.from({ length: lock.code.length }, (_, slot) => {
-          const m = marker(lock.family, slot);
+          const color = scheme.type === 'count' ? colorDef(scheme.colors.at(slot) ?? 'red') : null;
           return (
             <div class="slot" key={slot}>
-              <span class="glyph" style={{ color: m.color ?? LAB.dark }} aria-hidden="true">{m.glyph}</span>
-              {m.name !== m.glyph && <span class="marker-name">{m.name}</span>}
+              {color ? (
+                <>
+                  <span class="glyph" style={{ color: color.hex }} aria-hidden="true">{color.glyph}</span>
+                  <span class="marker-name">{color.name}</span>
+                </>
+              ) : (
+                <span class="marker-name" style={{ color: LAB.mid }}>{slot + 1}</span>
+              )}
               <span class="slot-digit">{digits.charAt(slot) || '–'}</span>
             </div>
           );
         })}
       </div>
       <div class="keys">
-        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d, i) => (
-          <button key={d} ref={i === 0 ? first : undefined} onClick={() => press(d)}>{d}</button>
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => (
+          <button key={d} onClick={() => press(d)}>{d}</button>
         ))}
         <button class="wide" onClick={() => setDigits((c) => c.slice(0, -1))}>Delete</button>
         <button class="wide primary" disabled={digits.length !== lock.code.length} onClick={submit}>Enter</button>
@@ -65,9 +100,9 @@ function KeyPanel({ lock, state, dispatch }: { lock: KeyLock; state: GameState; 
   const keys = room.items.filter((i) => rs.inventory.includes(i.id));
   return (
     <div class="key-panel">
-      <p>A keyhole stamped <strong>{lock.label}</strong>.</p>
+      <p>A keyhole.</p>
       {keys.length === 0 ? (
-        <p class="quiet">You don't have a key yet.</p>
+        <p class="quiet">You don't have a key that might fit.</p>
       ) : (
         <div class="actions">
           {keys.map((k) => (
@@ -106,12 +141,13 @@ export function Overlay({ state, dispatch }: Props) {
     const opened = rs.openedContainers.includes(o.id);
     body = (
       <>
-        {clues.length > 0 && (
-          <div class="surface">
-            <p class="quiet">Written on it:</p>
-            {clues.map((c) => <p key={c.id} class="big-clue"><ClueText clue={c} /></p>)}
+        <p>{describe(room, o)}</p>
+        {clues.map((c) => (
+          <div key={c.id} class="surface">
+            <p class="quiet">{c.kind === 'digit' ? 'A number is painted small in the corner:' : c.kind === 'legend' ? 'Written on it:' : 'Written on it:'}</p>
+            <p class="big-clue"><ClueText clue={c} room={room} /></p>
           </div>
-        )}
+        ))}
         <div class="actions">
           {o.searchable && (
             <button disabled={searched} onClick={() => dispatch({ type: 'play', action: { type: 'search', objectId: o.id } })}>
@@ -124,7 +160,6 @@ export function Overlay({ state, dispatch }: Props) {
             </button>
           )}
         </div>
-        {o.kind === 'exit-door' && <p>The way out.</p>}
       </>
     );
   } else if (ui.overlay.kind === 'connector') {

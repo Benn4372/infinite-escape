@@ -2,7 +2,8 @@ import { exitsFrom, isConnectorOpen } from '../core/play';
 import type { GameAction } from '../core/state';
 import type { Room, RoomObject, RoomState } from '../core/types';
 import { ClueSvg } from './ClueView';
-import { boxFor, ObjectArt, plaqueFor, type Box } from './ObjectArt';
+import { boxFor, ObjectArt, plaqueFor, propLine, type Box } from './ObjectArt';
+import { PROP_W, PropArt } from './Props';
 import { FLOOR_Y, LAB, slotCenter, STAGE_H, STAGE_W } from './theme';
 
 interface Props {
@@ -25,13 +26,13 @@ function activate(handler: () => void) {
   };
 }
 
-/** Two-tone ring: accent inside dark, visible on any surface. Shown on hover and focus. */
-function Ring({ b }: { b: Box }) {
+/**
+ * Keyboard focus outline only. There is no hover highlight: every object can
+ * be inspected, so nothing on screen hints at what matters.
+ */
+function FocusRing({ b }: { b: Box }) {
   return (
-    <g class="ring" aria-hidden="true">
-      <rect x={b.x - 14} y={b.y - 14} width={b.w + 28} height={b.h + 28} rx="12" fill="none" stroke={LAB.dark} stroke-width="8" />
-      <rect x={b.x - 14} y={b.y - 14} width={b.w + 28} height={b.h + 28} rx="12" fill="none" stroke={LAB.accent} stroke-width="4" />
-    </g>
+    <rect class="focus-ring" aria-hidden="true" x={b.x - 12} y={b.y - 12} width={b.w + 24} height={b.h + 24} rx="10" fill="none" stroke={LAB.dark} stroke-width="5" stroke-dasharray="14 8" />
   );
 }
 
@@ -39,6 +40,34 @@ function lockKind(room: Room, o: RoomObject): 'code' | 'key' | null {
   const lockId = o.kind === 'exit-door' ? room.exitLockId : o.container?.lockId;
   const lock = room.locks.find((l) => l.id === lockId);
   return lock ? lock.kind : null;
+}
+
+function SurfaceClues({ room, o, b }: { room: Room; o: RoomObject; b: Box }) {
+  if (!o.surface.length) return null;
+  return (
+    <>
+      {o.surface.map((id) => {
+        const clue = room.clues.find((c) => c.id === id);
+        if (!clue) return null;
+        if (clue.kind === 'legend') {
+          // Charts fill the board.
+          return (
+            <g key={id}>
+              <rect x={b.x + 10} y={b.y + 10} width={b.w - 20} height={b.h - 20} fill={LAB.light} />
+              <ClueSvg clue={clue} x={b.x + b.w / 2} y={b.y + 40} size={28} />
+            </g>
+          );
+        }
+        const p = plaqueFor(o.kind, b);
+        return (
+          <g key={id}>
+            <rect x={p.x} y={p.y} width={p.w} height={p.h} rx="4" fill={LAB.light} stroke={LAB.dark} stroke-width="3" />
+            <ClueSvg clue={clue} x={p.x + p.w / 2} y={p.y + p.h / 2 + (o.kind === 'painting' ? 9 : 10)} size={o.kind === 'painting' ? 26 : 28} />
+          </g>
+        );
+      })}
+    </>
+  );
 }
 
 export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
@@ -49,13 +78,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
   const anim = arrivedFrom === 0 ? 'enter' : arrivedFrom > 0 ? 'from-right' : 'from-left';
 
   return (
-    <svg
-      class={`stage ${anim}`}
-      key={area.id}
-      viewBox={`0 0 ${STAGE_W} ${STAGE_H}`}
-      role="group"
-      aria-label={`${area.name}. Room ${room.roomNumber}.`}
-    >
+    <svg class={`stage ${anim}`} key={area.id} viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} role="group" aria-label={`${area.name}. Room ${room.roomNumber}.`}>
       {/* Wall, skirting and floor */}
       <rect x="0" y="0" width={STAGE_W} height={FLOOR_Y} fill={LAB.wall} />
       <rect x="0" y={FLOOR_Y - 24} width={STAGE_W} height="24" fill={LAB.mid} />
@@ -79,7 +102,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
         const label = `${open ? 'Go' : 'Locked door'} ${right ? 'right' : 'left'} to ${target.name}`;
         return (
           <g class="hotspot" tabIndex={0} role="button" aria-label={label} key={connector.id} {...activate(go)}>
-            <Ring b={b} />
+            <FocusRing b={b} />
             <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={open ? LAB.dark : LAB.mid} stroke={LAB.dark} stroke-width="4" />
             {!open && (
               <g aria-hidden="true">
@@ -102,24 +125,12 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
       })}
 
       {objects.map((o) => {
-        const b = boxFor(o.kind, slotCenter(o.slot));
+        const b = boxFor(o, slotCenter(o.slot));
         const open = o.kind === 'exit-door' ? rs.escaped : rs.openedContainers.includes(o.id);
-        const interactive = o.kind === 'exit-door' || o.searchable || !!o.container || o.surface.length > 0;
-        const art = <ObjectArt kind={o.kind} box={b} open={open} lock={lockKind(room, o)} />;
-        const plaque = o.surface.length ? plaqueFor(o.kind, b) : null;
-        const clueEls = plaque
-          ? o.surface.map((id, i) => {
-              const clue = room.clues.find((c) => c.id === id);
-              if (!clue) return null;
-              return (
-                <g key={id}>
-                  <rect x={plaque.x} y={plaque.y + i * 58} width={plaque.w} height={plaque.h} rx="4" fill={LAB.light} stroke={LAB.dark} stroke-width="3" />
-                  <ClueSvg clue={clue} x={plaque.x + plaque.w / 2} y={plaque.y + i * 58 + 37} size={28} />
-                </g>
-              );
-            })
-          : null;
-        if (!interactive) return <g key={o.id}>{art}</g>;
+        const props = room.props.filter((p) => p.holderId === o.id);
+        const line = propLine(o.kind, b);
+        const step = props.length ? Math.min(PROP_W + 8, (line.x1 - line.x0) / props.length) : 0;
+        const x0 = line.x0 + (line.x1 - line.x0 - step * props.length) / 2 + step / 2;
         return (
           <g
             key={o.id}
@@ -129,9 +140,12 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
             aria-label={o.name}
             {...activate(() => dispatch({ type: 'inspect', overlay: { kind: 'object', objectId: o.id } }))}
           >
-            <Ring b={b} />
-            {art}
-            {clueEls}
+            <FocusRing b={b} />
+            <ObjectArt kind={o.kind} box={b} open={open} lock={lockKind(room, o)} />
+            <SurfaceClues room={room} o={o} b={b} />
+            {props.map((p, i) => (
+              <PropArt key={p.id} color={p.color} x={x0 + i * step} y={line.y} />
+            ))}
             {/* Invisible hit area: at least 200 stage units, about 45 CSS px on a 360 px-wide phone. */}
             <rect
               x={b.x + b.w / 2 - Math.max(b.w + 20, 200) / 2}

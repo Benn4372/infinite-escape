@@ -25,13 +25,15 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   bookshelf: { w: 180, h: 370, wall: false },
   workbench: { w: 210, h: 175, wall: false },
   'specimen-tank': { w: 160, h: 310, wall: false },
-  painting: { w: 190, h: 140, wall: true },
-  poster: { w: 140, h: 190, wall: true },
+  painting: { w: 160, h: 120, wall: true },
+  poster: { w: 150, h: 200, wall: true },
   clock: { w: 150, h: 150, wall: true },
-  whiteboard: { w: 210, h: 150, wall: true },
+  whiteboard: { w: 210, h: 160, wall: true },
+  'wall-shelf': { w: 200, h: 20, wall: true },
 };
 
 const WALL_CENTER_Y = 330;
+const SHELF_Y = 470;
 
 export interface Box {
   x: number;
@@ -40,18 +42,34 @@ export interface Box {
   h: number;
 }
 
-export function boxFor(kind: ObjectKind, cx: number): Box {
-  const s = SHAPES[kind];
+/** Sizing for an object: paintings scale with `size` (percent) and hang at `height` (0 = highest). */
+export function boxFor(o: { kind: ObjectKind; size?: number; height?: number }, cx: number): Box {
+  const s = SHAPES[o.kind];
+  if (o.kind === 'painting') {
+    const scale = (o.size ?? 100) / 100;
+    const w = s.w * scale;
+    const h = s.h * scale;
+    const cy = 210 + (o.height ?? 1) * 70;
+    return { x: cx - w / 2, y: cy - h / 2, w, h };
+  }
+  if (o.kind === 'wall-shelf') return { x: cx - s.w / 2, y: SHELF_Y, w: s.w, h: s.h };
   const y = s.wall ? WALL_CENTER_Y - s.h / 2 : FLOOR_Y - s.h;
   return { x: cx - s.w / 2, y, w: s.w, h: s.h };
 }
 
 /** Where a surface clue's plaque goes on the object. */
 export function plaqueFor(kind: ObjectKind, b: Box): Box {
+  if (kind === 'painting') return { x: b.x + b.w - 46, y: b.y + b.h - 42, w: 38, h: 34 };
   const pw = Math.min(b.w - 28, 170);
   const ph = 52;
   if (kind === 'clock') return { x: b.x + (b.w - pw) / 2, y: b.y + b.h + 10, w: pw, h: ph };
   return { x: b.x + (b.w - pw) / 2, y: b.y + b.h / 2 - ph / 2, w: pw, h: ph };
+}
+
+/** The line props stand on, for objects that can hold them. */
+export function propLine(kind: ObjectKind, b: Box): { y: number; x0: number; x1: number } {
+  if (kind === 'wall-shelf') return { y: b.y, x0: b.x + 10, x1: b.x + b.w - 10 };
+  return { y: b.y, x0: b.x + 14, x1: b.x + b.w - 14 };
 }
 
 const stroke = { stroke: LAB.dark, 'stroke-width': 4, 'stroke-linejoin': 'round' } as const;
@@ -187,8 +205,20 @@ export function ObjectArt({ kind, box: b, open, lock }: ArtProps) {
       return (
         <g>
           <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={kind === 'whiteboard' ? LAB.light : kind === 'painting' ? LAB.mid : LAB.light} {...stroke} />
-          {kind === 'painting' && <path d={`M${b.x + 10} ${b.y + b.h - 14} l50 -50 l40 30 l40 -44 l40 64 z`} fill={LAB.wall} />}
+          {kind === 'painting' && (
+            <path
+              d={`M${b.x + 8} ${b.y + b.h - 8} L${b.x + b.w * 0.32} ${b.y + b.h * 0.45} L${b.x + b.w * 0.52} ${b.y + b.h * 0.7} L${b.x + b.w * 0.72} ${b.y + b.h * 0.35} L${b.x + b.w - 8} ${b.y + b.h - 8} z`}
+              fill={LAB.wall}
+            />
+          )}
           {kind === 'poster' && <rect x={b.x + 18} y={b.y + 18} width={b.w - 36} height="40" fill={LAB.mid} />}
+        </g>
+      );
+    case 'wall-shelf':
+      return (
+        <g>
+          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={LAB.mid} {...stroke} />
+          <path d={`M${b.x + 24} ${b.y + b.h} l16 26 M${b.x + b.w - 24} ${b.y + b.h} l-16 26`} stroke={LAB.dark} stroke-width="6" />
         </g>
       );
     case 'clock':

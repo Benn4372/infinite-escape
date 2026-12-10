@@ -62,6 +62,7 @@ export function initialState(room: Room): RoomState {
     openedContainers: [],
     searched: [],
     knownClues: surfaceCluesIn(room, room.startArea),
+    pickedUp: [],
     escaped: false,
   };
 }
@@ -98,6 +99,7 @@ function reveal(state: RoomState, contents: Content[]): RoomState {
     ...state,
     inventory: addUnique(state.inventory, items),
     knownClues: addUnique(state.knownClues, clues),
+    pickedUp: addUnique(state.pickedUp, clues),
   };
 }
 

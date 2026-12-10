@@ -1,10 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { hashString, mixSeed, Rng } from '../src/core/rng';
-import type { Clue, Room } from '../src/core/types';
+import type { CodeLock, Room } from '../src/core/types';
 import { buildFallbackRoom, generateRoom } from '../src/generator/generate';
 import { solve, validateRoom } from '../src/generator/solver';
 
 const clone = (r: Room): Room => JSON.parse(JSON.stringify(r)) as Room;
+
+function removeContent(room: Room, id: string) {
+  for (const o of room.objects) {
+    o.surface = o.surface.filter((x) => x !== id);
+    o.hidden = o.hidden.filter((c) => c.id !== id);
+    if (o.container) o.container.contents = o.container.contents.filter((c) => c.id !== id);
+  }
+}
+
+function codeLock(room: Room, type: CodeLock['scheme']['type']): CodeLock | undefined {
+  return room.locks.find((l): l is CodeLock => l.kind === 'code' && l.scheme.type === type);
+}
 
 describe('rng', () => {
   it('is deterministic and stays in range', () => {
@@ -18,11 +30,10 @@ describe('rng', () => {
     }
   });
 
-  it('has fixed outputs (catches accidental algorithm changes)', () => {
+  it('is stable across constructions', () => {
     expect(hashString('infinite-escape')).toBe(hashString('infinite-escape'));
     const r = new Rng(mixSeed(1, 'layout'));
     const values = [r.nextU32(), r.nextU32(), r.nextU32()];
-    // Recompute independently to make sure construction is stable.
     const r2 = new Rng(mixSeed(1, 'layout'));
     expect([r2.nextU32(), r2.nextU32(), r2.nextU32()]).toEqual(values);
   });
@@ -47,52 +58,86 @@ describe('generator', () => {
     }
   });
 
+  it('never ends an early room on a key', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const room = generateRoom(seed, 1);
+      expect(room.locks.find((l) => l.id === room.exitLockId)?.kind).toBe('code');
+    }
+  });
+
+  it('never names the lock a key opens', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      for (const item of generateRoom(seed, 20).items) expect(item.name).not.toMatch(/brass|iron|silver|copper/);
+    }
+  });
+
   it('builds a fair fallback room', () => {
-    const room = buildFallbackRoom(1, 1, 99);
-    expect(validateRoom(room).fair).toBe(true);
+    expect(validateRoom(buildFallbackRoom(1, 1, 99)).fair).toBe(true);
   });
 });
 
 describe('fairness checks reject broken rooms (mutation tests)', () => {
-  const rooms = Array.from({ length: 40 }, (_, i) => generateRoom(1000 + i, 15 + (i % 20)));
+  const rooms = Array.from({ length: 80 }, (_, i) => generateRoom(1000 + i, 6 + (i % 30)));
 
   it('starts from fair rooms', () => {
     for (const r of rooms) expect(solve(r).fair).toBe(true);
   });
 
-  it('rejects a room with a clue deleted', () => {
+  it('rejects an order puzzle whose note is missing', () => {
     let tested = 0;
     for (const r of rooms) {
       const room = clone(r);
-      const target = room.clues.find((c) => c.kind === 'fragment');
-      if (!target) continue;
-      for (const o of room.objects) {
-        o.surface = o.surface.filter((id) => id !== target.id);
-        o.hidden = o.hidden.filter((c) => c.id !== target.id);
-        if (o.container) o.container.contents = o.container.contents.filter((c) => c.id !== target.id);
-      }
+      const lock = codeLock(room, 'order');
+      if (lock?.scheme.type !== 'order') continue;
+      removeContent(room, lock.scheme.noteClueId);
+      expect(solve(room).solved).toBe(false);
+      tested++;
+    }
+    expect(tested).toBeGreaterThan(10);
+  });
+
+  it('rejects an order puzzle with an extra painting in its area', () => {
+    let tested = 0;
+    for (const r of rooms) {
+      const room = clone(r);
+      const lock = codeLock(room, 'order');
+      if (lock?.scheme.type !== 'order') continue;
+      room.objects.push({ id: 'extra', kind: 'painting', name: 'extra painting', areaId: lock.scheme.areaId, slot: 9, surface: [], searchable: false, hidden: [], size: 99, height: 2 });
       expect(solve(room).fair).toBe(false);
       tested++;
     }
     expect(tested).toBeGreaterThan(10);
   });
 
-  it('rejects a room with a conflicting duplicate clue', () => {
+  it('rejects a count puzzle with one prop too many', () => {
     let tested = 0;
     for (const r of rooms) {
       const room = clone(r);
-      const target = room.clues.find((c): c is Extract<Clue, { kind: 'fragment' }> => c.kind === 'fragment');
-      const wall = room.objects.find((o) => o.areaId === room.startArea);
-      if (!target || !wall) continue;
-      const entry = target.entries[0];
-      if (!entry) continue;
-      const dup: Clue = { id: 'dup', kind: 'fragment', family: target.family, entries: [{ slot: entry.slot, digit: (entry.digit + 1) % 10 }] };
-      room.clues.push(dup);
-      wall.surface.push('dup');
+      const lock = codeLock(room, 'count');
+      if (lock?.scheme.type !== 'count') continue;
+      const holder = room.props.find((p) => p.areaId === (lock.scheme as { areaId: string }).areaId);
+      if (!holder) continue;
+      room.props.push({ ...holder, id: 'extra' });
       expect(solve(room).fair).toBe(false);
       tested++;
     }
     expect(tested).toBeGreaterThan(10);
+  });
+
+  it('rejects a legend chart that maps two symbols to one digit', () => {
+    let tested = 0;
+    for (const r of rooms) {
+      const room = clone(r);
+      const lock = codeLock(room, 'legend');
+      if (lock?.scheme.type !== 'legend') continue;
+      const chart = room.clues.find((c) => c.id === (lock.scheme as { chartClueId: string }).chartClueId);
+      if (chart?.kind !== 'legend' || chart.pairs.length < 2) continue;
+      const [a, b] = chart.pairs;
+      if (a && b) b.digit = a.digit;
+      expect(solve(room).fair).toBe(false);
+      tested++;
+    }
+    expect(tested).toBeGreaterThan(5);
   });
 
   it('rejects a room where a key is locked inside the box it opens', () => {
@@ -101,14 +146,10 @@ describe('fairness checks reject broken rooms (mutation tests)', () => {
       const room = clone(r);
       const lock = room.locks.find((l) => l.kind === 'key' && l.guard.type === 'container');
       if (!lock || lock.kind !== 'key' || lock.guard.type !== 'container') continue;
-      const keyId = lock.keyItemId;
       const box = room.objects.find((o) => o.id === (lock.guard as { objectId: string }).objectId);
       if (!box?.container) continue;
-      for (const o of room.objects) {
-        o.hidden = o.hidden.filter((c) => c.id !== keyId);
-        if (o.container) o.container.contents = o.container.contents.filter((c) => c.id !== keyId);
-      }
-      box.container.contents.push({ type: 'item', id: keyId });
+      removeContent(room, lock.keyItemId);
+      box.container.contents.push({ type: 'item', id: lock.keyItemId });
       expect(solve(room).solved).toBe(false);
       tested++;
     }

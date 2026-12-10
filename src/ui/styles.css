@@ -50,7 +50,15 @@ select {
   cursor: pointer;
 }
 
-button:hover:not(:disabled),
+/* Hover is a quiet shade change; the accent outline is for keyboard focus only. */
+button:hover:not(:disabled) {
+  background: var(--wall);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--mid);
+}
+
 button:focus-visible,
 select:focus-visible {
   outline: 3px solid var(--accent);
@@ -271,18 +279,19 @@ button:disabled {
   outline: none;
 }
 
-.hotspot .ring {
+/* No hover highlight: every object is inspectable, so nothing hints at what matters.
+   Keyboard focus still gets a visible outline. */
+.hotspot .focus-ring {
   opacity: 0;
 }
 
-.hotspot:hover .ring,
-.hotspot:focus-visible .ring {
+.hotspot:focus-visible .focus-ring {
   opacity: 1;
 }
 
-/* Press feedback on touch: the object darkens slightly. */
+/* Press feedback, the same for every object: it darkens slightly. */
 .hotspot:active {
-  filter: brightness(0.88);
+  filter: brightness(0.9);
 }
 
 .message {
@@ -353,6 +362,29 @@ button:disabled {
   font-weight: 700;
   font-size: 1.2em;
   font-variant-numeric: tabular-nums;
+}
+
+.clue .symbol {
+  font-size: 1.4em;
+  min-width: 1.2em;
+  text-align: center;
+}
+
+.clue.legend {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 4px 24px;
+}
+
+.legend-pair {
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.order-note {
+  font-style: italic;
+  font-size: 0.95em;
 }
 
 .big-clue {

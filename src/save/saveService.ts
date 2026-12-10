@@ -6,12 +6,14 @@
 //   shares one origin, so storage is shared too.
 // - Only one tab writes (Web Locks); a second tab is read-only.
 
+import { initialState } from '../core/play';
 import { hashString } from '../core/rng';
 import { emptyState, type GameState } from '../core/state';
+import { generateRoom } from '../generator/generate';
 
 export const SAVE_KEY = 'infinite-escape.v1.save';
 export const BACKUP_KEY = 'infinite-escape.v1.backup';
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -37,7 +39,20 @@ export function encodeSave(state: GameState, now: number): string {
 }
 
 /** Schema migrations, oldest first. Each takes a save of version n to n + 1. */
-const MIGRATIONS: ((save: SaveData) => SaveData)[] = [];
+const MIGRATIONS: ((save: SaveData) => SaveData)[] = [
+  // 1 -> 2: puzzles changed from direct clues to deductions. The old room's
+  // data no longer fits, so the run restarts the same room number fresh.
+  (save) => {
+    const s = save.state;
+    if (s.runSeed === null || !s.room) return { ...save, schema: 2 };
+    const room = generateRoom(s.runSeed, s.roomNumber, s.recentRooms);
+    return {
+      ...save,
+      schema: 2,
+      state: { ...s, screen: s.screen === 'title' ? 'title' : 'room', room, roomState: initialState(room), roomElapsedMs: 0 },
+    };
+  },
+];
 
 function isGameStateLike(s: unknown): s is Omit<GameState, 'ui'> {
   if (!s || typeof s !== 'object') return false;
