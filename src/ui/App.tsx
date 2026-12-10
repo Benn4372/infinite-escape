@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { exitsFrom, isConnectorOpen } from '../core/play';
-import { emptyState, reduce, type GameState } from '../core/state';
+import { emptyState, reduce, type GameAction, type GameState } from '../core/state';
 import type { Room, RoomState } from '../core/types';
 import { browserStorage, claimWriterLock, loadSave, SaveService, type LoadResult } from '../save/saveService';
 import { ClueText } from './ClueView';
-import { Overlay } from './Overlay';
+import { CloseUp } from './CloseUp';
+import { ItemButtons } from './Items';
 import { RoomView } from './RoomView';
 
 function formatTime(ms: number): string {
@@ -39,19 +40,16 @@ function AreaMap({ room, rs }: { room: Room; rs: RoomState }) {
   );
 }
 
-function Tray({ state }: { state: GameState }) {
+function Tray({ state, dispatch }: { state: GameState; dispatch: (a: GameAction) => void }) {
   const { room, roomState: rs } = state;
   if (!room || !rs) return null;
-  const items = room.items.filter((i) => rs.inventory.includes(i.id));
   // Only notes she picked up. Things drawn in the room stay in the room: she has to go back and look.
   const notes = room.clues.filter((c) => rs.pickedUp.includes(c.id));
   return (
     <section class="tray" aria-label="Inventory">
       <div>
         <h3>Items</h3>
-        {items.length === 0 ? <p class="quiet">Nothing yet.</p> : (
-          <ul>{items.map((i) => <li key={i.id} class={rs.usedItems.includes(i.id) ? 'used' : ''}>{i.name}</li>)}</ul>
-        )}
+        <ItemButtons state={state} dispatch={dispatch} />
       </div>
       <div>
         <h3>Notes</h3>
@@ -209,9 +207,9 @@ export function App() {
         <RoomView room={room} rs={rs} dispatch={dispatch} arrivedFrom={arrivedFrom} />
       </div>
       {!state.ui.overlay && <p class="message room-message" aria-live="polite">{state.ui.message}</p>}
-      <Tray state={state} />
+      <Tray state={state} dispatch={dispatch} />
       {notice && <p class="notice">{notice}</p>}
-      <Overlay state={state} dispatch={dispatch} />
+      <CloseUp state={state} dispatch={dispatch} />
     </main>
   );
 }

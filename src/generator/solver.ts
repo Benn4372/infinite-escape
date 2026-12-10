@@ -6,7 +6,7 @@
 // 2. Uniqueness check: every code has exactly one reading, every key fits
 //    exactly one lock.
 
-import { applyAction, exitsFrom, initialState, isConnectorOpen, lockIsHere, type PlayAction } from '../core/play';
+import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, lockIsHere, partKey, type PlayAction } from '../core/play';
 import type { AreaId, CodeLock, Lock, OrderRule, Room, RoomObject, RoomState } from '../core/types';
 import { mechanicCost } from '../mechanics';
 
@@ -80,8 +80,10 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
 export function uniquenessProblems(room: Room): string[] {
   const problems: string[] = [];
   const codeLocks = room.locks.filter((l): l is CodeLock => l.kind === 'code');
-  const schemeTypes = codeLocks.map((l) => l.scheme.type);
-  if (new Set(schemeTypes).size !== schemeTypes.length) problems.push('two code locks share a puzzle type');
+  const countAreas = codeLocks.flatMap((l) => (l.scheme.type === 'count' ? [l.scheme.areaId] : []));
+  if (new Set(countAreas).size !== countAreas.length) problems.push('two count puzzles in one area');
+  const orderAreas = codeLocks.flatMap((l) => (l.scheme.type === 'order' ? [l.scheme.areaId] : []));
+  if (new Set(orderAreas).size !== orderAreas.length) problems.push('two order puzzles in one area');
 
   for (const lock of codeLocks) {
     const s = lock.scheme;
@@ -89,18 +91,21 @@ export function uniquenessProblems(room: Room): string[] {
       if (new Set(s.colors).size !== s.colors.length) problems.push(`lock ${lock.id}: repeated color`);
       s.colors.forEach((c, i) => {
         const here = room.props.filter((p) => p.color === c && p.areaId === s.areaId).length;
-        const elsewhere = room.props.filter((p) => p.color === c && p.areaId !== s.areaId).length;
         if (here !== Number(lock.code.charAt(i))) problems.push(`lock ${lock.id}: ${c} count is ${here}`);
-        if (elsewhere) problems.push(`lock ${lock.id}: ${c} props outside the area`);
       });
     } else if (s.type === 'legend') {
       const chart = room.clues.find((c) => c.id === s.chartClueId);
-      if (chart?.kind !== 'legend') problems.push(`lock ${lock.id}: missing chart`);
+      const note = room.clues.find((c) => c.id === s.noteClueId);
+      if (chart?.kind !== 'legend' || note?.kind !== 'symbols') problems.push(`lock ${lock.id}: missing chart or note`);
       else {
         if (new Set(chart.pairs.map((p) => p.symbol)).size !== chart.pairs.length) problems.push(`lock ${lock.id}: chart repeats a symbol`);
         if (new Set(chart.pairs.map((p) => p.digit)).size !== chart.pairs.length) problems.push(`lock ${lock.id}: chart repeats a digit`);
+        // A note must decode with exactly one chart in the room.
+        for (const other of room.clues) {
+          if (other.kind !== 'legend' || other.id === chart.id) continue;
+          if (note.symbols.some((sym) => other.pairs.some((p) => p.symbol === sym))) problems.push(`lock ${lock.id}: note also matches another chart`);
+        }
       }
-      if (room.clues.filter((c) => c.kind === 'legend').length !== 1) problems.push('more than one chart');
     } else {
       const note = room.clues.find((c) => c.id === s.noteClueId);
       const paintings = room.objects.filter((o) => o.areaId === s.areaId && o.kind === 'painting');
@@ -117,7 +122,7 @@ export function uniquenessProblems(room: Room): string[] {
   }
 
   for (const item of room.items) {
-    const fits = room.locks.filter((l) => l.kind === 'key' && l.keyItemId === item.id);
+    const fits = room.locks.filter((l) => l.kind === 'item' && l.itemId === item.id);
     if (fits.length !== 1) problems.push(`item ${item.id} fits ${fits.length} locks`);
   }
   if (new Set(room.items.map((i) => i.name)).size !== room.items.length) problems.push('two keys look the same');
@@ -159,7 +164,15 @@ export function solve(room: Room): SolveReport {
     return res;
   };
 
-  const canOpen = (l: Lock) => (l.kind === 'key' ? state.inventory.includes(l.keyItemId) : deduceCode(room, state, l) !== null);
+  const canOpen = (l: Lock) => (l.kind === 'item' ? state.inventory.includes(l.itemId) : deduceCode(room, state, l) !== null);
+
+  // Pick up everything uncovered in the current area.
+  const takeAll = () => {
+    for (const id of [...state.revealed]) {
+      const holder = holderOf(room, id);
+      if (holder?.areaId === state.currentArea) act({ type: 'take', contentId: id });
+    }
+  };
 
   // Pieces of information she is holding for locks that are still closed.
   const heldClues = () =>
@@ -183,9 +196,10 @@ export function solve(room: Room): SolveReport {
         room.objects.some(
           (o) =>
             o.areaId === area.id &&
-            ((o.searchable && !state.searched.includes(o.id)) ||
+            ((o.searchable && Array.from({ length: o.parts }, (_, p) => partKey(o.id, p)).some((k) => !state.searched.includes(k))) ||
               (o.container && !state.openedContainers.includes(o.id) && (!o.container.lockId || state.openedLocks.includes(o.container.lockId)))),
         ) ||
+        state.revealed.some((id) => holderOf(room, id)?.areaId === area.id) ||
         room.locks.some((l) => !state.openedLocks.includes(l.id) && lockIsHere(room, l, area.id) && canOpen(l));
       if (!hasWork) continue;
       for (const step of path) {
@@ -194,27 +208,35 @@ export function solve(room: Room): SolveReport {
       }
 
       for (const o of room.objects.filter((x) => x.areaId === area.id)) {
-        if (o.searchable && !state.searched.includes(o.id)) {
-          const res = act({ type: 'search', objectId: o.id });
-          if (res.outcome === 'ok') usefulSearches++;
-          else deadEnds++;
+        if (o.searchable) {
+          for (let part = 0; part < o.parts; part++) {
+            if (state.searched.includes(partKey(o.id, part))) continue;
+            const res = act({ type: 'search', objectId: o.id, part });
+            if (res.outcome === 'ok') usefulSearches++;
+            else deadEnds++;
+          }
         }
         if (o.container && !state.openedContainers.includes(o.id)) {
           const lockId = o.container.lockId;
           if (!lockId || state.openedLocks.includes(lockId)) act({ type: 'open', objectId: o.id });
         }
       }
+      takeAll();
       maxCluesHeld = Math.max(maxCluesHeld, heldClues());
 
       for (const lock of room.locks) {
         if (state.openedLocks.includes(lock.id) || !lockIsHere(room, lock, area.id)) continue;
-        if (lock.kind === 'key') {
-          if (state.inventory.includes(lock.keyItemId)) act({ type: 'use-key', lockId: lock.id, itemId: lock.keyItemId });
+        if (lock.kind === 'item') {
+          if (state.inventory.includes(lock.itemId)) {
+            act({ type: 'use-item', lockId: lock.id, itemId: lock.itemId });
+            takeAll();
+          }
         } else {
           const code = deduceCode(room, state, lock);
           if (code !== null) {
             const res = act({ type: 'enter-code', lockId: lock.id, code });
             if (res.outcome !== 'ok') problems.push(`lock ${lock.id}: the deduction gives a wrong code`);
+            takeAll();
           }
         }
         if (state.escaped) break;
@@ -235,7 +257,7 @@ export function solve(room: Room): SolveReport {
     locksOpened * 2 +
     mechanics +
     usefulSearches +
-    deadEnds +
+    Math.floor(deadEnds / 3) +
     (room.areas.length - 1) * 2 +
     maxCluesHeld +
     Math.max(0, areaMoves - (room.areas.length - 1));
@@ -243,13 +265,15 @@ export function solve(room: Room): SolveReport {
   return { solved, fair: solved && problems.length === 0, problems, walkthrough, locksOpened, usefulSearches, deadEnds, areaMoves, maxCluesHeld, score };
 }
 
-/** Backtracking budget: no more than 3 return trips to the same area. */
+/** Most return trips to one area a room may demand (walking back and forth is part of a real room, up to a point). */
+export const MAX_AREA_VISITS = 7;
+
 export function validateRoom(room: Room): SolveReport {
   const report = solve(room);
   const visits = new Map<string, number>();
   for (const a of report.walkthrough) if (a.type === 'move') visits.set(a.areaId, (visits.get(a.areaId) ?? 0) + 1);
   for (const [area, n] of visits) {
-    if (n > 4) {
+    if (n > MAX_AREA_VISITS) {
       report.problems.push(`area ${area} needs ${n - 1} return trips`);
       report.fair = false;
     }

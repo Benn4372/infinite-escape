@@ -13,7 +13,7 @@ import { generateRoom } from '../generator/generate';
 
 export const SAVE_KEY = 'infinite-escape.v1.save';
 export const BACKUP_KEY = 'infinite-escape.v1.backup';
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -39,19 +39,23 @@ export function encodeSave(state: GameState, now: number): string {
 }
 
 /** Schema migrations, oldest first. Each takes a save of version n to n + 1. */
+/** The saved room no longer fits the data model: keep the run and room number, build the room fresh. */
+function regenerate(save: SaveData, schema: number): SaveData {
+  const s = save.state;
+  if (s.runSeed === null || !s.room) return { ...save, schema };
+  const room = generateRoom(s.runSeed, s.roomNumber, s.recentRooms);
+  return {
+    ...save,
+    schema,
+    state: { ...s, screen: s.screen === 'title' ? 'title' : 'room', room, roomState: initialState(room), roomElapsedMs: 0 },
+  };
+}
+
 const MIGRATIONS: ((save: SaveData) => SaveData)[] = [
-  // 1 -> 2: puzzles changed from direct clues to deductions. The old room's
-  // data no longer fits, so the run restarts the same room number fresh.
-  (save) => {
-    const s = save.state;
-    if (s.runSeed === null || !s.room) return { ...save, schema: 2 };
-    const room = generateRoom(s.runSeed, s.roomNumber, s.recentRooms);
-    return {
-      ...save,
-      schema: 2,
-      state: { ...s, screen: s.screen === 'title' ? 'title' : 'room', room, roomState: initialState(room), roomElapsedMs: 0 },
-    };
-  },
+  // 1 -> 2: puzzles changed from direct clues to deductions.
+  (save) => regenerate(save, 2),
+  // 2 -> 3: multi-lock exits, drawers searched one by one, items picked up by hand.
+  (save) => regenerate(save, 3),
 ];
 
 function isGameStateLike(s: unknown): s is Omit<GameState, 'ui'> {

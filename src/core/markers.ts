@@ -25,8 +25,14 @@ export function colorDef(c: PropColor): ColorDef {
   return d;
 }
 
-/** Symbols for legend puzzles: alchemical-style marks a lab would use. */
-export const LEGEND_SYMBOLS = ['☉', '☽', '♀', '♂', '♃', '♄', '☿', '♆', '♇', '⊕'];
+/**
+ * Symbol sets for legend puzzles. A room can hold one legend per set; a note
+ * only decodes with the chart of its own set, so pairs are never ambiguous.
+ */
+export const LEGEND_SETS: string[][] = [
+  ['☉', '☽', '♀', '♂', '♃', '♄', '☿', '♆', '♇', '⊕'],
+  ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'λ', 'μ'],
+];
 
 export const ORDER_RULE_TEXT: Record<OrderRule, string> = {
   'small-to-large': 'from the smallest to the largest',
@@ -37,3 +43,9 @@ export const ORDER_RULE_TEXT: Record<OrderRule, string> = {
 
 /** Key looks. A key's name never says which lock it opens. */
 export const KEY_NAMES = ['small key', 'heavy key', 'bent key', 'long key', 'tarnished key', 'flat key'];
+
+/** Tools and the fixtures they work on. One of each per room. */
+export const TOOLS = [
+  { kind: 'screwdriver', name: 'screwdriver', fixture: 'screws' },
+  { kind: 'crowbar', name: 'crowbar', fixture: 'nails' },
+] as const;

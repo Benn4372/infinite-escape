@@ -1,12 +1,16 @@
-// Room generator: backward chaining from the exit door, then a fairness check.
-// See the technical design doc, "Procedural generation" and "Areas and navigation".
+// Room generator (technical design doc, "Procedural generation").
 //
-// Every code lock's answer needs one deduction:
+// Structure: the exit door carries 3-4 locks. Each heads its own line of clues,
+// built by backward chaining, so several lines are open at once and converge on
+// the door. Lines may cross: a need from one line can be hidden in a container
+// locked by another ("join"), creating the convergence a few steps before the exit.
+//
+// Every code needs one deduction:
 //   count  - keypad slots are colored; count the props of each color in the lock's area
-//   legend - a note of symbols, decoded with a wall chart found elsewhere
+//   legend - a note of symbols, decoded with a chart of the same symbol set
 //   order  - paintings in one area each show a digit; a note says the reading order
 
-import { COLORS, KEY_NAMES, LEGEND_SYMBOLS } from '../core/markers';
+import { COLORS, KEY_NAMES, LEGEND_SETS, TOOLS } from '../core/markers';
 import { mixSeed, Rng, stream } from '../core/rng';
 import {
   GENERATOR_VERSION,
@@ -16,6 +20,7 @@ import {
   type CodeLock,
   type Connector,
   type Content,
+  type Fixture,
   type Guard,
   type ItemDef,
   type Lock,
@@ -29,18 +34,27 @@ import {
   type RoomObject,
 } from '../core/types';
 import { mechanicsFor, recentPenaltyWeight, type LockMechanic, type MechanicId } from '../mechanics';
+import { layersUsed, PARTS, SLOTS_PER_AREA, type Layer } from './layout';
 import { paramsFor, type GenParams } from './params';
 import { readOrder, validateRoom } from './solver';
 
 export const MAX_ATTEMPTS = 20;
-export const SLOTS_PER_AREA = 6;
+export { SLOTS_PER_AREA };
 
-const AREA_NAMES = ['Main lab', 'Storage bay', 'Office', 'Clean room', 'Server closet', 'Prep room'];
-const LANDMARKS: ObjectKind[] = ['specimen-tank', 'workbench', 'bookshelf'];
-const NOTE_WALL_KINDS: ObjectKind[] = ['poster', 'whiteboard'];
+const AREA_NAMES = ['Main lab', 'Storage bay', 'Office', 'Clean room', 'Server closet', 'Prep room', 'Archive'];
+const LANDMARKS: ObjectKind[] = ['specimen-tank', 'workbench', 'bookshelf', 'specimen-tank', 'workbench'];
+const NOTE_KINDS: ObjectKind[] = ['poster', 'whiteboard', 'desk', 'workbench'];
 const DECOR_WALL_KINDS: ObjectKind[] = ['poster', 'clock', 'whiteboard', 'painting'];
-const LOCKABLE_KINDS: ObjectKind[] = ['safe', 'locker', 'cabinet', 'toolbox', 'filing-cabinet', 'crate'];
-const SEARCH_KINDS: ObjectKind[] = ['desk', 'plant', 'bookshelf', 'workbench', 'crate'];
+const SEARCH_KINDS: ObjectKind[] = ['desk', 'plant', 'bookshelf', 'workbench'];
+/** Container kinds by the lock they carry. */
+const CONTAINERS_FOR: Record<'keyhole' | 'padlock' | 'code' | 'screws' | 'nails' | 'none', ObjectKind[]> = {
+  keyhole: ['cabinet', 'filing-cabinet', 'locker'],
+  padlock: ['toolbox', 'locker'],
+  code: ['safe', 'locker'],
+  screws: ['wall-panel'],
+  nails: ['crate'],
+  none: ['cabinet', 'filing-cabinet', 'toolbox'],
+};
 /** Furniture with a flat top that can hold props, and how many. */
 export const PROP_CAPACITY: Partial<Record<ObjectKind, number>> = {
   'wall-shelf': 5,
@@ -51,7 +65,7 @@ export const PROP_CAPACITY: Partial<Record<ObjectKind, number>> = {
   'filing-cabinet': 2,
   safe: 2,
 };
-const HERRINGS = ['Room 214', 'Est. 1962', 'Rack 7', 'Batch 0381', 'Shelf 12', 'Lot 55'];
+const HERRINGS = ['Room 214', 'Est. 1962', 'Rack 7', 'Batch 0381', 'Shelf 12', 'Lot 55', 'J.M. 1974', 'Bay 3'];
 const ORDER_RULES: OrderRule[] = ['small-to-large', 'large-to-small', 'high-to-low', 'low-to-high'];
 
 const KIND_NAMES: Record<ObjectKind, string> = {
@@ -72,17 +86,21 @@ const KIND_NAMES: Record<ObjectKind, string> = {
   workbench: 'workbench',
   'filing-cabinet': 'filing cabinet',
   'wall-shelf': 'wall shelf',
+  'wall-panel': 'wall panel',
 };
-const QUALIFIERS = ['grey', 'tall', 'small', 'old', 'green', 'dented', 'white', 'narrow', 'second', 'third'];
+const QUALIFIERS = ['grey', 'tall', 'small', 'old', 'green', 'dented', 'white', 'narrow', 'rusty', 'scratched', 'wide', 'low'];
 
 class GenFail extends Error {}
 
 interface Need {
   content: Content;
   forLock: LockId;
+  thread: number;
   /** Clue needs that must be a picked-up note, never written on a wall. */
   noteOnly?: boolean;
 }
+
+type ClueInput = Clue extends unknown ? (Clue extends infer C ? (C extends Clue ? Omit<C, 'id'> : never) : never) : never;
 
 class Builder {
   areas: Area[] = [];
@@ -95,18 +113,21 @@ class Builder {
   /** deps.get(a) = locks that must be open before lock a can be opened. */
   deps = new Map<LockId, Set<LockId>>();
   queue: Need[] = [];
-  steps = 0;
+  threadSteps: number[] = [];
+  threadTarget: number[] = [];
   private n = 0;
   private usedKeyNames: string[] = [];
+  private usedTools: string[] = [];
   private usedNames: string[] = [];
-  usedSchemes = new Set<LockMechanic>();
-  /** Area whose paintings belong to an order puzzle: no other paintings may go there. */
-  orderArea: AreaId | null = null;
+  private legendSetsUsed = 0;
+  countAreas = new Set<AreaId>();
+  orderAreas = new Set<AreaId>();
   mechanicsUsed = new Set<MechanicId>();
+  /** Every lock a mechanic was used for, for difficulty scoring. */
+  mechanicUses: MechanicId[] = [];
 
   constructor(
     readonly params: GenParams,
-    readonly targetSteps: number,
     readonly rng: Rng,
     readonly names: Rng,
     readonly recent: RecentRoom[],
@@ -125,7 +146,8 @@ class Builder {
       return base;
     }
     // Paintings get ordinal names: "white painting" or "small painting" would mislead an order puzzle.
-    const qualifiers = kind === 'painting' ? ['second', 'third', 'fourth', 'fifth', 'sixth'] : this.names.shuffle(QUALIFIERS);
+    const ordinals = ['second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
+    const qualifiers = kind === 'painting' ? ordinals : [...this.names.shuffle(QUALIFIERS), ...ordinals];
     for (const q of qualifiers) {
       const candidate = `${q} ${base}`;
       if (!this.usedNames.includes(candidate)) {
@@ -133,16 +155,21 @@ class Builder {
         return candidate;
       }
     }
-    throw new GenFail('ran out of object names');
+    for (let i = 2; ; i++) {
+      const candidate = `${base} no. ${i}`;
+      if (!this.usedNames.includes(candidate)) {
+        this.usedNames.push(candidate);
+        return candidate;
+      }
+    }
   }
 
-  /** Kinds from `list`, minus the area's landmark kind (so it stays unique) and paintings in the order area. */
+  /** Kinds from `list`, minus the area's landmark kind and paintings in order areas. */
   kindsFor(areaId: AreaId, list: ObjectKind[]): ObjectKind[] {
     const area = this.areas.find((a) => a.id === areaId);
     const landmark = this.objects.find((o) => o.id === area?.landmark);
     let out = list.filter((k) => k !== landmark?.kind);
-    if (areaId === this.orderArea) out = out.filter((k) => k !== 'painting');
-    if (!out.length) throw new GenFail('no kinds left');
+    if (this.orderAreas.has(areaId)) out = out.filter((k) => k !== 'painting');
     return out;
   }
 
@@ -150,15 +177,16 @@ class Builder {
     return this.objects.filter((o) => o.areaId === areaId);
   }
 
-  freeSlots(areaId: AreaId): number[] {
-    const taken = new Set(this.objectsIn(areaId).map((o) => o.slot));
+  freeSlots(areaId: AreaId, layers: Layer[]): number[] {
+    const taken = new Set<string>();
+    for (const o of this.objectsIn(areaId)) for (const l of layersUsed(o.kind)) taken.add(`${o.slot}:${l}`);
     const free: number[] = [];
-    for (let s = 0; s < SLOTS_PER_AREA; s++) if (!taken.has(s)) free.push(s);
+    for (let s = 0; s < SLOTS_PER_AREA; s++) if (layers.every((l) => !taken.has(`${s}:${l}`))) free.push(s);
     return free;
   }
 
-  freeSlot(areaId: AreaId): number | undefined {
-    const free = this.freeSlots(areaId);
+  freeSlotFor(areaId: AreaId, kind: ObjectKind): number | undefined {
+    const free = this.freeSlots(areaId, layersUsed(kind));
     return free.length ? this.rng.pick(free) : undefined;
   }
 
@@ -171,6 +199,7 @@ class Builder {
       slot,
       surface: [],
       searchable: false,
+      parts: 0,
       hidden: [],
       ...extra,
     };
@@ -178,7 +207,16 @@ class Builder {
     return o;
   }
 
-  addClue(clue: Clue extends unknown ? (Clue extends infer C ? (C extends Clue ? Omit<C, 'id'> : never) : never) : never): Clue {
+  /** Adds an object of one of `kinds` in the area, if there is room. */
+  tryAdd(areaId: AreaId, kinds: ObjectKind[], extra: Partial<RoomObject> = {}): RoomObject | undefined {
+    for (const kind of this.rng.shuffle(this.kindsFor(areaId, kinds))) {
+      const slot = this.freeSlotFor(areaId, kind);
+      if (slot !== undefined) return this.addObject(kind, areaId, slot, extra);
+    }
+    return undefined;
+  }
+
+  addClue(clue: ClueInput): Clue {
     const c = { ...clue, id: this.id('c') } as Clue;
     this.clues.push(c);
     return c;
@@ -231,19 +269,34 @@ class Builder {
     this.deps.set(lock, set);
   }
 
-  /** Areas where content for `forLock` may go, in random order. */
   candidateAreas(forLock: LockId): AreaId[] {
     return this.rng.shuffle(this.areas.map((a) => a.id)).filter((a) => this.allowed(forLock, this.areaGates(a)));
   }
 
-  pickLockKind(): LockMechanic {
-    const options = mechanicsFor(GENERATOR_VERSION, this.roomNumber).filter((m): m is typeof m & { id: LockMechanic } => {
-      if (m.id === 'hidden-object') return false;
-      if (m.id === 'key-lock') return this.usedKeyNames.length < KEY_NAMES.length;
-      return !this.usedSchemes.has(m.id as LockMechanic);
-    });
+  orderAreaFor(lockId: LockId): AreaId | undefined {
+    const n = this.params.codeLength;
+    return this.candidateAreas(lockId).find(
+      (a) => !this.orderAreas.has(a) && this.freeSlots(a, ['wall']).length >= n && !this.objectsIn(a).some((o) => o.kind === 'painting'),
+    );
+  }
+
+  /** Lock types usable on this guard, given what the room has left. */
+  lockOptions(guard: Guard, lockId: LockId): LockMechanic[] {
+    const area = guard.type === 'container' ? null : this.areaOf(guard);
+    const opts: LockMechanic[] = [];
+    if (this.usedKeyNames.length < KEY_NAMES.length) opts.push('key-lock');
+    if (guard.type === 'container' && this.usedTools.length < TOOLS.length) opts.push('tool-lock');
+    if (area === null || !this.countAreas.has(area)) opts.push('count-code');
+    if (this.legendSetsUsed < LEGEND_SETS.length) opts.push('legend-code');
+    if (this.orderAreaFor(lockId)) opts.push('order-code');
+    return opts;
+  }
+
+  pickLockKind(guard: Guard, lockId: LockId): LockMechanic {
+    const allowed = this.lockOptions(guard, lockId);
+    const options = mechanicsFor(GENERATOR_VERSION, this.roomNumber).filter((m) => allowed.includes(m.id as LockMechanic));
     if (!options.length) throw new GenFail('no lock types left');
-    return this.rng.weighted(options, (x) => recentPenaltyWeight(x, this.recent)).id;
+    return this.rng.weighted(options, (x) => recentPenaltyWeight(x, this.recent)).id as LockMechanic;
   }
 
   randomCode(lo: number, hi: number): string {
@@ -252,137 +305,206 @@ class Builder {
     return code;
   }
 
-  /** Creates a lock on `guard`; its needs join the queue. */
-  newLock(guard: Guard, gatesOfGuard: LockId[], kind: LockMechanic = this.pickLockKind()): Lock {
-    const id = this.id('l');
-    this.steps += 1;
+  /**
+   * Creates a lock on `guard` for line `thread`; its needs join the queue.
+   * For containers, `place` creates the container once the lock type is known.
+   */
+  newLock(guard: Guard, gatesOfGuard: LockId[], thread: number, kind?: LockMechanic, presetId?: LockId): Lock {
+    const id = presetId ?? this.id('l');
+    // A walkway's lock must exist before its puzzle is placed, or the puzzle's
+    // pieces could land behind the very door they open.
+    if (guard.type === 'connector') {
+      const c = this.connectors.find((x) => x.id === guard.connectorId);
+      if (c) c.lockId = id;
+    }
+    const k = kind ?? this.pickLockKind(guard, id);
+    this.threadSteps[thread] = (this.threadSteps[thread] ?? 0) + 1;
     this.addDeps(id, gatesOfGuard);
     let lock: Lock;
 
-    if (kind === 'key-lock') {
-      const name = this.rng.pick(KEY_NAMES.filter((k) => !this.usedKeyNames.includes(k)));
-      this.usedKeyNames.push(name);
-      const item: ItemDef = { id: this.id('i'), kind: 'key', name, lockId: id };
+    if (k === 'key-lock' || k === 'tool-lock') {
+      let item: ItemDef;
+      let fixture: Fixture;
+      if (k === 'tool-lock') {
+        const tool = this.rng.pick(TOOLS.filter((t) => !this.usedTools.includes(t.kind)));
+        this.usedTools.push(tool.kind);
+        item = { id: this.id('i'), kind: tool.kind, name: tool.name, lockId: id };
+        fixture = tool.fixture;
+      } else {
+        const name = this.rng.pick(KEY_NAMES.filter((x) => !this.usedKeyNames.includes(x)));
+        this.usedKeyNames.push(name);
+        item = { id: this.id('i'), kind: 'key', name, lockId: id };
+        fixture = guard.type === 'container' && this.rng.chance(1, 3) ? 'padlock' : 'keyhole';
+      }
       this.items.push(item);
-      lock = { id, kind: 'key', guard, keyItemId: item.id };
-      this.queue.push({ content: { type: 'item', id: item.id }, forLock: id });
-    } else if (kind === 'count-code') {
-      // Count props in the lock's own area: "this room" is the natural reading.
-      const areaId = this.areaOf(guard);
-      const colors = this.rng.shuffle(COLORS.map((c) => c.name)).slice(0, this.params.codeLength) as PropColor[];
-      const code = this.randomCode(1, 4);
-      lock = { id, kind: 'code', guard, code, scheme: { type: 'count', colors, areaId } };
-    } else if (kind === 'legend-code') {
+      lock = { id, kind: 'item', guard, itemId: item.id, fixture };
+      this.queue.push({ content: { type: 'item', id: item.id }, forLock: id, thread });
+    } else if (k === 'count-code') {
+      lock = { id, kind: 'code', guard, code: '', scheme: { type: 'count', colors: [], areaId: '' } };
+      // Area is fixed once the guard's object exists; see finishCount.
+    } else if (k === 'legend-code') {
+      const set = LEGEND_SETS.at(this.legendSetsUsed) as string[];
+      this.legendSetsUsed += 1;
       const code = this.randomCode(0, 9);
-      const symbols = this.rng.shuffle(LEGEND_SYMBOLS);
-      // Each digit gets one symbol; the chart adds decoy pairs.
+      const symbols = this.rng.shuffle(set);
       const digitSymbol = new Map<number, string>();
       const usedDigits = [...new Set(code.split('').map(Number))];
       usedDigits.forEach((d, i) => digitSymbol.set(d, symbols.at(i) as string));
-      const decoyDigits = this.rng.shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter((d) => !usedDigits.includes(d))).slice(0, 7 - usedDigits.length);
-      decoyDigits.forEach((d, i) => digitSymbol.set(d, symbols.at(usedDigits.length + i) as string));
+      const decoys = this.rng.shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter((d) => !usedDigits.includes(d))).slice(0, 7 - usedDigits.length);
+      decoys.forEach((d, i) => digitSymbol.set(d, symbols.at(usedDigits.length + i) as string));
       const note = this.addClue({ kind: 'symbols', symbols: code.split('').map((d) => digitSymbol.get(Number(d)) as string) });
-      const pairs = this.rng.shuffle([...digitSymbol.entries()].map(([digit, symbol]) => ({ symbol, digit })));
-      const chart = this.addClue({ kind: 'legend', pairs });
+      const chart = this.addClue({ kind: 'legend', pairs: this.rng.shuffle([...digitSymbol.entries()].map(([digit, symbol]) => ({ symbol, digit }))) });
       lock = { id, kind: 'code', guard, code, scheme: { type: 'legend', noteClueId: note.id, chartClueId: chart.id } };
-      this.queue.push({ content: { type: 'clue', id: note.id }, forLock: id, noteOnly: true });
-      this.queue.push({ content: { type: 'clue', id: chart.id }, forLock: id });
+      this.queue.push({ content: { type: 'clue', id: note.id }, forLock: id, thread, noteOnly: true });
+      this.queue.push({ content: { type: 'clue', id: chart.id }, forLock: id, thread });
     } else {
-      lock = this.newOrderLock(id, guard);
+      lock = this.newOrderLock(id, guard, thread);
     }
-    this.usedSchemes.add(kind);
-    this.mechanicsUsed.add(kind);
+    this.mechanicsUsed.add(k);
+    this.mechanicUses.push(k);
     this.locks.push(lock);
     return lock;
   }
 
+  /** Count locks count props in their own area: "this room" is the natural reading. */
+  finishCount(lock: Lock): void {
+    if (lock.kind !== 'code' || lock.scheme.type !== 'count' || lock.scheme.areaId) return;
+    const areaId = this.areaOf(lock.guard);
+    if (this.countAreas.has(areaId)) throw new GenFail('two count locks in one area');
+    this.countAreas.add(areaId);
+    const colors = this.rng.shuffle(COLORS.map((c) => c.name)).slice(0, this.params.codeLength) as PropColor[];
+    lock.code = this.randomCode(1, this.params.codeLength >= 4 ? 3 : 4);
+    lock.scheme = { type: 'count', colors, areaId };
+    // Reserve shelf space now, before other puzzles fill the area's walls.
+    const needed = lock.code.split('').reduce((n, d) => n + Number(d), 0);
+    for (let i = 0; i < Math.ceil(needed / 5); i++) {
+      const slot = this.freeSlotFor(areaId, 'wall-shelf');
+      if (slot === undefined) break;
+      this.addObject('wall-shelf', areaId, slot);
+    }
+  }
+
   /** Paintings in one area show the digits; a note gives the reading order. */
-  newOrderLock(id: LockId, guard: Guard): CodeLock {
+  newOrderLock(id: LockId, guard: Guard, thread: number): CodeLock {
     const n = this.params.codeLength;
-    const area = this.candidateAreas(id).find((a) => this.freeSlots(a).length >= n && !this.objectsIn(a).some((o) => o.kind === 'painting'));
+    const area = this.orderAreaFor(id);
     if (!area) throw new GenFail('no area for an order puzzle');
-    this.orderArea = area;
+    this.orderAreas.add(area);
     const rule = this.rng.pick(ORDER_RULES);
     // At least 22% apart, so "smallest to largest" is clear at a glance.
     const sizes = this.rng.shuffle([60, 82, 104, 126, 148]).slice(0, n);
     const heights = this.rng.shuffle([0, 1, 2, 3]).slice(0, n);
-    const slots = this.rng.shuffle(this.freeSlots(area)).slice(0, n);
-    const paintings = slots.map((slot, i) =>
-      this.addObject('painting', area, slot, { size: sizes.at(i) as number, height: heights.at(i) as number }),
-    );
+    const slots = this.rng.shuffle(this.freeSlots(area, ['wall'])).slice(0, n);
+    const paintings = slots.map((slot, i) => this.addObject('painting', area, slot, { size: sizes.at(i) as number, height: heights.at(i) as number }));
     const code = this.randomCode(0, 9);
-    const ordered = readOrder(paintings, rule);
-    ordered.forEach((p, i) => {
-      const clue = this.addClue({ kind: 'digit', digit: Number(code.charAt(i)) });
-      p.surface.push(clue.id);
+    readOrder(paintings, rule).forEach((p, i) => {
+      p.surface.push(this.addClue({ kind: 'digit', digit: Number(code.charAt(i)) }).id);
     });
     const note = this.addClue({ kind: 'order', areaId: area, count: n, rule });
     this.addDeps(id, this.areaGates(area));
-    this.queue.push({ content: { type: 'clue', id: note.id }, forLock: id, noteOnly: true });
+    this.queue.push({ content: { type: 'clue', id: note.id }, forLock: id, thread, noteOnly: true });
     return { id, kind: 'code', guard, code, scheme: { type: 'order', areaId: area, noteClueId: note.id, paintingIds: paintings.map((p) => p.id) } };
   }
 
   placeNeed(need: Need): void {
-    const budget = this.targetSteps - this.steps;
+    const budget = (this.threadTarget[need.thread] ?? 0) - (this.threadSteps[need.thread] ?? 0);
     const strategies: string[] = [];
-    if (budget >= 2) strategies.push('container', 'container');
-    if (budget >= 1) strategies.push('search', 'search');
+    if (budget >= 2) strategies.push('container', 'container', 'container');
+    if (budget >= 1) strategies.push('search', 'search', 'join');
     if (need.content.type === 'clue' && !need.noteOnly) strategies.push('surface');
-    strategies.push('drawer', 'reuse-search');
+    strategies.push('drawer', 'join');
     const order = this.rng.shuffle(strategies);
-    order.push('drawer', 'reuse-search', 'search');
+    order.push('drawer', 'search', 'join');
     if (need.content.type === 'clue' && !need.noteOnly) order.push('surface');
-
-    for (const s of order) {
-      if (this.tryStrategy(s, need)) return;
-    }
+    for (const s of order) if (this.tryStrategy(s, need)) return;
     throw new GenFail('could not place a need');
   }
 
   tryStrategy(s: string, need: Need): boolean {
     for (const areaId of this.candidateAreas(need.forLock)) {
       const gates = this.areaGates(areaId);
-      if (s === 'reuse-search') {
-        const o = this.rng.shuffle(this.objectsIn(areaId)).find((x) => x.searchable && x.hidden.length > 0 && x.hidden.length < 2);
-        if (!o) continue;
-        o.hidden.push(need.content);
-        this.addDeps(need.forLock, gates);
+      if (s === 'join') {
+        // Cross into another line: hide this in a container that line locks.
+        const target = this.rng
+          .shuffle(this.objectsIn(areaId))
+          .find((o) => o.container?.lockId && o.container.contents.length < 2 && this.allowed(need.forLock, [...gates, o.container.lockId]));
+        if (!target?.container?.lockId) continue;
+        target.container.contents.push(need.content);
+        this.addDeps(need.forLock, [...gates, target.container.lockId]);
         return true;
       }
-      const slot = this.freeSlot(areaId);
-      if (slot === undefined) continue;
       if (s === 'container') {
-        const kind = this.rng.pick(this.kindsFor(areaId, LOCKABLE_KINDS));
-        const o = this.addObject(kind, areaId, slot, { container: { contents: [need.content] } });
-        let lock: Lock;
+        // Pick the lock type first, then a container that suits it.
+        const lockId = this.id('l');
+        const probeGuard: Guard = { type: 'container', objectId: '' };
+        let kind: LockMechanic;
         try {
-          lock = this.newLock({ type: 'container', objectId: o.id }, gates);
+          kind = this.pickLockKind(probeGuard, lockId);
         } catch (e) {
-          if (!(e instanceof GenFail)) throw e;
+          if (e instanceof GenFail) return false;
+          throw e;
+        }
+        const fixtureKinds =
+          kind === 'tool-lock' ? [...CONTAINERS_FOR.screws, ...CONTAINERS_FOR.nails] : kind === 'key-lock' ? [...CONTAINERS_FOR.keyhole, ...CONTAINERS_FOR.padlock] : CONTAINERS_FOR.code;
+        const o = this.tryAdd(areaId, fixtureKinds, { container: { contents: [need.content] } });
+        if (!o) continue;
+        if (kind === 'count-code' && this.countAreas.has(areaId)) {
           this.objects.splice(this.objects.indexOf(o), 1);
           continue;
         }
+        // Record that the need depends on this new lock before the lock places its
+        // own pieces, so they can never land behind the door the need opens.
+        const before = new Set(this.deps.get(need.forLock) ?? []);
+        this.addDeps(need.forLock, [...gates, lockId]);
+        let lock: Lock;
+        try {
+          lock = this.newLock({ type: 'container', objectId: o.id }, gates, need.thread, kind, lockId);
+        } catch (e) {
+          if (!(e instanceof GenFail)) throw e;
+          this.deps.set(need.forLock, before);
+          this.objects.splice(this.objects.indexOf(o), 1);
+          continue;
+        }
+        // Tools must match the container: screws go on panels, nails on crates.
+        if (lock.kind === 'item' && (lock.fixture === 'screws' || lock.fixture === 'nails')) {
+          const want = lock.fixture === 'screws' ? 'wall-panel' : 'crate';
+          if (o.kind !== want) {
+            const slot = this.freeSlotFor(areaId, want);
+            if (slot === undefined) throw new GenFail('no slot for tool container');
+            o.kind = want;
+            o.name = this.name(want);
+            o.slot = slot;
+          }
+        }
+        this.finishCount(lock);
         if (o.container) o.container.lockId = lock.id;
-        this.addDeps(need.forLock, [...gates, lock.id]);
         return true;
       }
       if (s === 'search') {
-        const kind = this.rng.pick(this.kindsFor(areaId, SEARCH_KINDS));
-        this.addObject(kind, areaId, slot, { searchable: true, hidden: [need.content] });
-        this.steps += 1;
+        const o = this.tryAdd(areaId, SEARCH_KINDS);
+        if (!o) continue;
+        o.searchable = true;
+        o.parts = PARTS[o.kind] ?? 1;
+        o.hidden.push({ content: need.content, part: this.rng.int(o.parts) });
+        this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 1;
         this.mechanicsUsed.add('hidden-object');
         this.addDeps(need.forLock, gates);
         return true;
       }
       if (s === 'surface') {
-        const kind = this.rng.pick(this.kindsFor(areaId, NOTE_WALL_KINDS));
-        this.addObject(kind, areaId, slot, { surface: [need.content.id] });
+        const o = this.tryAdd(areaId, NOTE_KINDS);
+        if (!o) continue;
+        o.surface.push(need.content.id);
+        if (PARTS[o.kind]) {
+          o.searchable = true;
+          o.parts = PARTS[o.kind] as number;
+        }
         this.addDeps(need.forLock, gates);
         return true;
       }
       if (s === 'drawer') {
-        const kind = this.rng.pick(this.kindsFor(areaId, ['cabinet', 'filing-cabinet', 'toolbox']));
-        this.addObject(kind, areaId, slot, { container: { contents: [need.content] } });
+        const o = this.tryAdd(areaId, CONTAINERS_FOR.none, { container: { contents: [need.content] } });
+        if (!o) continue;
         this.addDeps(need.forLock, gates);
         return true;
       }
@@ -402,7 +524,7 @@ class Builder {
       const holders = () => this.objectsIn(areaId).filter((o) => (PROP_CAPACITY[o.kind] ?? 0) > 0);
       const capacity = () => holders().reduce((sum, o) => sum + (PROP_CAPACITY[o.kind] ?? 0), 0);
       while (capacity() < needed.length) {
-        const slot = this.freeSlot(areaId);
+        const slot = this.freeSlotFor(areaId, 'wall-shelf');
         if (slot === undefined) throw new GenFail('no room for props');
         this.addObject('wall-shelf', areaId, slot);
       }
@@ -410,7 +532,6 @@ class Builder {
       const list = this.rng.shuffle(holders());
       let h = 0;
       for (const color of this.rng.shuffle(needed)) {
-        // Round-robin across holders so props are spread around the area.
         for (let tries = 0; tries < list.length; tries++) {
           const holder = list.at(h % list.length) as RoomObject;
           h++;
@@ -433,69 +554,95 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   const puzzles = stream(seed, 'puzzles');
   const names = stream(seed, 'names');
   const decor = stream(seed, 'decor');
+  const b = new Builder(params, puzzles, names, recent, roomNumber);
 
-  const targetSteps = puzzles.range(params.stepsLo, params.stepsHi);
-  const b = new Builder(params, targetSteps, puzzles, names, recent, roomNumber);
-
-  // 1. Area layout: a row of areas joined by walkways.
+  // 1. Areas in a row joined by walkways, each with a distinct landmark.
   const areaCount = layout.range(params.areasLo, params.areasHi);
   const areaNames = names.shuffle(AREA_NAMES);
-  for (let i = 0; i < areaCount; i++) {
-    b.areas.push({ id: `a${i}`, column: i, floor: 0, name: areaNames.at(i) ?? `Area ${i + 1}`, landmark: '' });
-  }
-  for (let i = 0; i + 1 < areaCount; i++) {
-    b.connectors.push({ id: `w${i}`, kind: 'walkway', from: `a${i}`, to: `a${i + 1}` });
-  }
+  for (let i = 0; i < areaCount; i++) b.areas.push({ id: `a${i}`, column: i, floor: 0, name: areaNames.at(i) ?? `Area ${i + 1}`, landmark: '' });
+  for (let i = 0; i + 1 < areaCount; i++) b.connectors.push({ id: `w${i}`, kind: 'walkway', from: `a${i}`, to: `a${i + 1}` });
+  const exitArea = b.areas.at(-1) as Area;
+  const exitDoor = b.addObject('exit-door', exitArea.id, SLOTS_PER_AREA - 1);
   const landmarks = layout.shuffle(LANDMARKS);
   for (const a of b.areas) {
     const kind = landmarks.at(a.column % landmarks.length) as ObjectKind;
-    const slot = a.column === areaCount - 1 ? layout.range(0, SLOTS_PER_AREA - 2) : (b.freeSlot(a.id) as number);
+    const slot = b.freeSlotFor(a.id, kind);
+    if (slot === undefined) throw new GenFail('no slot for landmark');
     a.landmark = b.addObject(kind, a.id, slot).id;
   }
 
-  // 2. The exit door sits in the rightmost slot of the area farthest from the start.
-  const exitArea = b.areas.at(-1) as Area;
-  const exitDoor = b.addObject('exit-door', exitArea.id, SLOTS_PER_AREA - 1);
-  // Early rooms always end on a code: a key on the exit door is too little to think about.
-  const exitKind = roomNumber <= 3 ? (puzzles.chance(1, 2) ? 'count-code' : 'order-code') : undefined;
-  const exitLock = b.newLock({ type: 'exit', objectId: exitDoor.id }, b.areaGates(exitArea.id), exitKind);
+  // 2. Lines of clues: each ends at its own lock on the exit door.
+  const threads = puzzles.range(params.threadsLo, params.threadsHi);
+  const total = puzzles.range(params.stepsLo, params.stepsHi);
+  for (let t = 0; t < threads; t++) {
+    b.threadTarget.push(Math.floor(total / threads) + (t < total % threads ? 1 : 0));
+    b.threadSteps.push(0);
+  }
+  const exitGates = b.areaGates(exitArea.id);
+  const exitLocks: Lock[] = [];
+  for (let t = 0; t < threads; t++) {
+    // The exit door takes keys and codes, never tools.
+    const lockId = `probe${t}`;
+    const kinds = b.lockOptions({ type: 'exit', objectId: exitDoor.id }, lockId).filter((k) => k !== 'tool-lock');
+    // At most one keyhole on the door: the rest are codes, so the finale is a puzzle, not a key hunt.
+    const keyOnDoor = exitLocks.some((l) => l.kind === 'item');
+    const pick = kinds.filter((k) => !(keyOnDoor && k === 'key-lock'));
+    if (!pick.length) throw new GenFail('no lock types for the exit');
+    const kind = puzzles.weighted(pick, (k) => (k === 'key-lock' ? 5 : 10));
+    const lock = b.newLock({ type: 'exit', objectId: exitDoor.id }, exitGates, t, kind);
+    b.finishCount(lock);
+    exitLocks.push(lock);
+  }
 
-  // 3. Lock some walkways; their needs must be found before the walkway.
+  // 3. Lock some walkways; they join the line with the most budget left.
   for (const c of b.connectors) {
-    if (b.steps >= targetSteps) break;
     if (!puzzles.chance(params.lockedWalkwayOutOf4, 4)) continue;
-    const lock = b.newLock({ type: 'connector', connectorId: c.id }, b.areaGates(c.from));
+    let t = 0;
+    for (let i = 1; i < threads; i++) if ((b.threadTarget[i] ?? 0) - (b.threadSteps[i] ?? 0) > (b.threadTarget[t] ?? 0) - (b.threadSteps[t] ?? 0)) t = i;
+    const guard: Guard = { type: 'connector', connectorId: c.id };
+    const kinds = b.lockOptions(guard, 'probe').filter((k) => k !== 'tool-lock');
+    if (!kinds.length) continue;
+    const lock = b.newLock(guard, b.areaGates(c.from), t, puzzles.pick(kinds));
+    b.finishCount(lock);
     c.lockId = lock.id;
   }
-  b.addDeps(exitLock.id, b.areaGates(exitArea.id));
+  for (const l of exitLocks) b.addDeps(l.id, b.areaGates(exitArea.id));
 
-  // 4. Backward chaining: place every need, creating new locks as budget allows.
+  // 4. Backward chaining, breadth first so the lines grow side by side.
   let guard = 0;
   while (b.queue.length) {
-    if (++guard > 200) throw new GenFail('runaway queue');
-    b.placeNeed(b.queue.shift() as Need);
+    if (++guard > 400) throw new GenFail('runaway queue');
+    const i = puzzles.int(Math.min(3, b.queue.length));
+    const [need] = b.queue.splice(i, 1);
+    b.placeNeed(need as Need);
   }
 
   // 5. Props for count puzzles, before decor fills the free slots.
   b.placeProps();
 
-  // 6. Decor: dead-end searchables, plain wall objects and red herrings.
+  // 6. Decor: dead-end drawers and shelves, wall pieces, red herrings.
   let herrings = params.herrings;
   for (const a of b.areas) {
-    const target = decor.range(4, 5);
-    while (b.objectsIn(a.id).length < target) {
-      const slot = b.freeSlot(a.id);
-      if (slot === undefined) break;
-      if (decor.chance(1, 2)) {
-        b.addObject(decor.pick(b.kindsFor(a.id, SEARCH_KINDS)), a.id, slot, { searchable: true });
-      } else {
-        const kind = decor.pick(b.kindsFor(a.id, DECOR_WALL_KINDS));
-        const o = b.addObject(kind, a.id, slot, kind === 'painting' ? { size: 100, height: 1 } : {});
-        if (herrings > 0 && kind !== 'painting') {
-          const clue = b.addClue({ kind: 'herring', text: decor.pick(HERRINGS) });
-          o.surface.push(clue.id);
-          herrings -= 1;
-        }
+    const floorTarget = decor.range(3, 5);
+    let tries = 0;
+    while (b.objectsIn(a.id).filter((o) => !['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel'].includes(o.kind)).length < floorTarget && tries++ < 10) {
+      const kinds = b.kindsFor(a.id, SEARCH_KINDS);
+      const kind = decor.pick(kinds);
+      const slot = b.freeSlots(a.id, layersUsed(kind));
+      if (!slot.length) break;
+      b.addObject(kind, a.id, decor.pick(slot), { searchable: true, parts: PARTS[kind] ?? 1 });
+    }
+    const wallTarget = decor.range(1, 3);
+    tries = 0;
+    while (b.freeSlots(a.id, ['wall']).length > SLOTS_PER_AREA - 2 - wallTarget && tries++ < 10) {
+      const kinds = b.kindsFor(a.id, DECOR_WALL_KINDS);
+      const kind = decor.pick(kinds);
+      const slots = b.freeSlots(a.id, ['wall']);
+      if (!slots.length) break;
+      const o = b.addObject(kind, a.id, decor.pick(slots), kind === 'painting' ? { size: 100, height: 1 } : {});
+      if (herrings > 0 && kind !== 'painting' && kind !== 'clock') {
+        o.surface.push(b.addClue({ kind: 'herring', text: decor.pick(HERRINGS) }).id);
+        herrings -= 1;
       }
     }
   }
@@ -516,14 +663,14 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     clues: b.clues,
     startArea: 'a0',
     exitObjectId: exitDoor.id,
-    exitLockId: exitLock.id,
-    mechanics: [...b.mechanicsUsed].sort(),
+    exitLockIds: exitLocks.map((l) => l.id),
+    mechanics: b.mechanicUses.concat(b.mechanicsUsed.has('hidden-object') ? ['hidden-object'] : []).sort(),
     difficulty: 0,
     fallback: false,
   };
 }
 
-/** A tiny room that is always fair: count the colored props to open the exit. */
+/** A small room that is always fair: count the colored props to open the exit. */
 export function buildFallbackRoom(runSeed: number, roomNumber: number, seed: number): Room {
   const rng = stream(seed, 'fallback');
   const colors: PropColor[] = ['red', 'blue', 'green'];
@@ -533,6 +680,7 @@ export function buildFallbackRoom(runSeed: number, roomNumber: number, seed: num
   colors.forEach((color, i) => {
     for (let k = 0; k < Number(code.charAt(i)); k++) props.push({ id: `p${i}${k}`, areaId: 'a0', holderId: k % 2 ? 'o2' : 'o4', color });
   });
+  const base = { surface: [], searchable: false, parts: 0, hidden: [], areaId: 'a0' };
   return {
     generatorVersion: GENERATOR_VERSION,
     runSeed,
@@ -543,10 +691,10 @@ export function buildFallbackRoom(runSeed: number, roomNumber: number, seed: num
     areas: [{ id: 'a0', column: 0, floor: 0, name: 'Main lab', landmark: 'o1' }],
     connectors: [],
     objects: [
-      { id: 'o1', kind: 'specimen-tank', name: 'specimen tank', areaId: 'a0', slot: 0, surface: [], searchable: false, hidden: [] },
-      { id: 'o2', kind: 'wall-shelf', name: 'wall shelf', areaId: 'a0', slot: 1, surface: [], searchable: false, hidden: [] },
-      { id: 'o4', kind: 'wall-shelf', name: 'second wall shelf', areaId: 'a0', slot: 3, surface: [], searchable: false, hidden: [] },
-      { id: 'o3', kind: 'exit-door', name: 'exit door', areaId: 'a0', slot: 5, surface: [], searchable: false, hidden: [] },
+      { ...base, id: 'o1', kind: 'specimen-tank', name: 'specimen tank', slot: 0 },
+      { ...base, id: 'o2', kind: 'wall-shelf', name: 'wall shelf', slot: 2 },
+      { ...base, id: 'o4', kind: 'wall-shelf', name: 'second wall shelf', slot: 4 },
+      { ...base, id: 'o3', kind: 'exit-door', name: 'exit door', slot: SLOTS_PER_AREA - 1 },
     ],
     props,
     locks: [{ id: 'l1', kind: 'code', guard: { type: 'exit', objectId: 'o3' }, code, scheme: { type: 'count', colors, areaId: 'a0' } }],
@@ -554,11 +702,24 @@ export function buildFallbackRoom(runSeed: number, roomNumber: number, seed: num
     clues: [],
     startArea: 'a0',
     exitObjectId: 'o3',
-    exitLockId: 'l1',
+    exitLockIds: ['l1'],
     mechanics: ['count-code'],
     difficulty: 2,
     fallback: true,
   };
+}
+
+/** One generation attempt with its validation, for calibration and debugging. */
+export function sampleCandidate(runSeed: number, roomNumber: number, attempt: number) {
+  const seed = mixSeed(runSeed, roomNumber, attempt, GENERATOR_VERSION);
+  try {
+    const room = buildRoom(runSeed, roomNumber, seed, []);
+    const report = validateRoom(room);
+    return { room, report, error: null as string | null };
+  } catch (e) {
+    if (e instanceof GenFail) return { room: null, report: null, error: e.message };
+    throw e;
+  }
 }
 
 /**

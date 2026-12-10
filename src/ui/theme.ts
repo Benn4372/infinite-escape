@@ -22,8 +22,8 @@ export const TEXT_PAIRS: [keyof Palette, keyof Palette][] = [
 export const STAGE_W = 1600;
 export const STAGE_H = 1000;
 export const FLOOR_Y = 820;
-export const SLOT_X0 = 230;
-export const SLOT_DX = 228;
+export const SLOT_X0 = 215;
+export const SLOT_DX = 192;
 
 export function slotCenter(slot: number): number {
   return SLOT_X0 + slot * SLOT_DX;

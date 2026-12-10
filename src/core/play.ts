@@ -1,23 +1,16 @@
 // The rules of a room. The game reducer and the fairness solver both go
 // through applyAction, so the solver can never disagree with the game.
 
-import type {
-  AreaId,
-  Content,
-  Connector,
-  Lock,
-  LockId,
-  ObjectId,
-  Room,
-  RoomObject,
-  RoomState,
-} from './types';
+import type { AreaId, Connector, Content, Lock, LockId, ObjectId, Room, RoomObject, RoomState } from './types';
 
 export type PlayAction =
   | { type: 'move'; areaId: AreaId }
-  | { type: 'search'; objectId: ObjectId }
+  /** Open one drawer, pull one row of books, dig in the pot. */
+  | { type: 'search'; objectId: ObjectId; part: number }
   | { type: 'open'; objectId: ObjectId }
-  | { type: 'use-key'; lockId: LockId; itemId: string }
+  /** Pick up something uncovered: a key in a drawer, a note in a safe. */
+  | { type: 'take'; contentId: string }
+  | { type: 'use-item'; lockId: LockId; itemId: string }
   | { type: 'enter-code'; lockId: LockId; code: string };
 
 export type Outcome = 'ok' | 'locked' | 'wrong' | 'invalid' | 'nothing';
@@ -40,6 +33,23 @@ export function connectorById(room: Room, id: string): Connector | undefined {
   return room.connectors.find((c) => c.id === id);
 }
 
+/** The object holding a piece of content (in a part, a container, or on its surface). */
+export function holderOf(room: Room, contentId: string): RoomObject | undefined {
+  return room.objects.find(
+    (o) => o.hidden.some((h) => h.content.id === contentId) || o.container?.contents.some((c) => c.id === contentId) || o.surface.includes(contentId),
+  );
+}
+
+/** Locks on an object: the exit door can carry several. */
+export function locksOn(room: Room, o: RoomObject): Lock[] {
+  if (o.kind === 'exit-door') return room.exitLockIds.map((id) => lockById(room, id)).filter((l): l is Lock => !!l);
+  const id = o.container?.lockId;
+  const l = id ? lockById(room, id) : undefined;
+  return l ? [l] : [];
+}
+
+export const partKey = (objectId: ObjectId, part: number) => `${objectId}:${part}`;
+
 function surfaceCluesIn(room: Room, areaId: AreaId): string[] {
   const out: string[] = [];
   for (const o of room.objects) if (o.areaId === areaId) out.push(...o.surface);
@@ -61,6 +71,7 @@ export function initialState(room: Room): RoomState {
     openedLocks: [],
     openedContainers: [],
     searched: [],
+    revealed: [],
     knownClues: surfaceCluesIn(room, room.startArea),
     pickedUp: [],
     escaped: false,
@@ -92,15 +103,8 @@ export function lockIsHere(room: Room, lock: Lock, areaId: AreaId): boolean {
   return !!o && o.areaId === areaId;
 }
 
-function reveal(state: RoomState, contents: Content[]): RoomState {
-  const items = contents.filter((c) => c.type === 'item').map((c) => c.id);
-  const clues = contents.filter((c) => c.type === 'clue').map((c) => c.id);
-  return {
-    ...state,
-    inventory: addUnique(state.inventory, items),
-    knownClues: addUnique(state.knownClues, clues),
-    pickedUp: addUnique(state.pickedUp, clues),
-  };
+function uncover(state: RoomState, contents: Content[]): RoomState {
+  return { ...state, revealed: addUnique(state.revealed, contents.map((c) => c.id)) };
 }
 
 /** Opens a lock and whatever it guards. */
@@ -109,12 +113,12 @@ function unlock(room: Room, state: RoomState, lock: Lock): PlayResult {
   let revealed: Content[] = [];
   const g = lock.guard;
   if (g.type === 'exit') {
-    next = { ...next, escaped: true };
+    if (room.exitLockIds.every((id) => next.openedLocks.includes(id))) next = { ...next, escaped: true };
   } else if (g.type === 'container') {
     const o = objectById(room, g.objectId);
     if (o?.container) {
       revealed = o.container.contents;
-      next = reveal({ ...next, openedContainers: addUnique(next.openedContainers, [o.id]) }, revealed);
+      next = uncover({ ...next, openedContainers: addUnique(next.openedContainers, [o.id]) }, revealed);
     }
   }
   return { state: next, outcome: 'ok', revealed };
@@ -139,10 +143,12 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
     }
     case 'search': {
       const o = objectById(room, action.objectId);
-      if (!o || o.areaId !== state.currentArea || !o.searchable) return invalid(state);
-      if (state.searched.includes(o.id)) return { state, outcome: 'nothing', revealed: [] };
-      const next = reveal({ ...state, searched: [...state.searched, o.id] }, o.hidden);
-      return { state: next, outcome: o.hidden.length ? 'ok' : 'nothing', revealed: o.hidden };
+      if (!o || o.areaId !== state.currentArea || !o.searchable || action.part < 0 || action.part >= o.parts) return invalid(state);
+      const key = partKey(o.id, action.part);
+      if (state.searched.includes(key)) return { state, outcome: 'nothing', revealed: [] };
+      const found = o.hidden.filter((h) => h.part === action.part).map((h) => h.content);
+      const next = uncover({ ...state, searched: [...state.searched, key] }, found);
+      return { state: next, outcome: found.length ? 'ok' : 'nothing', revealed: found };
     }
     case 'open': {
       const o = objectById(room, action.objectId);
@@ -151,15 +157,29 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       const lockId = o.container.lockId;
       if (lockId && !state.openedLocks.includes(lockId)) return { state, outcome: 'locked', revealed: [] };
       const revealed = o.container.contents;
-      const next = reveal({ ...state, openedContainers: [...state.openedContainers, o.id] }, revealed);
+      const next = uncover({ ...state, openedContainers: [...state.openedContainers, o.id] }, revealed);
       return { state: next, outcome: 'ok', revealed };
     }
-    case 'use-key': {
+    case 'take': {
+      if (!state.revealed.includes(action.contentId)) return invalid(state);
+      const holder = holderOf(room, action.contentId);
+      if (!holder || holder.areaId !== state.currentArea) return invalid(state);
+      const isItem = room.items.some((i) => i.id === action.contentId);
+      const next: RoomState = {
+        ...state,
+        revealed: state.revealed.filter((id) => id !== action.contentId),
+        inventory: isItem ? addUnique(state.inventory, [action.contentId]) : state.inventory,
+        knownClues: isItem ? state.knownClues : addUnique(state.knownClues, [action.contentId]),
+        pickedUp: isItem ? state.pickedUp : addUnique(state.pickedUp, [action.contentId]),
+      };
+      return { state: next, outcome: 'ok', revealed: [] };
+    }
+    case 'use-item': {
       const lock = lockById(room, action.lockId);
-      if (!lock || lock.kind !== 'key' || state.openedLocks.includes(lock.id)) return invalid(state);
+      if (!lock || lock.kind !== 'item' || state.openedLocks.includes(lock.id)) return invalid(state);
       if (!lockIsHere(room, lock, state.currentArea)) return invalid(state);
       if (!state.inventory.includes(action.itemId)) return invalid(state);
-      if (lock.keyItemId !== action.itemId) return { state, outcome: 'wrong', revealed: [] };
+      if (lock.itemId !== action.itemId) return { state, outcome: 'wrong', revealed: [] };
       const res = unlock(room, state, lock);
       return { ...res, state: { ...res.state, usedItems: addUnique(res.state.usedItems, [action.itemId]) } };
     }

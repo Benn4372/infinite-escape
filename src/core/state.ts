@@ -103,37 +103,45 @@ export function describeContent(room: Room, c: Content): string {
   }
 }
 
+function exitProgress(room: Room, state: RoomState): string {
+  const left = room.exitLockIds.filter((id) => !state.openedLocks.includes(id)).length;
+  return left === 1 ? 'One lock left on the exit door.' : `${left} locks left on the exit door.`;
+}
+
 function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: string, revealed: Content[]): string | null {
   const name = (id: string) => objectById(room, id)?.name ?? 'it';
+  const lockIsExit = (lockId: string) => room.exitLockIds.includes(lockId);
   switch (action.type) {
     case 'search':
-      if (outcome === 'nothing') return `Nothing useful in the ${name(action.objectId)}.`;
-      return `In the ${name(action.objectId)} you find ${revealed.map((c) => describeContent(room, c)).join(' and ')}.`;
+      if (outcome === 'nothing') return 'Nothing in there.';
+      return 'Something is tucked in there.';
     case 'open':
-      if (outcome === 'locked') return `The ${name(action.objectId)} is locked.`;
+      if (outcome === 'locked') return `The ${name(action.objectId)} won't open.`;
       if (outcome === 'nothing') return null;
-      return revealed.length
-        ? `Inside the ${name(action.objectId)}: ${revealed.map((c) => describeContent(room, c)).join(' and ')}.`
-        : `The ${name(action.objectId)} is empty.`;
-    case 'use-key': {
+      return revealed.length ? null : `The ${name(action.objectId)} is empty.`;
+    case 'take': {
+      const c: Content = room.items.some((i) => i.id === action.contentId) ? { type: 'item', id: action.contentId } : { type: 'clue', id: action.contentId };
+      return `You take ${describeContent(room, c)}.`;
+    }
+    case 'use-item': {
       const item = room.items.find((i) => i.id === action.itemId);
-      if (outcome === 'wrong') return `The ${item?.name ?? 'key'} doesn't fit.`;
-      if (outcome === 'ok') {
-        if (state.escaped) return 'The door swings open.';
-        const turned = `The ${item?.name ?? 'key'} turns.`;
-        return revealed.length ? `${turned} Inside: ${revealed.map((c) => describeContent(room, c)).join(' and ')}.` : turned;
-      }
-      return null;
+      const lock = room.locks.find((l) => l.id === action.lockId);
+      if (outcome === 'wrong') return item?.kind === 'key' ? `The ${item.name} doesn't fit.` : `The ${item?.name ?? 'tool'} is no use here.`;
+      if (outcome !== 'ok') return null;
+      if (state.escaped) return 'The last lock gives. The door swings open.';
+      const done =
+        lock?.kind === 'item' && lock.fixture === 'screws'
+          ? 'The screws come out and the panel swings free.'
+          : lock?.kind === 'item' && lock.fixture === 'nails'
+            ? 'You lever the lid off.'
+            : `The ${item?.name ?? 'key'} turns.`;
+      return lockIsExit(action.lockId) ? `${done} ${exitProgress(room, state)}` : done;
     }
     case 'enter-code': {
-      if (outcome === 'wrong') return "The lock doesn't turn. Wrong combination.";
-      if (outcome === 'ok') {
-        if (state.escaped) return 'The door swings open.';
-        return revealed.length
-          ? `It opens. Inside: ${revealed.map((c) => describeContent(room, c)).join(' and ')}.`
-          : 'It opens.';
-      }
-      return null;
+      if (outcome === 'wrong') return "The lock doesn't give. Wrong combination.";
+      if (outcome !== 'ok') return null;
+      if (state.escaped) return 'The last lock gives. The door swings open.';
+      return lockIsExit(action.lockId) ? `A lock clicks open. ${exitProgress(room, state)}` : 'It clicks open.';
     }
     case 'move':
       if (outcome === 'locked') return 'That way is locked.';
@@ -164,7 +172,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
           message,
           messageSeq: state.ui.messageSeq + 1,
           lastOutcome: res.outcome,
-          selectedItem: action.action.type === 'use-key' && res.outcome === 'ok' ? null : state.ui.selectedItem,
+          selectedItem: action.action.type === 'use-item' && res.outcome === 'ok' ? null : state.ui.selectedItem,
         },
       };
       // A lock that just opened closes its close-up, except containers, which show their contents.
@@ -190,7 +198,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
     case 'close-overlay':
       return { ...state, ui: { ...state.ui, overlay: null } };
     case 'select-item':
-      return { ...state, ui: { ...state.ui, selectedItem: action.itemId } };
+      return { ...state, ui: { ...state.ui, selectedItem: action.itemId === state.ui.selectedItem ? null : action.itemId } };
     case 'next-room':
       if (state.runSeed === null) return state;
       return enterRoom(state, state.runSeed, state.roomNumber + 1, state.recentRooms);
@@ -202,23 +210,6 @@ export function reduce(state: GameState, action: GameAction): GameState {
     case 'settings':
       return { ...state, settings: { ...state.settings, ...action.settings } };
   }
-}
-
-/** Is this lock's code entry or keyhole the thing shown in an overlay? */
-export function lockForOverlay(state: GameState): string | undefined {
-  const { room, ui } = state;
-  if (!room || !ui.overlay) return undefined;
-  if (ui.overlay.kind === 'object') {
-    const o = objectById(room, ui.overlay.objectId);
-    if (!o) return undefined;
-    if (o.kind === 'exit-door') return room.exitLockId;
-    return o.container?.lockId;
-  }
-  if (ui.overlay.kind === 'connector') {
-    const id = ui.overlay.connectorId;
-    return room.connectors.find((c) => c.id === id)?.lockId;
-  }
-  return undefined;
 }
 
 export { lockById };

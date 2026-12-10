@@ -1,8 +1,8 @@
-import { exitsFrom, isConnectorOpen } from '../core/play';
+import { exitsFrom, isConnectorOpen, locksOn } from '../core/play';
 import type { GameAction } from '../core/state';
 import type { Room, RoomObject, RoomState } from '../core/types';
 import { ClueSvg } from './ClueView';
-import { boxFor, ObjectArt, plaqueFor, propLine, type Box } from './ObjectArt';
+import { boxFor, ObjectArt, plaqueFor, propLine, type Box, type FixtureLook } from './ObjectArt';
 import { PROP_W, PropArt } from './Props';
 import { FLOOR_Y, LAB, slotCenter, STAGE_H, STAGE_W } from './theme';
 
@@ -36,10 +36,10 @@ function FocusRing({ b }: { b: Box }) {
   );
 }
 
-function lockKind(room: Room, o: RoomObject): 'code' | 'key' | null {
-  const lockId = o.kind === 'exit-door' ? room.exitLockId : o.container?.lockId;
-  const lock = room.locks.find((l) => l.id === lockId);
-  return lock ? lock.kind : null;
+export function fixtureLook(room: Room, o: RoomObject): FixtureLook | null {
+  const lock = locksOn(room, o).at(0);
+  if (!lock) return null;
+  return lock.kind === 'code' ? 'keypad' : lock.fixture;
 }
 
 function SurfaceClues({ room, o, b }: { room: Room; o: RoomObject; b: Box }) {
@@ -141,7 +141,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
             {...activate(() => dispatch({ type: 'inspect', overlay: { kind: 'object', objectId: o.id } }))}
           >
             <FocusRing b={b} />
-            <ObjectArt kind={o.kind} box={b} open={open} lock={lockKind(room, o)} />
+            <ObjectArt kind={o.kind} box={b} open={open} lock={fixtureLook(room, o)} />
             <SurfaceClues room={room} o={o} b={b} />
             {props.map((p, i) => (
               <PropArt key={p.id} color={p.color} x={x0 + i * step} y={line.y} />

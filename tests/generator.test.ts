@@ -9,7 +9,7 @@ const clone = (r: Room): Room => JSON.parse(JSON.stringify(r)) as Room;
 function removeContent(room: Room, id: string) {
   for (const o of room.objects) {
     o.surface = o.surface.filter((x) => x !== id);
-    o.hidden = o.hidden.filter((c) => c.id !== id);
+    o.hidden = o.hidden.filter((h) => h.content.id !== id);
     if (o.container) o.container.contents = o.container.contents.filter((c) => c.id !== id);
   }
 }
@@ -52,16 +52,29 @@ describe('generator', () => {
 
   it('follows the difficulty table for areas', () => {
     for (let seed = 1; seed <= 30; seed++) {
-      expect(generateRoom(seed, 2).areas).toHaveLength(1);
-      expect(generateRoom(seed, 7).areas).toHaveLength(2);
-      expect(generateRoom(seed, 40).areas).toHaveLength(3);
+      expect(generateRoom(seed, 2).areas).toHaveLength(3);
+      expect(generateRoom(seed, 7).areas.length).toBeGreaterThanOrEqual(3);
+      expect(generateRoom(seed, 40).areas).toHaveLength(5);
     }
   });
 
-  it('never ends an early room on a key', () => {
-    for (let seed = 1; seed <= 50; seed++) {
+  it('opens 3+ lines at once: the exit has 3 or more locks, at most one of them a keyhole', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const n of [1, 8, 20, 40]) {
+        const room = generateRoom(seed, n);
+        if (room.fallback) continue;
+        const locks = room.exitLockIds.map((id) => room.locks.find((l) => l.id === id));
+        expect(locks.length).toBeGreaterThanOrEqual(3);
+        expect(locks.filter((l) => l?.kind === 'item').length).toBeLessThanOrEqual(1);
+        expect(room.areas.length).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it('takes many actions to solve, even in room 1', () => {
+    for (let seed = 1; seed <= 30; seed++) {
       const room = generateRoom(seed, 1);
-      expect(room.locks.find((l) => l.id === room.exitLockId)?.kind).toBe('code');
+      if (!room.fallback) expect(solve(room).walkthrough.length).toBeGreaterThanOrEqual(18);
     }
   });
 
@@ -102,7 +115,7 @@ describe('fairness checks reject broken rooms (mutation tests)', () => {
       const room = clone(r);
       const lock = codeLock(room, 'order');
       if (lock?.scheme.type !== 'order') continue;
-      room.objects.push({ id: 'extra', kind: 'painting', name: 'extra painting', areaId: lock.scheme.areaId, slot: 9, surface: [], searchable: false, hidden: [], size: 99, height: 2 });
+      room.objects.push({ id: 'extra', kind: 'painting', name: 'extra painting', areaId: lock.scheme.areaId, slot: 9, surface: [], searchable: false, parts: 0, hidden: [], size: 99, height: 2 });
       expect(solve(room).fair).toBe(false);
       tested++;
     }
@@ -144,12 +157,12 @@ describe('fairness checks reject broken rooms (mutation tests)', () => {
     let tested = 0;
     for (const r of rooms) {
       const room = clone(r);
-      const lock = room.locks.find((l) => l.kind === 'key' && l.guard.type === 'container');
-      if (!lock || lock.kind !== 'key' || lock.guard.type !== 'container') continue;
+      const lock = room.locks.find((l) => l.kind === 'item' && l.guard.type === 'container');
+      if (!lock || lock.kind !== 'item' || lock.guard.type !== 'container') continue;
       const box = room.objects.find((o) => o.id === (lock.guard as { objectId: string }).objectId);
       if (!box?.container) continue;
-      removeContent(room, lock.keyItemId);
-      box.container.contents.push({ type: 'item', id: lock.keyItemId });
+      removeContent(room, lock.itemId);
+      box.container.contents.push({ type: 'item', id: lock.itemId });
       expect(solve(room).solved).toBe(false);
       tested++;
     }

@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 2;
+export const GENERATOR_VERSION = 3;
 
 export type AreaId = string;
 export type LockId = string;
@@ -39,11 +39,16 @@ export type Guard =
   | { type: 'container'; objectId: ObjectId }
   | { type: 'connector'; connectorId: string };
 
-export interface KeyLock {
+/** What an item lock looks like, and so what kind of item opens it. */
+export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails';
+
+/** Opened by using one item on it: a key in a keyhole, a screwdriver on screws, a crowbar on nails. */
+export interface ItemLock {
   id: LockId;
-  kind: 'key';
+  kind: 'item';
   guard: Guard;
-  keyItemId: ItemId;
+  itemId: ItemId;
+  fixture: Fixture;
 }
 
 /** Colors used by count puzzles. Each also has a shape, so color is never the only cue. */
@@ -73,12 +78,12 @@ export interface CodeLock {
   scheme: CodeScheme;
 }
 
-export type Lock = KeyLock | CodeLock;
+export type Lock = ItemLock | CodeLock;
 
 export interface ItemDef {
   id: ItemId;
-  kind: 'key';
-  /** Describes the key's look, never which lock it opens. */
+  kind: 'key' | 'screwdriver' | 'crowbar';
+  /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
 }
@@ -114,7 +119,14 @@ export type ObjectKind =
   | 'specimen-tank'
   | 'workbench'
   | 'filing-cabinet'
-  | 'wall-shelf';
+  | 'wall-shelf'
+  | 'wall-panel';
+
+/** Something tucked into one part of a searchable object (one drawer, one shelf). */
+export interface Hidden {
+  content: Content;
+  part: number;
+}
 
 export interface RoomObject {
   id: ObjectId;
@@ -127,8 +139,10 @@ export interface RoomObject {
   surface: ClueId[];
   /** True when the object can be searched (drawers, plant pot, shelves). */
   searchable: boolean;
-  /** What a search finds. Empty for a dead end. */
-  hidden: Content[];
+  /** How many separately searchable parts it has (drawers, shelves). */
+  parts: number;
+  /** What is tucked in which part. Empty for a dead end. */
+  hidden: Hidden[];
   /** Present when the object opens (cabinet door, safe, crate lid). */
   container?: { lockId?: LockId; contents: Content[] };
   /** Paintings: relative size (70-130) and height on the wall (0-3), for order puzzles. */
@@ -165,7 +179,8 @@ export interface Room {
   clues: Clue[];
   startArea: AreaId;
   exitObjectId: ObjectId;
-  exitLockId: LockId;
+  /** Every one must be opened to escape; each heads its own line of clues. */
+  exitLockIds: LockId[];
   mechanics: string[];
   difficulty: number;
   /** True when the 20-retry limit was hit and a simple room was built. */
@@ -181,7 +196,10 @@ export interface RoomState {
   usedItems: ItemId[];
   openedLocks: LockId[];
   openedContainers: ObjectId[];
-  searched: ObjectId[];
+  /** Searched parts, as "objectId:part". */
+  searched: string[];
+  /** Contents she has uncovered but not picked up yet (content ids). */
+  revealed: string[];
   /** Clues she has seen: on walls of visited areas, or picked up. */
   knownClues: ClueId[];
   /** Clues she picked up (found by searching or opening). These go in the notes tray. */

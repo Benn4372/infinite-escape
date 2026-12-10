@@ -44,9 +44,11 @@ describe('reducer', () => {
     let s = reduce(emptyState(), { type: 'new-run', runSeed: 5 });
     const room = s.room;
     if (!room) throw new Error('no room');
-    const exitLock = room.locks.find((l) => l.id === room.exitLockId);
-    if (exitLock?.kind !== 'code') return; // this seed uses a key; covered elsewhere
-    const wrong = exitLock.code === '000' ? '111' : '000';
+    const exitLock = room.locks.find((l) => room.exitLockIds.includes(l.id) && l.kind === 'code');
+    if (exitLock?.kind !== 'code') throw new Error('expected a code lock on the exit');
+    // Stand where the exit is, so the code can be tried.
+    s = { ...s, roomState: s.roomState ? { ...s.roomState, currentArea: room.objects.find((o) => o.id === room.exitObjectId)?.areaId ?? s.roomState.currentArea } : null };
+    const wrong = exitLock.code.split('').map((d) => String((Number(d) + 1) % 10)).join('');
     s = reduce(s, { type: 'play', action: { type: 'enter-code', lockId: exitLock.id, code: wrong } });
     expect(s.stats.wrongAttempts).toBe(1);
     expect(s.roomState?.openedLocks).not.toContain(exitLock.id);
@@ -79,7 +81,7 @@ describe('save service', () => {
     const data = JSON.stringify({ schema: 1, savedAt: 0, state: old });
     const migrated = decodeSave(JSON.stringify({ sum: hashString(data), data }));
     expect(migrated?.roomNumber).toBe(7);
-    expect(migrated?.room?.generatorVersion).toBe(2);
+    expect(migrated?.room?.generatorVersion).toBe(3);
     expect(migrated?.roomState?.currentArea).toBe(migrated?.room?.startArea);
   });
 
