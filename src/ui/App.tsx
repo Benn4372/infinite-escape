@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import { exitsFrom, isConnectorOpen } from '../core/play';
 import { emptyState, reduce, type GameAction, type GameState } from '../core/state';
-import type { Room, RoomState } from '../core/types';
 import { browserStorage, claimWriterLock, loadSave, SaveService, type LoadResult } from '../save/saveService';
 import { ClueText } from './ClueView';
 import { CloseUp } from './CloseUp';
@@ -17,27 +15,6 @@ function newSeed(): number {
   const a = new Uint32Array(1);
   crypto.getRandomValues(a);
   return (a[0] ?? 1) % 100000;
-}
-
-function AreaMap({ room, rs }: { room: Room; rs: RoomState }) {
-  if (room.areas.length < 2) return null;
-  const areas = [...room.areas].sort((a, b) => a.column - b.column);
-  return (
-    <ol class="map" aria-label="Map">
-      {areas.map((a, i) => {
-        const visited = rs.visitedAreas.includes(a.id);
-        const here = rs.currentArea === a.id;
-        const link = i > 0 ? exitsFrom(room, a.id).find((e) => e.to === areas.at(i - 1)?.id) : undefined;
-        const locked = link && !isConnectorOpen(rs, link.connector);
-        return (
-          <li key={a.id} class={`${here ? 'here' : ''} ${visited ? 'visited' : ''}`}>
-            {i > 0 && <span class="link" aria-label={locked ? 'locked door' : 'open door'}>{locked ? 'locked' : '—'}</span>}
-            <span class="area" aria-current={here ? 'location' : undefined}>{visited ? a.name : '?'}</span>
-          </li>
-        );
-      })}
-    </ol>
-  );
 }
 
 function Tray({ state, dispatch }: { state: GameState; dispatch: (a: GameAction) => void }) {
@@ -200,7 +177,6 @@ export function App() {
       <header class="hud">
         <button class="quiet-button" onClick={() => dispatch({ type: 'to-title' })}>Menu</button>
         <span class="room-label">Room {room.roomNumber}</span>
-        <AreaMap room={room} rs={rs} />
         <span class="timer" aria-label="Time in this room">{formatTime(state.roomElapsedMs)}</span>
       </header>
       <div class="stage-wrap">

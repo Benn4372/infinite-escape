@@ -1,11 +1,11 @@
-import { ORDER_RULE_TEXT } from '../core/markers';
+import { FRAME_TEXT, ORDER_RULE_TEXT } from '../core/markers';
 import type { Clue, Room } from '../core/types';
 import { LAB } from './theme';
 
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
 
 /** A clue as HTML, for close-ups and the notes tray. */
-export function ClueText({ clue, room }: { clue: Clue; room: Room }) {
+export function ClueText({ clue }: { clue: Clue; room?: Room }) {
   switch (clue.kind) {
     case 'herring':
       return <span class="clue herring">{clue.text}</span>;
@@ -30,10 +30,9 @@ export function ClueText({ clue, room }: { clue: Clue; room: Room }) {
         </span>
       );
     case 'order': {
-      const area = room.areas.find((a) => a.id === clue.areaId);
       return (
         <span class="clue order-note">
-          "Read the {NUMBER_WORDS.at(clue.count) ?? clue.count} paintings in the {area?.name.toLowerCase() ?? 'room'} {ORDER_RULE_TEXT[clue.rule]}."
+          "Read the {NUMBER_WORDS.at(clue.count) ?? clue.count} {FRAME_TEXT[clue.frame]} paintings {ORDER_RULE_TEXT[clue.rule]}."
         </span>
       );
     }

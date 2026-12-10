@@ -246,6 +246,12 @@ export function CloseUp({ state, dispatch }: Props) {
   }, [dispatch]);
   // A new message from the game replaces any local hint.
   useEffect(() => setHint(null), [ui.messageSeq]);
+  // Each close-up starts fresh: a keypad opened on one object must never follow you to the next.
+  const overlayKey = !ui.overlay ? '' : ui.overlay.kind === 'object' ? ui.overlay.objectId : ui.overlay.kind === 'connector' ? ui.overlay.connectorId : 'map';
+  useEffect(() => {
+    setKeypad(null);
+    setHint(null);
+  }, [overlayKey]);
   if (!room || !rs || !ui.overlay || ui.overlay.kind === 'map') return null;
 
   const play = (action: Parameters<typeof dispatch>[0] extends infer A ? (A extends { type: 'play'; action: infer P } ? P : never) : never) =>
@@ -274,16 +280,18 @@ export function CloseUp({ state, dispatch }: Props) {
   let title = '';
   let caption = '';
   let scene: preact.ComponentChildren = null;
+  /** Locks on what this close-up shows; only these can open a keypad here. */
+  let hereLocks: Lock[] = [];
 
   if (ui.overlay.kind === 'connector') {
     const id = ui.overlay.connectorId;
     const c = room.connectors.find((x) => x.id === id);
     if (!c) return null;
     const otherId = c.from === rs.currentArea ? c.to : c.from;
-    const other = room.areas.find((a) => a.id === otherId);
     const lock = c.lockId ? room.locks.find((l) => l.id === c.lockId) : undefined;
     const open = !lock || rs.openedLocks.includes(lock.id);
-    title = `Door to the ${other?.name.toLowerCase() ?? 'next area'}`;
+    hereLocks = lock ? [lock] : [];
+    title = 'Door';
     caption = open ? 'The door is unlocked.' : 'A locked door.';
     scene = (
       <>
@@ -300,6 +308,7 @@ export function CloseUp({ state, dispatch }: Props) {
     title = o.name.charAt(0).toUpperCase() + o.name.slice(1);
     caption = DESCRIPTIONS[o.kind];
     const locks = locksOn(room, o);
+    hereLocks = locks;
     const opened = rs.openedContainers.includes(o.id);
 
     if (o.kind === 'exit-door') {
@@ -379,7 +388,7 @@ export function CloseUp({ state, dispatch }: Props) {
       const b = fitBox(o.kind, o.kind === 'wall-shelf' ? 700 : 560, o.kind === 'wall-shelf' ? 40 : 460, scale);
       scene = (
         <>
-          <ObjectArt kind={o.kind} box={b} open={false} lock={null} />
+          <ObjectArt kind={o.kind} box={b} open={false} lock={null} frame={o.frame} />
           <Surface room={room} o={o} b={b} />
           <PropsOn room={room} o={o} b={b} line={b.y} />
         </>
@@ -388,7 +397,7 @@ export function CloseUp({ state, dispatch }: Props) {
     if (room.props.some((p) => p.holderId === o.id)) caption += ' Some containers stand on it.';
   }
 
-  const keypadLock = keypad ? room.locks.find((l): l is CodeLock => l.id === keypad && l.kind === 'code' && !rs.openedLocks.includes(l.id)) : undefined;
+  const keypadLock = keypad ? hereLocks.find((l): l is CodeLock => l.id === keypad && l.kind === 'code' && !rs.openedLocks.includes(l.id)) : undefined;
   const shake = ui.lastOutcome === 'wrong' && !state.settings.reducedMotion ? `shake-${ui.messageSeq % 2}` : '';
 
   return (

@@ -65,8 +65,8 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
   if (!state.knownClues.includes(s.noteClueId) || !state.visitedAreas.includes(s.areaId)) return null;
   const note = room.clues.find((c) => c.id === s.noteClueId);
   if (note?.kind !== 'order') return null;
-  // She reads every painting in the named area, as the note tells her to.
-  const paintings = room.objects.filter((o) => o.areaId === note.areaId && o.kind === 'painting');
+  // She reads every painting with the named frame, as the note tells her to.
+  const paintings = room.objects.filter((o) => o.kind === 'painting' && o.frame === note.frame);
   let code = '';
   for (const p of readOrder(paintings, note.rule)) {
     const d = digitOn(room, p);
@@ -108,7 +108,8 @@ export function uniquenessProblems(room: Room): string[] {
       }
     } else {
       const note = room.clues.find((c) => c.id === s.noteClueId);
-      const paintings = room.objects.filter((o) => o.areaId === s.areaId && o.kind === 'painting');
+      const paintings = room.objects.filter((o) => o.kind === 'painting' && note?.kind === 'order' && o.frame === note.frame);
+      if (paintings.some((p) => p.areaId !== s.areaId)) problems.push(`lock ${lock.id}: framed paintings split across areas`);
       if (note?.kind !== 'order' || note.count !== paintings.length) problems.push(`lock ${lock.id}: painting count does not match the note`);
       const sizes = paintings.map((p) => p.size);
       const heights = paintings.map((p) => p.height);

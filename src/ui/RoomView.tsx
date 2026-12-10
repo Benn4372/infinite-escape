@@ -78,15 +78,12 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
   const anim = arrivedFrom === 0 ? 'enter' : arrivedFrom > 0 ? 'from-right' : 'from-left';
 
   return (
-    <svg class={`stage ${anim}`} key={area.id} viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} role="group" aria-label={`${area.name}. Room ${room.roomNumber}.`}>
+    <svg class={`stage ${anim}`} key={area.id} viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} role="group" aria-label={`Room ${room.roomNumber}`}>
       {/* Wall, skirting and floor */}
       <rect x="0" y="0" width={STAGE_W} height={FLOOR_Y} fill={LAB.wall} />
       <rect x="0" y={FLOOR_Y - 24} width={STAGE_W} height="24" fill={LAB.mid} />
       <rect x="0" y={FLOOR_Y} width={STAGE_W} height={STAGE_H - FLOOR_Y} fill={LAB.mid} />
       <rect x="0" y={FLOOR_Y} width={STAGE_W} height="6" fill={LAB.dark} />
-      <text x="40" y="70" font-size="34" font-weight="700" fill={LAB.dark}>
-        {area.name}
-      </text>
 
       {exits.map(({ connector, to }) => {
         const target = room.areas.find((a) => a.id === to);
@@ -99,7 +96,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
           open
             ? dispatch({ type: 'play', action: { type: 'move', areaId: to } })
             : dispatch({ type: 'inspect', overlay: { kind: 'connector', connectorId: connector.id } });
-        const label = `${open ? 'Go' : 'Locked door'} ${right ? 'right' : 'left'} to ${target.name}`;
+        const label = open ? `Go ${right ? 'right' : 'left'}` : `Locked door on the ${right ? 'right' : 'left'}`;
         return (
           <g class="hotspot" tabIndex={0} role="button" aria-label={label} key={connector.id} {...activate(go)}>
             <FocusRing b={b} />
@@ -141,7 +138,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
             {...activate(() => dispatch({ type: 'inspect', overlay: { kind: 'object', objectId: o.id } }))}
           >
             <FocusRing b={b} />
-            <ObjectArt kind={o.kind} box={b} open={open} lock={fixtureLook(room, o)} />
+            <ObjectArt kind={o.kind} box={b} open={open} lock={fixtureLook(room, o)} frame={o.frame} />
             <SurfaceClues room={room} o={o} b={b} />
             {props.map((p, i) => (
               <PropArt key={p.id} color={p.color} x={x0 + i * step} y={line.y} />

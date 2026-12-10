@@ -1,7 +1,7 @@
 // Placeholder art: flat shapes in the lab palette. These are replaced by the
 // chosen free asset family later; layout, hit areas and clue plaques stay.
 
-import type { ObjectKind } from '../core/types';
+import type { Frame, ObjectKind } from '../core/types';
 import { FLOOR_Y, LAB } from './theme';
 
 export interface Shape {
@@ -130,9 +130,27 @@ export interface ArtProps {
   box: Box;
   open: boolean;
   lock: FixtureLook | null;
+  /** Paintings only: the frame style that groups an order puzzle's paintings. */
+  frame?: Frame;
 }
 
-export function ObjectArt({ kind, box: b, open, lock }: ArtProps) {
+function PaintingFrame({ b, frame }: { b: Box; frame?: Frame }) {
+  if (!frame) return null;
+  const k = Math.max(6, b.w * 0.07);
+  if (frame === 'double') {
+    return (
+      <g aria-hidden="true" fill="none" stroke={LAB.dark}>
+        <rect x={b.x - k} y={b.y - k} width={b.w + 2 * k} height={b.h + 2 * k} stroke-width={k * 0.35} />
+        <rect x={b.x - k * 0.25} y={b.y - k * 0.25} width={b.w + k * 0.5} height={b.h + k * 0.5} stroke-width={k * 0.35} />
+      </g>
+    );
+  }
+  return (
+    <rect aria-hidden="true" x={b.x - k / 2} y={b.y - k / 2} width={b.w + k} height={b.h + k} fill="none" stroke={frame === 'black' ? LAB.dark : LAB.light} stroke-width={k} />
+  );
+}
+
+export function ObjectArt({ kind, box: b, open, lock, frame }: ArtProps) {
   const s = SHAPES[kind];
   const shadow = s.wall ? null : <ellipse cx={b.x + b.w / 2} cy={FLOOR_Y + 4} rx={b.w * 0.55} ry="12" fill={LAB.dark} opacity="0.18" />;
   const body = (fill: string = LAB.mid) => <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="6" fill={fill} {...stroke} />;
@@ -246,6 +264,7 @@ export function ObjectArt({ kind, box: b, open, lock }: ArtProps) {
             />
           )}
           {kind === 'poster' && <rect x={b.x + 18} y={b.y + 18} width={b.w - 36} height={b.h * 0.2} fill={LAB.mid} />}
+          {kind === 'painting' && <PaintingFrame b={b} frame={frame} />}
         </g>
       );
     case 'wall-shelf':

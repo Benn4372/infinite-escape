@@ -107,9 +107,24 @@ function uncover(state: RoomState, contents: Content[]): RoomState {
   return { ...state, revealed: addUnique(state.revealed, contents.map((c) => c.id)) };
 }
 
-/** Opens a lock and whatever it guards. */
+/** Notes that only served this lock: once it opens they are spent and leave the notes tray. */
+function spentNotes(lock: Lock): string[] {
+  if (lock.kind !== 'code') return [];
+  const s = lock.scheme;
+  if (s.type === 'legend') return [s.noteClueId, s.chartClueId];
+  if (s.type === 'order') return [s.noteClueId];
+  return [];
+}
+
+/** Opens a lock and whatever it guards. Spent keys, tools and notes go away. */
 function unlock(room: Room, state: RoomState, lock: Lock): PlayResult {
-  let next: RoomState = { ...state, openedLocks: addUnique(state.openedLocks, [lock.id]) };
+  const spent = spentNotes(lock);
+  let next: RoomState = {
+    ...state,
+    openedLocks: addUnique(state.openedLocks, [lock.id]),
+    inventory: lock.kind === 'item' ? state.inventory.filter((id) => id !== lock.itemId) : state.inventory,
+    pickedUp: state.pickedUp.filter((id) => !spent.includes(id)),
+  };
   let revealed: Content[] = [];
   const g = lock.guard;
   if (g.type === 'exit') {

@@ -25,6 +25,7 @@ import {
   type ItemDef,
   type Lock,
   type LockId,
+  type Frame,
   type ObjectKind,
   type OrderRule,
   type Prop,
@@ -122,6 +123,7 @@ class Builder {
   private legendSetsUsed = 0;
   countAreas = new Set<AreaId>();
   orderAreas = new Set<AreaId>();
+  usedFrames: Frame[] = [];
   mechanicsUsed = new Set<MechanicId>();
   /** Every lock a mechanic was used for, for difficulty scoring. */
   mechanicUses: MechanicId[] = [];
@@ -275,6 +277,7 @@ class Builder {
 
   orderAreaFor(lockId: LockId): AreaId | undefined {
     const n = this.params.codeLength;
+    if (this.usedFrames.length >= 3) return undefined;
     return this.candidateAreas(lockId).find(
       (a) => !this.orderAreas.has(a) && this.freeSlots(a, ['wall']).length >= n && !this.objectsIn(a).some((o) => o.kind === 'painting'),
     );
@@ -390,17 +393,19 @@ class Builder {
     const area = this.orderAreaFor(id);
     if (!area) throw new GenFail('no area for an order puzzle');
     this.orderAreas.add(area);
+    const frame = this.rng.pick((['black', 'white', 'double'] as Frame[]).filter((f) => !this.usedFrames.includes(f)));
+    this.usedFrames.push(frame);
     const rule = this.rng.pick(ORDER_RULES);
     // At least 22% apart, so "smallest to largest" is clear at a glance.
     const sizes = this.rng.shuffle([60, 82, 104, 126, 148]).slice(0, n);
     const heights = this.rng.shuffle([0, 1, 2, 3]).slice(0, n);
     const slots = this.rng.shuffle(this.freeSlots(area, ['wall'])).slice(0, n);
-    const paintings = slots.map((slot, i) => this.addObject('painting', area, slot, { size: sizes.at(i) as number, height: heights.at(i) as number }));
+    const paintings = slots.map((slot, i) => this.addObject('painting', area, slot, { size: sizes.at(i) as number, height: heights.at(i) as number, frame }));
     const code = this.randomCode(0, 9);
     readOrder(paintings, rule).forEach((p, i) => {
       p.surface.push(this.addClue({ kind: 'digit', digit: Number(code.charAt(i)) }).id);
     });
-    const note = this.addClue({ kind: 'order', areaId: area, count: n, rule });
+    const note = this.addClue({ kind: 'order', frame, count: n, rule });
     this.addDeps(id, this.areaGates(area));
     this.queue.push({ content: { type: 'clue', id: note.id }, forLock: id, thread, noteOnly: true });
     return { id, kind: 'code', guard, code, scheme: { type: 'order', areaId: area, noteClueId: note.id, paintingIds: paintings.map((p) => p.id) } };

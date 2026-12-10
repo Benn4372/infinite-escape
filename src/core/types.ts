@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 3;
+export const GENERATOR_VERSION = 4;
 
 export type AreaId = string;
 export type LockId = string;
@@ -56,13 +56,17 @@ export type PropColor = 'red' | 'blue' | 'green' | 'yellow';
 
 export type OrderRule = 'small-to-large' | 'large-to-small' | 'high-to-low' | 'low-to-high';
 
+/** Frame style that marks the paintings of one order puzzle. Decor paintings have none. */
+export type Frame = 'black' | 'white' | 'double';
+
 /**
  * How the code is worked out:
  * - count: each keypad slot has a color; the digit is how many props of that
  *   color are in the lock's area.
  * - legend: a note shows symbols; a wall chart maps symbols to digits.
- * - order: paintings in one area each show a digit; a note says the order to
- *   read them in.
+ * - order: paintings sharing a frame style each show a digit; a note names the
+ *   frame and says the order to read them in. (Rooms show no area names, so
+ *   the frame, not the room, identifies the paintings.)
  */
 export type CodeScheme =
   | { type: 'count'; colors: PropColor[]; areaId: AreaId }
@@ -93,8 +97,8 @@ export type Clue =
   | { id: ClueId; kind: 'symbols'; symbols: string[] }
   /** A wall chart mapping symbols to digits; includes unused decoy symbols. */
   | { id: ClueId; kind: 'legend'; pairs: { symbol: string; digit: number }[] }
-  /** A note saying how to read the paintings in an area. */
-  | { id: ClueId; kind: 'order'; areaId: AreaId; count: number; rule: OrderRule }
+  /** A note saying how to read the paintings with one frame style. */
+  | { id: ClueId; kind: 'order'; frame: Frame; count: number; rule: OrderRule }
   /** A single digit on a painting, read in the order an order-note gives. */
   | { id: ClueId; kind: 'digit'; digit: number }
   /** A number that feeds no lock. */
@@ -148,6 +152,7 @@ export interface RoomObject {
   /** Paintings: relative size (70-130) and height on the wall (0-3), for order puzzles. */
   size?: number;
   height?: number;
+  frame?: Frame;
 }
 
 /** A small colored item drawn on a holder object, for count puzzles. */

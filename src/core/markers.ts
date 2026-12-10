@@ -34,6 +34,12 @@ export const LEGEND_SETS: string[][] = [
   ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'λ', 'μ'],
 ];
 
+export const FRAME_TEXT: Record<'black' | 'white' | 'double', string> = {
+  black: 'black-framed',
+  white: 'white-framed',
+  double: 'double-framed',
+};
+
 export const ORDER_RULE_TEXT: Record<OrderRule, string> = {
   'small-to-large': 'from the smallest to the largest',
   'large-to-small': 'from the largest to the smallest',

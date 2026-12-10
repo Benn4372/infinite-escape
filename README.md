@@ -22,10 +22,12 @@ Done:
   answer. Every code needs a deduction:
   - count: keypad slots are colored; count the props of each color in the area
   - legend: a note of symbols, decoded with a chart of the same symbol set
-  - order: paintings each show a digit; a note says the order to read them in
+  - order: paintings sharing a frame style each show a digit; a note names the
+    frame and the order to read them in
   Plus key locks (keys never name their lock), tool locks (screwdriver on a
   screwed panel, crowbar on a nailed crate) and hidden objects searched part by
-  part (each drawer, each shelf).
+  part (each drawer, each shelf). Used keys, tools and notes disappear once
+  their lock is open.
 - Close-ups are scenes, not menus: pull a drawer, pick up what is inside, hold
   an item and click a keyhole. No hover highlight; every object is
   inspectable. The notes tray holds only notes you picked up.
@@ -36,7 +38,7 @@ Done:
 - Game reducer (`src/core/state.ts`) and autosave (`src/save/saveService.ts`):
   checksum, backup, one writing tab (Web Locks, with a grace period so a
   reload never blocks itself).
-- UI: room view, hands-on close-ups (`src/ui/CloseUp.tsx`), keypads, area map,
+- UI: room view (no map or area names), hands-on close-ups (`src/ui/CloseUp.tsx`), keypads,
   item and notes tray, phone portrait and landscape layouts, reduced motion,
   text size.
 - Placeholder art drawn in the lab palette (`src/ui/ObjectArt.tsx`). It is
@@ -74,10 +76,10 @@ rooms. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v3): 10,000 rooms, 0 unfair, 0 fallbacks, 1.34 attempts
-per room on average, slowest room 24 ms.
+Last run (generator v4): 10,000 rooms, 0 unfair, 0 fallbacks, 1.32 attempts
+per room on average, slowest room 8 ms.
 
-Older saves are migrated (schema 1 to 3): the run keeps its room number and
+Older saves are migrated (schema 1 to 4): the run keeps its room number and
 gets a fresh room in the current format.
 
 ## Build and deploy

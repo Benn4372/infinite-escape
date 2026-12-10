@@ -3,6 +3,7 @@ import { hashString, mixSeed, Rng } from '../src/core/rng';
 import type { CodeLock, Room } from '../src/core/types';
 import { buildFallbackRoom, generateRoom } from '../src/generator/generate';
 import { solve, validateRoom } from '../src/generator/solver';
+import { applyAction, initialState } from '../src/core/play';
 
 const clone = (r: Room): Room => JSON.parse(JSON.stringify(r)) as Room;
 
@@ -89,6 +90,31 @@ describe('generator', () => {
   });
 });
 
+describe('used things go away', () => {
+  it('removes a key from the inventory and spent notes from the tray once their lock opens', () => {
+    let checked = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const room = generateRoom(seed, 12);
+      let st = initialState(room);
+      for (const a of solve(room).walkthrough) {
+        st = applyAction(room, st, a).state;
+        if (a.type === 'use-item') {
+          expect(st.inventory).not.toContain(a.itemId);
+          checked++;
+        }
+        if (a.type === 'enter-code') {
+          const lock = room.locks.find((l) => l.id === a.lockId);
+          if (lock?.kind === 'code' && lock.scheme.type !== 'count') {
+            expect(st.pickedUp).not.toContain(lock.scheme.noteClueId);
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(10);
+  });
+});
+
 describe('fairness checks reject broken rooms (mutation tests)', () => {
   const rooms = Array.from({ length: 80 }, (_, i) => generateRoom(1000 + i, 6 + (i % 30)));
 
@@ -109,13 +135,14 @@ describe('fairness checks reject broken rooms (mutation tests)', () => {
     expect(tested).toBeGreaterThan(10);
   });
 
-  it('rejects an order puzzle with an extra painting in its area', () => {
+  it('rejects an order puzzle with an extra painting in the same frame', () => {
     let tested = 0;
     for (const r of rooms) {
       const room = clone(r);
       const lock = codeLock(room, 'order');
       if (lock?.scheme.type !== 'order') continue;
-      room.objects.push({ id: 'extra', kind: 'painting', name: 'extra painting', areaId: lock.scheme.areaId, slot: 9, surface: [], searchable: false, parts: 0, hidden: [], size: 99, height: 2 });
+      const frame = room.objects.find((o) => o.id === (lock.scheme as { paintingIds: string[] }).paintingIds[0])?.frame;
+      room.objects.push({ id: 'extra', kind: 'painting', name: 'extra painting', areaId: lock.scheme.areaId, slot: 9, surface: [], searchable: false, parts: 0, hidden: [], size: 99, height: 2, frame });
       expect(solve(room).fair).toBe(false);
       tested++;
     }
