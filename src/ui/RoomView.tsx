@@ -2,6 +2,7 @@ import { exitsFrom, isConnectorOpen } from '../core/play';
 import type { GameAction } from '../core/state';
 import type { Room, RoomObject, RoomState } from '../core/types';
 import { artStateFor, doorFixture } from './artState';
+import { Backdrop, schemeFor } from './Backdrop';
 import { WALKWAY_DOOR } from './glitchArt';
 import { boxFor, Doorway, ObjectArt, plaqueFor, propLine, type Box } from './ObjectArt';
 import { pickupSpots } from './pickups';
@@ -90,10 +91,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
   return (
     <svg class={`stage ${anim}`} key={area.id} viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} role="group" aria-label={`Room ${room.roomNumber}`}>
       {/* Wall, skirting and floor */}
-      <rect x="0" y="0" width={STAGE_W} height={FLOOR_Y} fill={LAB.wall} />
-      <rect x="0" y={FLOOR_Y - 24} width={STAGE_W} height="24" fill={LAB.mid} />
-      <rect x="0" y={FLOOR_Y} width={STAGE_W} height={STAGE_H - FLOOR_Y} fill={LAB.mid} />
-      <rect x="0" y={FLOOR_Y} width={STAGE_W} height="6" fill={LAB.dark} />
+      <Backdrop id="room" scheme={schemeFor(room.roomNumber, area.column)} x={0} w={STAGE_W} floorY={FLOOR_Y} h={STAGE_H} />
 
       {exits.map(({ connector, to }) => {
         const target = room.areas.find((a) => a.id === to);

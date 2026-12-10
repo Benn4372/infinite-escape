@@ -48,7 +48,7 @@ Done:
 - UI: room view (no map or area names), hands-on close-ups (`src/ui/CloseUp.tsx`), keypads,
   item and notes tray, phone portrait and landscape layouts, reduced motion,
   text size.
-- Furniture art from the Glitch set by Tiny Speck (CC0): 17 hand-painted SVGs
+- Furniture art from the Glitch set by Tiny Speck (CC0): 18 hand-painted SVGs
   in `public/art/glitch/`, mapped to object kinds in `src/ui/glitchArt.ts`.
   Each piece's drawers, doors and lock spot are defined there once and used by
   both the room view and the close-up. Locks (`src/ui/Locks.tsx`), paintings,
@@ -58,8 +58,13 @@ Done:
 - Dev-only page `artcheck.html` (with `npm run dev`) shows every piece closed
   and opened with its areas outlined, for lining them up with the art.
 
-Not yet (later milestones): painted wall and floor backgrounds (the room is
-still flat colors); stairs, ladders, trapdoors and elevators; story mode;
+- Walls and floors (`src/ui/Backdrop.tsx`) are drawn in code, with no image
+  files: patterned wallpaper (damask, stripes, trellis or sprigs) with paper
+  grain and age stains, wood panelling with raised panels, and plank floors
+  with wood grain, all textured with SVG noise filters. Each area of a room
+  gets its own scheme.
+
+Not yet (later milestones): stairs, ladders, trapdoors and elevators; story mode;
 hints; the tutorial room; save codes; sound; themes; offline/Home Screen
 support; fonts.
 

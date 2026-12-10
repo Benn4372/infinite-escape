@@ -9,6 +9,7 @@ import { locksOn, objectById, partKey, type PlayAction } from '../core/play';
 import type { GameAction, GameState } from '../core/state';
 import type { CodeLock, Lock, ObjectKind, Room, RoomObject } from '../core/types';
 import { artStateFor, doorFixture, lookOf, variantFor } from './artState';
+import { Backdrop, schemeFor } from './Backdrop';
 import { ClueSvg } from './ClueView';
 import { fitRect, pieceFor, WALKWAY_DOOR } from './glitchArt';
 import { ItemButtons } from './Items';
@@ -17,7 +18,6 @@ import { Doorway, lockPoint, loosePoint, ObjectArt, partBoxes, plaqueFor, SHAPES
 import { pickupSpots } from './pickups';
 import { PropArt, PROP_W } from './Props';
 import { ItemArt, NoteArt } from './Things';
-import { LAB } from './theme';
 
 const W = 1000;
 const H = 620;
@@ -434,8 +434,7 @@ export function CloseUp({ state, dispatch }: Props) {
           </button>
         </header>
         <svg class="closeup-scene" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Close-up of the ${title.toLowerCase()}`}>
-          <rect x={-W} y="0" width={W * 3} height={FLOOR} fill={LAB.wall} />
-          <rect x={-W} y={FLOOR} width={W * 3} height={H - FLOOR} fill={LAB.mid} />
+          <Backdrop id="close" scheme={schemeFor(room.roomNumber, room.areas.find((a) => a.id === rs.currentArea)?.column ?? 0)} x={-W} w={W * 3} floorY={FLOOR} h={H} k={1.4} />
           {layers}
         </svg>
         <p class="caption">{caption}</p>

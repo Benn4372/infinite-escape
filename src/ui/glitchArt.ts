@@ -68,6 +68,17 @@ export const PIECES: Partial<Record<ObjectKind, Piece>> = {
 
 /** Alternative pieces for a kind, so a room with two cabinets can show two different ones. */
 export const VARIANTS: Partial<Record<ObjectKind, Piece[]>> = {
+  desk: [
+    {
+      file: 'furniture_desk.svg',
+      size: [189, 73],
+      crop: [14.8, 22, 174, 73],
+      parts: [
+        { x0: 0.07, y0: 0.47, x1: 0.49, y1: 0.78 },
+        { x0: 0.51, y0: 0.47, x1: 0.93, y1: 0.78 },
+      ],
+    },
+  ],
   cabinet: [
     { file: 'furniture_largecabinet_basic_white_large_cabinet.svg', size: [160, 167], crop: [16.8, 9.5, 142.5, 167], door: { x0: 0.08, y0: 0.08, x1: 0.92, y1: 0.86 }, lock: { x: 0.74, y: 0.4 } },
   ],

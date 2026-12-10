@@ -1,7 +1,7 @@
 {
   "assets": [
     {
-      "name": "Glitch furniture (17 pieces: cabinets, desk, bookcases, vase, barrel, strongbox, stove, shelf, doors)",
+      "name": "Glitch furniture (18 pieces: cabinets, two desks, bookcases, vase, barrel, strongbox, stove, shelf, doors)",
       "files": "public/art/glitch/*.svg",
       "author": "Tiny Speck",
       "source": "https://opengameart.org/content/glitch-furniture-svg",

@@ -371,12 +371,13 @@ function DoorPlate({ x, y, s }: { x: number; y: number; s: number }) {
 
 export function Doorway({ piece, b, open, right, fixture }: { piece: Piece; b: Box; open: boolean; right: boolean; fixture?: DoorFixture }) {
   if (!open) {
-    const r = fitRect(piece, b);
+    // The art is stretched to fill the box, so its keyholes sit at fixed fractions of it.
+    const r = b;
     const s = r.w / 230;
     // The black double door has a keyhole in each leaf; the lock sits on the leaf that opens.
     const lockX = r.x + r.w * (right ? 0.29 : 0.73);
     const plateX = r.x + r.w * (right ? 0.73 : 0.29);
-    const y = r.y + r.h * 0.51;
+    const y = r.y + r.h * 0.48;
     return (
       <g>
         <PieceImage piece={piece} r={b} />
