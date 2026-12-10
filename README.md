@@ -23,13 +23,15 @@ Done:
   - count: keypad slots are colored; count the props of each color in the area
   - legend: a note of symbols, decoded with a chart of the same symbol set
   - order: paintings sharing a frame style each show a digit; a note names the
-    frame and the order to read them in
+    frame and says to read them smallest to largest (or the reverse)
   Plus key locks (keys never name their lock), tool locks (screwdriver on a
   screwed panel, crowbar on a nailed crate) and hidden objects searched part by
   part (each drawer, each shelf). Used keys, tools and notes disappear once
   their lock is open.
-- Close-ups are scenes, not menus: pull a drawer, pick up what is inside, hold
-  an item and click a keyhole. No hover highlight; every object is
+- Close-ups are scenes, not menus, with one click per object: clicking a desk
+  searches every drawer, and clicking a keyhole tries whatever you carry that
+  fits. Clues are readable only up close, and the room view always shows the
+  same state as the close-up (searched drawers, opened locks). No hover highlight; every object is
   inspectable. The notes tray holds only notes you picked up.
 - Fairness validation (`src/generator/solver.ts`): a knowledge-aware solver
   that plays through the same `applyAction` as the game, a uniqueness check
@@ -76,10 +78,10 @@ rooms. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v4): 10,000 rooms, 0 unfair, 0 fallbacks, 1.32 attempts
-per room on average, slowest room 8 ms.
+Last run (generator v5): 10,000 rooms, 0 unfair, 0 fallbacks, 1.32 attempts
+per room on average, slowest room 39 ms.
 
-Older saves are migrated (schema 1 to 4): the run keeps its room number and
+Older saves are migrated (schema 1 to 5): the run keeps its room number and
 gets a fresh room in the current format.
 
 ## Build and deploy

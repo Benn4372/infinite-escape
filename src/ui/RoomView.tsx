@@ -1,7 +1,6 @@
-import { exitsFrom, isConnectorOpen, locksOn } from '../core/play';
+import { exitsFrom, isConnectorOpen, locksOn, partKey } from '../core/play';
 import type { GameAction } from '../core/state';
 import type { Room, RoomObject, RoomState } from '../core/types';
-import { ClueSvg } from './ClueView';
 import { boxFor, ObjectArt, plaqueFor, propLine, type Box, type FixtureLook } from './ObjectArt';
 import { PROP_W, PropArt } from './Props';
 import { FLOOR_Y, LAB, slotCenter, STAGE_H, STAGE_W } from './theme';
@@ -42,31 +41,27 @@ export function fixtureLook(room: Room, o: RoomObject): FixtureLook | null {
   return lock.kind === 'code' ? 'keypad' : lock.fixture;
 }
 
-function SurfaceClues({ room, o, b }: { room: Room; o: RoomObject; b: Box }) {
+/**
+ * From across the room you can see that something is written, never what.
+ * Clues are read in the close-up; the room view only shows the same marks, smaller.
+ */
+function SurfaceMarks({ room, o, b }: { room: Room; o: RoomObject; b: Box }) {
   if (!o.surface.length) return null;
+  if (o.kind === 'painting') {
+    const p = plaqueFor(o.kind, b);
+    return <rect aria-hidden="true" x={p.x + 8} y={p.y + 8} width={p.w - 14} height={p.h - 14} fill={LAB.light} stroke={LAB.dark} stroke-width="2" />;
+  }
+  const lines = o.surface.some((id) => room.clues.find((c) => c.id === id)?.kind === 'legend') ? 4 : 2;
+  const carved = o.kind === 'desk' || o.kind === 'workbench';
+  const x0 = b.x + 20;
+  const w = b.w - 40;
+  const y0 = carved ? b.y + 8 : b.y + b.h * 0.35;
   return (
-    <>
-      {o.surface.map((id) => {
-        const clue = room.clues.find((c) => c.id === id);
-        if (!clue) return null;
-        if (clue.kind === 'legend') {
-          // Charts fill the board.
-          return (
-            <g key={id}>
-              <rect x={b.x + 10} y={b.y + 10} width={b.w - 20} height={b.h - 20} fill={LAB.light} />
-              <ClueSvg clue={clue} x={b.x + b.w / 2} y={b.y + 40} size={28} />
-            </g>
-          );
-        }
-        const p = plaqueFor(o.kind, b);
-        return (
-          <g key={id}>
-            <rect x={p.x} y={p.y} width={p.w} height={p.h} rx="4" fill={LAB.light} stroke={LAB.dark} stroke-width="3" />
-            <ClueSvg clue={clue} x={p.x + p.w / 2} y={p.y + p.h / 2 + (o.kind === 'painting' ? 9 : 10)} size={o.kind === 'painting' ? 26 : 28} />
-          </g>
-        );
-      })}
-    </>
+    <g aria-hidden="true">
+      {Array.from({ length: carved ? 1 : lines }, (_, i) => (
+        <path key={i} d={`M${x0} ${y0 + i * 16} q${w / 4} -6 ${w / 2} 0 t${w / 2} 0`} fill="none" stroke={LAB.dark} stroke-width="3" stroke-dasharray="10 6" />
+      ))}
+    </g>
   );
 }
 
@@ -138,8 +133,16 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
             {...activate(() => dispatch({ type: 'inspect', overlay: { kind: 'object', objectId: o.id } }))}
           >
             <FocusRing b={b} />
-            <ObjectArt kind={o.kind} box={b} open={open} lock={fixtureLook(room, o)} frame={o.frame} />
-            <SurfaceClues room={room} o={o} b={b} />
+            <ObjectArt
+              kind={o.kind}
+              box={b}
+              open={open}
+              lock={fixtureLook(room, o)}
+              frame={o.frame}
+              searched={o.searchable ? Array.from({ length: o.parts }, (_, p) => rs.searched.includes(partKey(o.id, p))) : undefined}
+              fixtures={o.kind === 'exit-door' ? locksOn(room, o).map((l) => ({ look: l.kind === 'code' ? 'keypad' : l.fixture, open: rs.openedLocks.includes(l.id) })) : undefined}
+            />
+            <SurfaceMarks room={room} o={o} b={b} />
             {props.map((p, i) => (
               <PropArt key={p.id} color={p.color} x={x0 + i * step} y={line.y} />
             ))}

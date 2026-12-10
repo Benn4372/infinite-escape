@@ -132,6 +132,15 @@ export interface ArtProps {
   lock: FixtureLook | null;
   /** Paintings only: the frame style that groups an order puzzle's paintings. */
   frame?: Frame;
+  /** Searchable objects: which parts (drawers, shelves, the pot) are searched. */
+  searched?: boolean[];
+  /** Exit door: its real locks, so the room view matches the close-up. */
+  fixtures?: { look: FixtureLook; open: boolean }[];
+}
+
+/** A small mark showing a lock is open, the same idea as the close-up's "open" tag. */
+function OpenMark({ x, y }: { x: number; y: number }) {
+  return <rect aria-hidden="true" x={x - 14} y={y + 30} width="28" height="10" rx="3" fill={LAB.light} stroke={LAB.dark} stroke-width="2" />;
 }
 
 function PaintingFrame({ b, frame }: { b: Box; frame?: Frame }) {
@@ -150,7 +159,7 @@ function PaintingFrame({ b, frame }: { b: Box; frame?: Frame }) {
   );
 }
 
-export function ObjectArt({ kind, box: b, open, lock, frame }: ArtProps) {
+export function ObjectArt({ kind, box: b, open, lock, frame, searched, fixtures }: ArtProps) {
   const s = SHAPES[kind];
   const shadow = s.wall ? null : <ellipse cx={b.x + b.w / 2} cy={FLOOR_Y + 4} rx={b.w * 0.55} ry="12" fill={LAB.dark} opacity="0.18" />;
   const body = (fill: string = LAB.mid) => <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="6" fill={fill} {...stroke} />;
@@ -169,8 +178,17 @@ export function ObjectArt({ kind, box: b, open, lock, frame }: ArtProps) {
           <text x={b.x + b.w / 2} y={b.y + 88} text-anchor="middle" font-size="34" font-weight="700" fill={LAB.dark}>
             EXIT
           </text>
-          {!open && <Keypad x={b.x + b.w - 40} y={b.y + 220} />}
-          {!open && <Keyhole x={b.x + b.w - 40} y={b.y + 300} />}
+          {!open &&
+            (fixtures ?? []).map((f, i) => {
+              const fx = i % 2 ? b.x + b.w - 50 : b.x + 50;
+              const fy = b.y + 190 + Math.floor(i / 2) * 110;
+              return (
+                <g key={i}>
+                  {f.look === 'keypad' ? <Keypad x={fx} y={fy} /> : f.look === 'padlock' ? <Padlock x={fx} y={fy} /> : <Keyhole x={fx} y={fy} />}
+                  {f.open && <OpenMark x={fx} y={fy} />}
+                </g>
+              );
+            })}
         </g>
       );
     case 'cabinet':
@@ -218,7 +236,11 @@ export function ObjectArt({ kind, box: b, open, lock, frame }: ArtProps) {
           <rect x={b.x} y={b.y} width={b.w} height="26" fill={kind === 'desk' ? LAB.mid : LAB.wall} {...stroke} />
           <rect x={b.x + 12} y={b.y + 26} width="18" height={b.h - 26} fill={LAB.dark} />
           <rect x={b.x + b.w - 30} y={b.y + 26} width="18" height={b.h - 26} fill={LAB.dark} />
-          <rect x={b.x + b.w - 100} y={b.y + 26} width="70" height={kind === 'desk' ? 90 : 60} fill={LAB.mid} {...stroke} />
+          {(searched && searched.length ? searched : [false]).map((done, i, all) => {
+            const top = b.y + 26;
+            const h = (b.h - 40) / all.length;
+            return <rect key={i} x={b.x + b.w - 100} y={top + i * h} width="70" height={h - 4} fill={done ? LAB.dark : LAB.mid} {...stroke} />;
+          })}
         </g>
       );
     case 'plant':
@@ -227,6 +249,7 @@ export function ObjectArt({ kind, box: b, open, lock, frame }: ArtProps) {
           {shadow}
           <path d={`M${b.x + 20} ${b.y + 120} h${b.w - 40} l-12 ${b.h - 120} h${-(b.w - 64)} z`} fill={LAB.mid} {...stroke} />
           <ellipse cx={b.x + b.w / 2} cy={b.y + 60} rx={b.w / 2} ry="62" fill={LAB.dark} />
+          {searched?.[0] && <ellipse cx={b.x + b.w / 2} cy={b.y + 122} rx={b.w * 0.3} ry="10" fill={LAB.wall} stroke={LAB.dark} stroke-width="2" />}
         </g>
       );
     case 'bookshelf':
@@ -237,7 +260,14 @@ export function ObjectArt({ kind, box: b, open, lock, frame }: ArtProps) {
           {[1, 2, 3].map((i) => <line key={i} x1={b.x} x2={b.x + b.w} y1={b.y + (b.h / 4) * i} y2={b.y + (b.h / 4) * i} {...stroke} />)}
           {[0, 1, 2, 3].map((row) =>
             [0, 1, 2, 3, 4].map((k) => (
-              <rect key={`${row}${k}`} x={b.x + 14 + k * 30} y={b.y + 18 + row * (b.h / 4)} width="20" height={b.h / 4 - 26} fill={k % 2 ? LAB.mid : LAB.dark} />
+              <rect
+                key={`${row}${k}`}
+                x={b.x + 14 + k * 30}
+                y={b.y + 18 + row * (b.h / 4) + (searched?.[row] ? (b.h / 4 - 26) * 0.55 : 0)}
+                width="20"
+                height={searched?.[row] ? (b.h / 4 - 26) * 0.45 : b.h / 4 - 26}
+                fill={k % 2 ? LAB.mid : LAB.dark}
+              />
             )),
           )}
         </g>

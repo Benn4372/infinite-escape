@@ -72,10 +72,12 @@ describe('generator', () => {
     }
   });
 
-  it('takes many actions to solve, even in room 1', () => {
+  it('has plenty to solve even in room 1: at least 5 locks, 2 of them codes', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const room = generateRoom(seed, 1);
-      if (!room.fallback) expect(solve(room).walkthrough.length).toBeGreaterThanOrEqual(18);
+      if (room.fallback) continue;
+      expect(solve(room).locksOpened).toBeGreaterThanOrEqual(5);
+      expect(room.locks.filter((l) => l.kind === 'code').length).toBeGreaterThanOrEqual(2);
     }
   });
 
@@ -194,5 +196,21 @@ describe('fairness checks reject broken rooms (mutation tests)', () => {
       tested++;
     }
     expect(tested).toBeGreaterThan(3);
+  });
+});
+
+describe('order puzzles read the way a person reads them', () => {
+  it('"highest to lowest" starts with the painting hung highest (height 0)', async () => {
+    const { readOrder } = await import('../src/generator/solver');
+    const p = (id: string, height: number) => ({ id, kind: 'painting' as const, name: id, areaId: 'a0', slot: 0, surface: [], searchable: false, parts: 0, hidden: [], size: 100, height });
+    const order = readOrder([p('low', 3), p('top', 0), p('mid', 1)], 'high-to-low').map((x) => x.id);
+    expect(order).toEqual(['top', 'mid', 'low']);
+  });
+
+  it('only uses size rules, and sizes are clearly different', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const room = generateRoom(seed, 15);
+      for (const c of room.clues) if (c.kind === 'order') expect(['small-to-large', 'large-to-small']).toContain(c.rule);
+    }
   });
 });

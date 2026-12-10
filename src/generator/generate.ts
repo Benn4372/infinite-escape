@@ -67,7 +67,8 @@ export const PROP_CAPACITY: Partial<Record<ObjectKind, number>> = {
   safe: 2,
 };
 const HERRINGS = ['Room 214', 'Est. 1962', 'Rack 7', 'Batch 0381', 'Shelf 12', 'Lot 55', 'J.M. 1974', 'Bay 3'];
-const ORDER_RULES: OrderRule[] = ['small-to-large', 'large-to-small', 'high-to-low', 'low-to-high'];
+// Size rules only: with paintings of different sizes, 'hung highest' was ambiguous (top edge or centre?).
+const ORDER_RULES: OrderRule[] = ['small-to-large', 'large-to-small'];
 
 const KIND_NAMES: Record<ObjectKind, string> = {
   'exit-door': 'exit door',
@@ -285,11 +286,11 @@ class Builder {
 
   /** Lock types usable on this guard, given what the room has left. */
   lockOptions(guard: Guard, lockId: LockId): LockMechanic[] {
-    const area = guard.type === 'container' ? null : this.areaOf(guard);
     const opts: LockMechanic[] = [];
     if (this.usedKeyNames.length < KEY_NAMES.length) opts.push('key-lock');
     if (guard.type === 'container' && this.usedTools.length < TOOLS.length) opts.push('tool-lock');
-    if (area === null || !this.countAreas.has(area)) opts.push('count-code');
+    // One count puzzle per room, so "count the reds" never means two different sets of reds.
+    if (this.countAreas.size === 0) opts.push('count-code');
     if (this.legendSetsUsed < LEGEND_SETS.length) opts.push('legend-code');
     if (this.orderAreaFor(lockId)) opts.push('order-code');
     return opts;
@@ -373,7 +374,7 @@ class Builder {
   finishCount(lock: Lock): void {
     if (lock.kind !== 'code' || lock.scheme.type !== 'count' || lock.scheme.areaId) return;
     const areaId = this.areaOf(lock.guard);
-    if (this.countAreas.has(areaId)) throw new GenFail('two count locks in one area');
+    if (this.countAreas.size > 0) throw new GenFail('two count puzzles in one room');
     this.countAreas.add(areaId);
     const colors = this.rng.shuffle(COLORS.map((c) => c.name)).slice(0, this.params.codeLength) as PropColor[];
     lock.code = this.randomCode(1, this.params.codeLength >= 4 ? 3 : 4);
@@ -453,7 +454,7 @@ class Builder {
           kind === 'tool-lock' ? [...CONTAINERS_FOR.screws, ...CONTAINERS_FOR.nails] : kind === 'key-lock' ? [...CONTAINERS_FOR.keyhole, ...CONTAINERS_FOR.padlock] : CONTAINERS_FOR.code;
         const o = this.tryAdd(areaId, fixtureKinds, { container: { contents: [need.content] } });
         if (!o) continue;
-        if (kind === 'count-code' && this.countAreas.has(areaId)) {
+        if (kind === 'count-code' && this.countAreas.size > 0) {
           this.objects.splice(this.objects.indexOf(o), 1);
           continue;
         }
@@ -744,6 +745,7 @@ export function generateRoom(runSeed: number, roomNumber: number, recent: Recent
     }
     const report = validateRoom(room);
     if (!report.fair) continue;
+    if (report.locksOpened < params.minLocks) continue;
     if (report.score < params.scoreLo || report.score > params.scoreHi) continue;
     return { ...room, attempts: attempt + 1, difficulty: report.score };
   }

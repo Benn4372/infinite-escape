@@ -26,8 +26,11 @@ export interface SolveReport {
 
 /** Paintings in the order an order-note's rule reads them. */
 export function readOrder(paintings: RoomObject[], rule: OrderRule): RoomObject[] {
+  // `height` counts down from the top of the wall: 0 is hung highest. So
+  // "highest to lowest" reads ascending height values. (This was inverted
+  // before, which made height rules read bottom to top.)
   const key = (p: RoomObject) => (rule === 'small-to-large' || rule === 'large-to-small' ? (p.size ?? 0) : (p.height ?? 0));
-  const asc = rule === 'small-to-large' || rule === 'low-to-high';
+  const asc = rule === 'small-to-large' || rule === 'high-to-low';
   return [...paintings].sort((a, b) => (asc ? key(a) - key(b) : key(b) - key(a)));
 }
 
@@ -81,7 +84,7 @@ export function uniquenessProblems(room: Room): string[] {
   const problems: string[] = [];
   const codeLocks = room.locks.filter((l): l is CodeLock => l.kind === 'code');
   const countAreas = codeLocks.flatMap((l) => (l.scheme.type === 'count' ? [l.scheme.areaId] : []));
-  if (new Set(countAreas).size !== countAreas.length) problems.push('two count puzzles in one area');
+  if (countAreas.length > 1) problems.push('more than one count puzzle in the room');
   const orderAreas = codeLocks.flatMap((l) => (l.scheme.type === 'order' ? [l.scheme.areaId] : []));
   if (new Set(orderAreas).size !== orderAreas.length) problems.push('two order puzzles in one area');
 
@@ -209,13 +212,11 @@ export function solve(room: Room): SolveReport {
       }
 
       for (const o of room.objects.filter((x) => x.areaId === area.id)) {
-        if (o.searchable) {
-          for (let part = 0; part < o.parts; part++) {
-            if (state.searched.includes(partKey(o.id, part))) continue;
-            const res = act({ type: 'search', objectId: o.id, part });
-            if (res.outcome === 'ok') usefulSearches++;
-            else deadEnds++;
-          }
+        if (o.searchable && Array.from({ length: o.parts }, (_, p) => partKey(o.id, p)).some((k) => !state.searched.includes(k))) {
+          // One click searches the whole object, as in the game.
+          const res = act({ type: 'search', objectId: o.id });
+          if (res.outcome === 'ok') usefulSearches++;
+          else deadEnds++;
         }
         if (o.container && !state.openedContainers.includes(o.id)) {
           const lockId = o.container.lockId;
@@ -258,7 +259,7 @@ export function solve(room: Room): SolveReport {
     locksOpened * 2 +
     mechanics +
     usefulSearches +
-    Math.floor(deadEnds / 3) +
+    Math.floor(deadEnds / 2) +
     (room.areas.length - 1) * 2 +
     maxCluesHeld +
     Math.max(0, areaMoves - (room.areas.length - 1));

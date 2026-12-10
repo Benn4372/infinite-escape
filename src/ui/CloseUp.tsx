@@ -147,6 +147,7 @@ function Pickups({ room, rs, o, part, x, y, w, dispatch }: { room: Room; rs: Roo
         return (
           <g key={id} {...hot(label, () => dispatch({ type: 'play', action: { type: 'take', contentId: id } }))}>
             {/* A pale patch so a dark key shows up inside a dark drawer. */}
+            <rect x={cx - 70} y={y - 45} width="140" height="90" fill="transparent" />
             <rect x={cx - 52} y={y - 30} width="104" height="60" rx="10" fill={LAB.wall} stroke={LAB.dark} stroke-width="2" />
             {item ? <ItemArt item={item} x={cx} y={y} s={1.2} /> : clue ? <NoteArt clue={clue} x={cx} y={y} s={1.2} /> : null}
           </g>
@@ -181,7 +182,7 @@ function Fixture({ lock, x, y, open, onUse }: { lock: Lock; x: number; y: number
     );
   return (
     <g {...hot(label, onUse)}>
-      <rect x={x - 55} y={y - 75} width="110" height="140" fill="transparent" />
+      <rect x={x - 85} y={y - 95} width="170" height="190" fill="transparent" />
       {look === 'screws' || look === 'nails' ? null : art}
       {open && (
         <g aria-hidden="true">
@@ -256,24 +257,30 @@ export function CloseUp({ state, dispatch }: Props) {
 
   const play = (action: Parameters<typeof dispatch>[0] extends infer A ? (A extends { type: 'play'; action: infer P } ? P : never) : never) =>
     dispatch({ type: 'play', action });
-  const selected = ui.selectedItem ? room.items.find((i) => i.id === ui.selectedItem) : undefined;
-
+  /**
+   * One click on a lock does the obvious thing: a keypad opens for typing, and
+   * a keyhole, screws or nailed lid is tried with whatever you carry that fits.
+   */
   const useLock = (lock: Lock) => {
     if (rs.openedLocks.includes(lock.id)) return;
     if (lock.kind === 'code') {
       setKeypad(lock.id);
       return;
     }
-    if (selected) {
-      play({ type: 'use-item', lockId: lock.id, itemId: selected.id });
+    const fits = rs.inventory.find((id) => id === lock.itemId);
+    if (fits) {
+      play({ type: 'use-item', lockId: lock.id, itemId: fits });
       return;
     }
+    const carrying = room.items.filter((i) => rs.inventory.includes(i.id));
     setHint(
       lock.fixture === 'screws'
         ? 'Four screws hold it shut. You need something to turn them.'
         : lock.fixture === 'nails'
           ? 'The lid is nailed down. You need something to pry it with.'
-          : 'Locked. Choose something from your items, then try it here.',
+          : carrying.some((i) => i.kind === 'key')
+            ? "None of your keys fit this lock."
+            : 'Locked. It needs a key.',
     );
   };
 
@@ -295,7 +302,7 @@ export function CloseUp({ state, dispatch }: Props) {
     caption = open ? 'The door is unlocked.' : 'A locked door.';
     scene = (
       <>
-        <g {...hot(open ? 'Go through the door' : 'Locked door', () => (open ? play({ type: 'move', areaId: otherId }) : setHint("It won't budge.")))}>
+        <g {...hot(open ? 'Go through the door' : 'Locked door', () => (open ? play({ type: 'move', areaId: otherId }) : lock ? useLock(lock) : undefined))}>
           <rect x="330" y="40" width="340" height={FLOOR - 40} fill={open ? LAB.dark : LAB.mid} stroke={LAB.dark} stroke-width="6" />
           <circle cx="400" cy="330" r="14" fill={LAB.light} stroke={LAB.dark} stroke-width="4" />
         </g>
@@ -329,7 +336,13 @@ export function CloseUp({ state, dispatch }: Props) {
       const doorLabel = opened ? 'Open' : `Open the ${o.name}`;
       scene = (
         <>
-          <g {...hot(doorLabel, () => (opened ? undefined : play({ type: 'open', objectId: o.id })))}>
+          <g
+            {...hot(doorLabel, () => {
+              if (opened) return;
+              if (lock && !rs.openedLocks.includes(lock.id)) useLock(lock);
+              else play({ type: 'open', objectId: o.id });
+            })}
+          >
             {/* Screws and nails are drawn as part of the object; keypads and keyholes are their own fixtures. */}
             <ObjectArt kind={o.kind} box={b} open={opened} lock={lock?.kind === 'item' && (lock.fixture === 'screws' || lock.fixture === 'nails') ? lock.fixture : null} />
           </g>
@@ -361,24 +374,35 @@ export function CloseUp({ state, dispatch }: Props) {
         // The soil at the top of the pot.
         partBoxes = [{ x: b.x + b.w * 0.2, y: b.y + b.h * 0.5, w: b.w * 0.6, h: Math.max(70, b.h * 0.16) }];
       }
+      const searchedAll = parts.every((p) => rs.searched.includes(partKey(o.id, p)));
+      const what = o.kind === 'bookshelf' ? 'the shelves' : o.kind === 'plant' ? 'the pot' : 'the drawers';
       scene = (
         <>
-          <ObjectArt kind={o.kind} box={b} open={false} lock={null} />
+          {/* The whole object is one big target: one click searches every drawer or shelf. */}
+          <g {...hot(searchedAll ? `${o.name}, searched` : `Search ${what}`, () => (searchedAll ? undefined : play({ type: 'search', objectId: o.id })))}>
+            <ObjectArt kind={o.kind} box={b} open={false} lock={null} searched={parts.map((p) => rs.searched.includes(partKey(o.id, p)))} />
+            {parts.map((p) => {
+              const pb = partBoxes[p] as Box;
+              const done = rs.searched.includes(partKey(o.id, p));
+              return (
+                <g key={p}>
+                  {/* Drawers show open (dark); shelves and the pot are drawn searched by the object art itself, exactly as in the room view. */}
+                  {o.kind === 'desk' || o.kind === 'workbench' ? (
+                    <rect x={pb.x} y={pb.y} width={pb.w} height={pb.h} fill={done ? LAB.dark : LAB.mid} stroke={LAB.dark} stroke-width="4" />
+                  ) : (
+                    <rect x={pb.x} y={pb.y} width={pb.w} height={pb.h} fill="transparent" />
+                  )}
+                  {!done && o.kind !== 'bookshelf' && o.kind !== 'plant' && <rect x={pb.x + pb.w / 2 - 24} y={pb.y + pb.h / 2 - 5} width="48" height="10" rx="5" fill={LAB.light} stroke={LAB.dark} stroke-width="3" />}
+                </g>
+              );
+            })}
+            <rect x={b.x - 20} y={b.y - 20} width={b.w + 40} height={b.h + 40} fill="transparent" />
+          </g>
           <PropsOn room={room} o={o} b={b} line={b.y} />
           <Surface room={room} o={o} b={b} />
           {parts.map((p) => {
             const pb = partBoxes[p] as Box;
-            const done = rs.searched.includes(partKey(o.id, p));
-            const what = o.kind === 'bookshelf' ? `shelf ${p + 1}` : o.kind === 'plant' ? 'the soil in the pot' : `drawer ${p + 1}`;
-            return (
-              <g key={p}>
-                <g {...hot(done ? `${what}, searched` : `Search ${what}`, () => (done ? undefined : play({ type: 'search', objectId: o.id, part: p })))}>
-                  <rect x={pb.x} y={pb.y} width={pb.w} height={pb.h} fill={done ? LAB.dark : o.kind === 'bookshelf' ? 'transparent' : LAB.mid} stroke={LAB.dark} stroke-width="4" />
-                  {!done && o.kind !== 'bookshelf' && o.kind !== 'plant' && <rect x={pb.x + pb.w / 2 - 24} y={pb.y + pb.h / 2 - 5} width="48" height="10" rx="5" fill={LAB.light} stroke={LAB.dark} stroke-width="3" />}
-                </g>
-                {done && <Pickups room={room} rs={rs} o={o} part={p} x={pb.x} y={pb.y + pb.h / 2} w={pb.w} dispatch={dispatch} />}
-              </g>
-            );
+            return rs.searched.includes(partKey(o.id, p)) ? <Pickups key={p} room={room} rs={rs} o={o} part={p} x={pb.x} y={pb.y + pb.h / 2} w={pb.w} dispatch={dispatch} /> : null;
           })}
         </>
       );
@@ -405,7 +429,6 @@ export function CloseUp({ state, dispatch }: Props) {
       <div class={`overlay closeup ${shake}`} role="dialog" aria-modal="true" aria-label={title}>
         <header>
           <h2>{title}</h2>
-          {selected && <span class="holding">In hand: {selected.name}</span>}
           <button class="close" aria-label="Back to the room" onClick={() => dispatch({ type: 'close-overlay' })}>
             Back
           </button>

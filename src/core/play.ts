@@ -5,8 +5,8 @@ import type { AreaId, Connector, Content, Lock, LockId, ObjectId, Room, RoomObje
 
 export type PlayAction =
   | { type: 'move'; areaId: AreaId }
-  /** Open one drawer, pull one row of books, dig in the pot. */
-  | { type: 'search'; objectId: ObjectId; part: number }
+  /** Search an object: every drawer, shelf or pot at once (or one part, if given). */
+  | { type: 'search'; objectId: ObjectId; part?: number }
   | { type: 'open'; objectId: ObjectId }
   /** Pick up something uncovered: a key in a drawer, a note in a safe. */
   | { type: 'take'; contentId: string }
@@ -158,11 +158,13 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
     }
     case 'search': {
       const o = objectById(room, action.objectId);
-      if (!o || o.areaId !== state.currentArea || !o.searchable || action.part < 0 || action.part >= o.parts) return invalid(state);
-      const key = partKey(o.id, action.part);
-      if (state.searched.includes(key)) return { state, outcome: 'nothing', revealed: [] };
-      const found = o.hidden.filter((h) => h.part === action.part).map((h) => h.content);
-      const next = uncover({ ...state, searched: [...state.searched, key] }, found);
+      if (!o || o.areaId !== state.currentArea || !o.searchable) return invalid(state);
+      const parts = action.part === undefined ? Array.from({ length: o.parts }, (_, p) => p) : [action.part];
+      if (parts.some((p) => p < 0 || p >= o.parts)) return invalid(state);
+      const fresh = parts.filter((p) => !state.searched.includes(partKey(o.id, p)));
+      if (!fresh.length) return { state, outcome: 'nothing', revealed: [] };
+      const found = o.hidden.filter((h) => fresh.includes(h.part)).map((h) => h.content);
+      const next = uncover({ ...state, searched: [...state.searched, ...fresh.map((p) => partKey(o.id, p))] }, found);
       return { state: next, outcome: found.length ? 'ok' : 'nothing', revealed: found };
     }
     case 'open': {

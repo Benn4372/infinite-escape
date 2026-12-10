@@ -30,7 +30,8 @@ export function colorDef(c: PropColor): ColorDef {
  * only decodes with the chart of its own set, so pairs are never ambiguous.
  */
 export const LEGEND_SETS: string[][] = [
-  ['☉', '☽', '♀', '♂', '♃', '♄', '☿', '♆', '♇', '⊕'],
+  // Plain letters: readable at any size and in every font (astronomical signs looked alike and can render as emoji on phones).
+  ['B', 'D', 'F', 'H', 'K', 'M', 'P', 'R', 'T', 'W'],
   ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'λ', 'μ'],
 ];
 
