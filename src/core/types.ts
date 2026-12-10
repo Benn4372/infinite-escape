@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 6;
+export const GENERATOR_VERSION = 7;
 
 export type AreaId = string;
 export type LockId = string;
@@ -40,7 +40,7 @@ export type Guard =
   | { type: 'connector'; connectorId: string };
 
 /** What an item lock looks like, and so what kind of item opens it. */
-export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails';
+export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket';
 
 /** Opened by using one item on it: a key in a keyhole, a screwdriver on screws, a crowbar on nails. */
 export interface ItemLock {
@@ -49,29 +49,31 @@ export interface ItemLock {
   guard: Guard;
   itemId: ItemId;
   fixture: Fixture;
+  /** Keyholes and padlocks: the shape engraved on the lock plate, matching the key's bow. */
+  emblem?: Emblem;
 }
+
+/** Shapes on key bows and lock plates. Matching them is the puzzle; nothing is labelled. */
+export type Emblem = 'star' | 'heart' | 'diamond' | 'ring' | 'triangle' | 'cross';
+
+/** Small pictures on keypad buttons and in paintings, for picture codes. */
+export type Motif = 'sun' | 'moon' | 'boat' | 'tree' | 'house' | 'bird' | 'fish' | 'flower';
 
 /** Colors used by count puzzles. Each also has a shape, so color is never the only cue. */
 export type PropColor = 'red' | 'blue' | 'green' | 'yellow';
 
-export type OrderRule = 'small-to-large' | 'large-to-small' | 'high-to-low' | 'low-to-high';
-
-/** Frame style that marks the paintings of one order puzzle. Decor paintings have none. */
-export type Frame = 'black' | 'white' | 'double';
-
 /**
- * How the code is worked out:
- * - count: each keypad slot has a color; the digit is how many props of that
- *   color are in the lock's area.
- * - legend: a note shows symbols; a wall chart maps symbols to digits.
- * - order: paintings sharing a frame style each show a digit; a note names the
- *   frame and says the order to read them in. (Rooms show no area names, so
- *   the frame, not the room, identifies the paintings.)
+ * How the code is worked out. Nothing ever says how: the room shows things,
+ * and she has to connect them.
+ * - count: keypad buttons are colored; count the props of each color in the lock's area.
+ * - picture: keypad buttons carry small pictures; paintings and cards around the
+ *   house show those pictures, each with a small number in the corner.
+ * - clock: the keypad has a small clock engraved on it; one clock has stopped at a time.
  */
 export type CodeScheme =
   | { type: 'count'; colors: PropColor[]; areaId: AreaId }
-  | { type: 'legend'; noteClueId: ClueId; chartClueId: ClueId }
-  | { type: 'order'; areaId: AreaId; noteClueId: ClueId; paintingIds: ObjectId[] };
+  | { type: 'picture'; motifs: Motif[]; cardIds: ClueId[] }
+  | { type: 'clock'; clockId: ObjectId };
 
 export interface CodeLock {
   id: LockId;
@@ -86,21 +88,19 @@ export type Lock = ItemLock | CodeLock;
 
 export interface ItemDef {
   id: ItemId;
-  kind: 'key' | 'screwdriver' | 'crowbar';
+  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle';
   /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
+  /** Keys: the shape of the bow, matching the emblem on its lock's plate. */
+  emblem?: Emblem;
 }
 
 export type Clue =
-  /** A note of symbols, read with a legend chart. */
-  | { id: ClueId; kind: 'symbols'; symbols: string[] }
-  /** A wall chart mapping symbols to digits; includes unused decoy symbols. */
-  | { id: ClueId; kind: 'legend'; pairs: { symbol: string; digit: number }[] }
-  /** A note saying how to read the paintings with one frame style. */
-  | { id: ClueId; kind: 'order'; frame: Frame; count: number; rule: OrderRule }
-  /** A single digit on a painting, read in the order an order-note gives. */
-  | { id: ClueId; kind: 'digit'; digit: number }
+  /** A picture with a small number: painted in a painting, or a card tucked away somewhere. */
+  | { id: ClueId; kind: 'card'; motif: Motif; digit: number }
+  /** The time a stopped clock shows. */
+  | { id: ClueId; kind: 'time'; hour: number; minute: number }
   /** A number that feeds no lock. */
   | { id: ClueId; kind: 'herring'; text: string };
 
@@ -149,10 +149,16 @@ export interface RoomObject {
   hidden: Hidden[];
   /** Present when the object opens (cabinet door, safe, crate lid). */
   container?: { lockId?: LockId; contents: Content[] };
-  /** Paintings: relative size (70-130) and height on the wall (0-3), for order puzzles. */
-  size?: number;
-  height?: number;
-  frame?: Frame;
+  /** Paintings: what they show. Picture-code paintings show a motif; others a plain landscape. */
+  motif?: Motif;
+  /** Paintings: hang slightly askew. A tell: something is hidden behind it. */
+  tilt?: boolean;
+  /** Heavy furniture: drag marks on the floor beside it. A tell: it slides aside. */
+  scuff?: boolean;
+  /** What the tell hides: found by lifting the painting or sliding the furniture. */
+  secret?: Content[];
+  /** A loose part sticking out (a handle that came off): visible, and picked up directly. */
+  loose?: Content[];
 }
 
 /** A small colored item drawn on a holder object, for count puzzles. */
@@ -205,6 +211,8 @@ export interface RoomState {
   searched: string[];
   /** Contents she has uncovered but not picked up yet (content ids). */
   revealed: string[];
+  /** Paintings lifted and furniture slid aside. */
+  moved: ObjectId[];
   /** Clues she has seen: on walls of visited areas, or picked up. */
   knownClues: ClueId[];
   /** Clues she picked up (found by searching or opening). These go in the notes tray. */

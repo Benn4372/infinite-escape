@@ -92,12 +92,8 @@ export function describeContent(room: Room, c: Content): string {
   }
   const clue = room.clues.find((x) => x.id === c.id);
   switch (clue?.kind) {
-    case 'symbols':
-      return 'a note covered in symbols';
-    case 'legend':
-      return 'a chart of symbols and numbers';
-    case 'order':
-      return 'a note about some paintings';
+    case 'card':
+      return 'a small picture card';
     default:
       return 'a scrap of paper';
   }
@@ -119,6 +115,11 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       if (outcome === 'locked') return `The ${name(action.objectId)} won't open.`;
       if (outcome === 'nothing') return null;
       return revealed.length ? null : `The ${name(action.objectId)} is empty.`;
+    case 'reveal': {
+      const o = objectById(room, action.objectId);
+      if (outcome === 'nothing') return o?.kind === 'painting' ? 'Nothing behind it.' : "It won't budge.";
+      return o?.kind === 'painting' ? 'You lift the painting. Something is behind it.' : 'It slides aside. Something was hidden behind it.';
+    }
     case 'take': {
       const c: Content = room.items.some((i) => i.id === action.contentId) ? { type: 'item', id: action.contentId } : { type: 'clue', id: action.contentId };
       return `You take ${describeContent(room, c)}.`;

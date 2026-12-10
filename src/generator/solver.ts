@@ -7,7 +7,7 @@
 //    exactly one lock.
 
 import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, lockIsHere, partKey, type PlayAction } from '../core/play';
-import type { AreaId, CodeLock, Lock, OrderRule, Room, RoomObject, RoomState } from '../core/types';
+import type { AreaId, CodeLock, Lock, Room, RoomState } from '../core/types';
 import { mechanicCost } from '../mechanics';
 
 export interface SolveReport {
@@ -24,26 +24,13 @@ export interface SolveReport {
   score: number;
 }
 
-/** Paintings in the order an order-note's rule reads them. */
-export function readOrder(paintings: RoomObject[], rule: OrderRule): RoomObject[] {
-  // `height` counts down from the top of the wall: 0 is hung highest. So
-  // "highest to lowest" reads ascending height values. (This was inverted
-  // before, which made height rules read bottom to top.)
-  const key = (p: RoomObject) => (rule === 'small-to-large' || rule === 'large-to-small' ? (p.size ?? 0) : (p.height ?? 0));
-  const asc = rule === 'small-to-large' || rule === 'high-to-low';
-  return [...paintings].sort((a, b) => (asc ? key(a) - key(b) : key(b) - key(a)));
-}
-
-function digitOn(room: Room, o: RoomObject): number | null {
-  for (const id of o.surface) {
-    const c = room.clues.find((x) => x.id === id);
-    if (c?.kind === 'digit') return c.digit;
-  }
-  return null;
+/** The card clue for a motif, wherever it is in the room. */
+function cardFor(room: Room, motif: string) {
+  return room.clues.filter((c) => c.kind === 'card' && c.motif === motif);
 }
 
 /**
- * The code she can deduce right now, or null if a piece is missing.
+ * The code she can work out right now, or null if a piece is missing.
  * Uses only what the state says she has seen.
  */
 export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string | null {
@@ -52,31 +39,19 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     if (!state.visitedAreas.includes(s.areaId)) return null;
     return s.colors.map((c) => String(room.props.filter((p) => p.areaId === s.areaId && p.color === c).length)).join('');
   }
-  if (s.type === 'legend') {
-    if (!state.knownClues.includes(s.noteClueId) || !state.knownClues.includes(s.chartClueId)) return null;
-    const note = room.clues.find((c) => c.id === s.noteClueId);
-    const chart = room.clues.find((c) => c.id === s.chartClueId);
-    if (note?.kind !== 'symbols' || chart?.kind !== 'legend') return null;
+  if (s.type === 'picture') {
     let code = '';
-    for (const sym of note.symbols) {
-      const pair = chart.pairs.find((p) => p.symbol === sym);
-      if (!pair) return null;
-      code += String(pair.digit);
+    for (const m of s.motifs) {
+      const card = cardFor(room, m).find((c) => state.knownClues.includes(c.id));
+      if (card?.kind !== 'card') return null;
+      code += String(card.digit);
     }
     return code;
   }
-  if (!state.knownClues.includes(s.noteClueId) || !state.visitedAreas.includes(s.areaId)) return null;
-  const note = room.clues.find((c) => c.id === s.noteClueId);
-  if (note?.kind !== 'order') return null;
-  // She reads every painting with the named frame, as the note tells her to.
-  const paintings = room.objects.filter((o) => o.kind === 'painting' && o.frame === note.frame);
-  let code = '';
-  for (const p of readOrder(paintings, note.rule)) {
-    const d = digitOn(room, p);
-    if (d === null) return null;
-    code += String(d);
-  }
-  return code;
+  const clock = room.objects.find((o) => o.id === s.clockId);
+  const time = clock?.surface.map((id) => room.clues.find((c) => c.id === id)).find((c) => c?.kind === 'time');
+  if (!time || time.kind !== 'time' || !state.knownClues.includes(time.id)) return null;
+  return `${time.hour}${String(time.minute).padStart(2, '0')}`;
 }
 
 /** Static checks that do not depend on play order. */
@@ -85,8 +60,10 @@ export function uniquenessProblems(room: Room): string[] {
   const codeLocks = room.locks.filter((l): l is CodeLock => l.kind === 'code');
   const countAreas = codeLocks.flatMap((l) => (l.scheme.type === 'count' ? [l.scheme.areaId] : []));
   if (countAreas.length > 1) problems.push('more than one count puzzle in the room');
-  const orderAreas = codeLocks.flatMap((l) => (l.scheme.type === 'order' ? [l.scheme.areaId] : []));
-  if (new Set(orderAreas).size !== orderAreas.length) problems.push('two order puzzles in one area');
+  if (codeLocks.filter((l) => l.scheme.type === 'clock').length > 1) problems.push('more than one clock puzzle');
+  if (room.objects.filter((o) => o.kind === 'clock').length > codeLocks.filter((l) => l.scheme.type === 'clock').length) problems.push('a clock that is not a puzzle');
+  const motifsUsed = codeLocks.flatMap((l) => (l.scheme.type === 'picture' ? l.scheme.motifs : []));
+  if (new Set(motifsUsed).size !== motifsUsed.length) problems.push('two picture codes share a picture');
 
   for (const lock of codeLocks) {
     const s = lock.scheme;
@@ -96,30 +73,15 @@ export function uniquenessProblems(room: Room): string[] {
         const here = room.props.filter((p) => p.color === c && p.areaId === s.areaId).length;
         if (here !== Number(lock.code.charAt(i))) problems.push(`lock ${lock.id}: ${c} count is ${here}`);
       });
-    } else if (s.type === 'legend') {
-      const chart = room.clues.find((c) => c.id === s.chartClueId);
-      const note = room.clues.find((c) => c.id === s.noteClueId);
-      if (chart?.kind !== 'legend' || note?.kind !== 'symbols') problems.push(`lock ${lock.id}: missing chart or note`);
-      else {
-        if (new Set(chart.pairs.map((p) => p.symbol)).size !== chart.pairs.length) problems.push(`lock ${lock.id}: chart repeats a symbol`);
-        if (new Set(chart.pairs.map((p) => p.digit)).size !== chart.pairs.length) problems.push(`lock ${lock.id}: chart repeats a digit`);
-        // A note must decode with exactly one chart in the room.
-        for (const other of room.clues) {
-          if (other.kind !== 'legend' || other.id === chart.id) continue;
-          if (note.symbols.some((sym) => other.pairs.some((p) => p.symbol === sym))) problems.push(`lock ${lock.id}: note also matches another chart`);
+    } else if (s.type === 'picture') {
+      for (const m of s.motifs) {
+        if (cardFor(room, m).length !== 1) problems.push(`lock ${lock.id}: picture ${m} appears ${cardFor(room, m).length} times`);
+        // A painting that shows a motif must be that motif's card.
+        for (const o of room.objects) {
+          if (o.motif === m && !o.surface.some((id) => cardFor(room, m).some((c) => c.id === id))) problems.push(`lock ${lock.id}: stray ${m} painting`);
         }
       }
-    } else {
-      const note = room.clues.find((c) => c.id === s.noteClueId);
-      const paintings = room.objects.filter((o) => o.kind === 'painting' && note?.kind === 'order' && o.frame === note.frame);
-      if (paintings.some((p) => p.areaId !== s.areaId)) problems.push(`lock ${lock.id}: framed paintings split across areas`);
-      if (note?.kind !== 'order' || note.count !== paintings.length) problems.push(`lock ${lock.id}: painting count does not match the note`);
-      const sizes = paintings.map((p) => p.size);
-      const heights = paintings.map((p) => p.height);
-      if (new Set(sizes).size !== sizes.length || new Set(heights).size !== heights.length) problems.push(`lock ${lock.id}: paintings not distinguishable`);
-      for (const p of paintings) if (digitOn(room, p) === null) problems.push(`lock ${lock.id}: a painting has no digit`);
     }
-    // The full deduction must give exactly the lock's code.
     const all: RoomState = { ...initialState(room), visitedAreas: room.areas.map((a) => a.id), knownClues: room.clues.map((c) => c.id) };
     const d = deduceCode(room, all, lock);
     if (d !== lock.code) problems.push(`lock ${lock.id}: clues give ${d ?? 'nothing'}, code is ${lock.code}`);
@@ -128,8 +90,19 @@ export function uniquenessProblems(room: Room): string[] {
   for (const item of room.items) {
     const fits = room.locks.filter((l) => l.kind === 'item' && l.itemId === item.id);
     if (fits.length !== 1) problems.push(`item ${item.id} fits ${fits.length} locks`);
+    if (item.kind === 'key') {
+      const lock = fits[0];
+      if (!item.emblem || lock?.kind !== 'item' || lock.emblem !== item.emblem) problems.push(`key ${item.id} does not match its lock's emblem`);
+    }
   }
+  const emblems = room.items.flatMap((i) => (i.emblem ? [i.emblem] : []));
+  if (new Set(emblems).size !== emblems.length) problems.push('two keys share an emblem');
   if (new Set(room.items.map((i) => i.name)).size !== room.items.length) problems.push('two keys look the same');
+  // A tell must always mean something, and something hidden must always have a tell.
+  for (const o of room.objects) {
+    if ((o.tilt || o.scuff) && !o.secret?.length) problems.push(`object ${o.id} has a tell but hides nothing`);
+    if (o.secret?.length && !o.tilt && !o.scuff) problems.push(`object ${o.id} hides something with no tell`);
+  }
   return problems;
 }
 
@@ -180,12 +153,9 @@ export function solve(room: Room): SolveReport {
 
   // Pieces of information she is holding for locks that are still closed.
   const heldClues = () =>
-    room.locks.filter((l) => l.kind === 'code' && !state.openedLocks.includes(l.id)).reduce((n, l) => {
-      if (l.kind !== 'code') return n;
-      const s = l.scheme;
-      if (s.type === 'legend') return n + (state.knownClues.includes(s.noteClueId) ? 1 : 0) + (state.knownClues.includes(s.chartClueId) ? 1 : 0);
-      if (s.type === 'order') return n + (state.knownClues.includes(s.noteClueId) ? 1 : 0);
-      return n;
+    room.locks.reduce((n, l) => {
+      if (l.kind !== 'code' || state.openedLocks.includes(l.id) || l.scheme.type !== 'picture') return n;
+      return n + l.scheme.cardIds.filter((id) => state.knownClues.includes(id)).length;
     }, 0);
 
   for (let round = 0; round < 100 && !state.escaped; round++) {
@@ -204,6 +174,7 @@ export function solve(room: Room): SolveReport {
               (o.container && !state.openedContainers.includes(o.id) && (!o.container.lockId || state.openedLocks.includes(o.container.lockId)))),
         ) ||
         state.revealed.some((id) => holderOf(room, id)?.areaId === area.id) ||
+        room.objects.some((o) => o.areaId === area.id && o.secret?.length && !state.moved.includes(o.id)) ||
         room.locks.some((l) => !state.openedLocks.includes(l.id) && lockIsHere(room, l, area.id) && canOpen(l));
       if (!hasWork) continue;
       for (const step of path) {
@@ -221,6 +192,10 @@ export function solve(room: Room): SolveReport {
         if (o.container && !state.openedContainers.includes(o.id)) {
           const lockId = o.container.lockId;
           if (!lockId || state.openedLocks.includes(lockId)) act({ type: 'open', objectId: o.id });
+        }
+        if (o.secret?.length && !state.moved.includes(o.id)) {
+          act({ type: 'reveal', objectId: o.id });
+          usefulSearches++;
         }
       }
       takeAll();

@@ -1,8 +1,11 @@
-import { exitsFrom, isConnectorOpen, locksOn, partKey } from '../core/play';
+import { exitsFrom, isConnectorOpen } from '../core/play';
 import type { GameAction } from '../core/state';
 import type { Room, RoomObject, RoomState } from '../core/types';
-import { variantOf, WALKWAY_DOOR } from './glitchArt';
-import { boxFor, ObjectArt, Padlock, PieceImage, plaqueFor, propLine, type Box, type FixtureLook } from './ObjectArt';
+import { artStateFor, doorFixture } from './artState';
+import { WALKWAY_DOOR } from './glitchArt';
+import { boxFor, Doorway, ObjectArt, plaqueFor, propLine, type Box } from './ObjectArt';
+import { pickupSpots } from './pickups';
+import { ItemArt, NoteArt } from './Things';
 import { PROP_W, PropArt } from './Props';
 import { FLOOR_Y, LAB, slotCenter, STAGE_H, STAGE_W } from './theme';
 
@@ -36,33 +39,44 @@ function FocusRing({ b }: { b: Box }) {
   );
 }
 
-export function fixtureLook(room: Room, o: RoomObject): FixtureLook | null {
-  const lock = locksOn(room, o).at(0);
-  if (!lock) return null;
-  return lock.kind === 'code' ? 'keypad' : lock.fixture;
-}
-
 /**
- * From across the room you can see that something is written, never what.
- * Clues are read in the close-up; the room view only shows the same marks, smaller.
+ * From across the room you can see that something is painted or written, never
+ * what. Clues are read in the close-up.
  */
-function SurfaceMarks({ room, o, b }: { room: Room; o: RoomObject; b: Box }) {
-  if (!o.surface.length) return null;
+function SurfaceMarks({ o, b, rs }: { o: RoomObject; b: Box; rs: RoomState }) {
+  if (!o.surface.length || o.kind === 'clock') return null;
   if (o.kind === 'painting') {
+    if (rs.moved.includes(o.id)) return null;
     const p = plaqueFor(o.kind, b);
-    return <rect aria-hidden="true" x={p.x + 8} y={p.y + 8} width={p.w - 14} height={p.h - 14} fill={LAB.light} stroke={LAB.dark} stroke-width="2" />;
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    return <rect aria-hidden="true" transform={o.tilt ? `rotate(5 ${cx} ${cy})` : undefined} x={p.x} y={p.y} width={p.w} height={p.h} fill="#F6F0DE" stroke="#4A3410" stroke-width="1.5" />;
   }
-  const lines = o.surface.some((id) => room.clues.find((c) => c.id === id)?.kind === 'legend') ? 4 : 2;
-  const carved = o.kind === 'desk' || o.kind === 'workbench';
-  const x0 = b.x + 20;
-  const w = b.w - 40;
-  const y0 = carved ? b.y + 8 : b.y + b.h * 0.35;
+  const lines = o.surface.length + 1;
+  const x0 = b.x + 22;
+  const w = b.w - 44;
+  const y0 = b.y + b.h * 0.3;
+  const board = o.kind === 'whiteboard';
   return (
     <g aria-hidden="true">
-      {Array.from({ length: carved ? 1 : lines }, (_, i) => (
-        <path key={i} d={`M${x0} ${y0 + i * 16} q${w / 4} -6 ${w / 2} 0 t${w / 2} 0`} fill="none" stroke={LAB.dark} stroke-width="3" stroke-dasharray="10 6" />
+      {Array.from({ length: lines }, (_, i) => (
+        <path key={i} d={`M${x0} ${y0 + i * 18} q${w / 4} -5 ${w / 2} 0 t${w / 2} 0`} fill="none" stroke={board ? '#D9DED2' : '#6B5A3E'} stroke-width="3" stroke-dasharray="9 6" />
       ))}
     </g>
+  );
+}
+
+/** Things lying where she uncovered them, small, exactly where the close-up shows them. */
+function RoomPickups({ room, rs, o, b }: { room: Room; rs: RoomState; o: RoomObject; b: Box }) {
+  const spots = pickupSpots(room, rs, o, b);
+  return (
+    <>
+      {spots.map((sp) => {
+        const item = room.items.find((i) => i.id === sp.id);
+        const clue = room.clues.find((c) => c.id === sp.id);
+        return item ? <ItemArt key={sp.id} item={item} x={sp.x} y={sp.y} s={0.5} /> : clue ? <NoteArt key={sp.id} clue={clue} x={sp.x} y={sp.y} s={0.45} /> : null;
+      })}
+    </>
   );
 }
 
@@ -91,30 +105,17 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
           open
             ? dispatch({ type: 'play', action: { type: 'move', areaId: to } })
             : dispatch({ type: 'inspect', overlay: { kind: 'connector', connectorId: connector.id } });
-        const label = open ? `Go ${right ? 'right' : 'left'}` : `Locked door on the ${right ? 'right' : 'left'}`;
+        const label = open ? `Open doorway on the ${right ? 'right' : 'left'}` : `Closed door on the ${right ? 'right' : 'left'}`;
         return (
           <g class="hotspot" tabIndex={0} role="button" aria-label={label} key={connector.id} {...activate(go)}>
             <FocusRing b={b} />
-            <PieceImage piece={WALKWAY_DOOR} r={b} />
-            {open && <rect x={b.x + b.w * 0.14} y={b.y + b.h * 0.08} width={b.w * 0.72} height={b.h * 0.9} fill={LAB.dark} opacity="0.85" />}
-            {!open && <Padlock x={b.x + b.w * 0.5} y={b.y + b.h * 0.52} s={1.2} />}
-            {/* Always-visible chevron: touch has no hover. */}
-            <path
-              d={right ? `M${b.x + 36} ${b.y - 58} l28 22 l-28 22` : `M${b.x + 64} ${b.y - 58} l-28 22 l28 22`}
-              fill="none"
-              stroke={LAB.dark}
-              stroke-width="8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            />
+            <Doorway piece={WALKWAY_DOOR} b={b} open={open} right={right} fixture={doorFixture(room, connector.lockId)} />
           </g>
         );
       })}
 
       {objects.map((o) => {
         const b = boxFor(o, slotCenter(o.slot));
-        const open = o.kind === 'exit-door' ? rs.escaped : rs.openedContainers.includes(o.id);
         const props = room.props.filter((p) => p.holderId === o.id);
         const line = propLine(o.kind, b);
         const step = props.length ? Math.min(PROP_W + 8, (line.x1 - line.x0) / props.length) : 0;
@@ -129,17 +130,9 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
             {...activate(() => dispatch({ type: 'inspect', overlay: { kind: 'object', objectId: o.id } }))}
           >
             <FocusRing b={b} />
-            <ObjectArt
-              kind={o.kind}
-              box={b}
-              open={open}
-              lock={fixtureLook(room, o)}
-              frame={o.frame}
-              variant={variantOf(o.id)}
-              searched={o.searchable ? Array.from({ length: o.parts }, (_, p) => rs.searched.includes(partKey(o.id, p))) : undefined}
-              fixtures={o.kind === 'exit-door' ? locksOn(room, o).map((l) => ({ look: l.kind === 'code' ? 'keypad' : l.fixture, open: rs.openedLocks.includes(l.id) })) : undefined}
-            />
-            <SurfaceMarks room={room} o={o} b={b} />
+            <ObjectArt kind={o.kind} box={b} {...artStateFor(room, rs, o)} />
+            <SurfaceMarks o={o} b={b} rs={rs} />
+            <RoomPickups room={room} rs={rs} o={o} b={b} />
             {props.map((p, i) => (
               <PropArt key={p.id} color={p.color} x={x0 + i * step} y={line.y} />
             ))}

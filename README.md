@@ -12,27 +12,32 @@ Design docs (the source of truth for decisions):
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v3): the exit door
+- Seeded generator (`src/generator/generate.ts`, generator v7): the exit door
   carries 3-4 locks, and each heads its own line of clues built by backward
   chaining, so several lines are open at once and converge at (or a few steps
   before) the door. Rooms have 3 to 5 areas joined by walkways, some locked,
   and take 30-50 actions to solve. Size by room number is in
   `src/generator/params.ts`.
-- Puzzles follow one rule: clicking everything gives the pieces, never the
-  answer. Every code needs a deduction:
-  - count: keypad slots are colored; count the props of each color in the area
-  - legend: a note of symbols, decoded with a chart of the same symbol set
-  - order: paintings sharing a frame style each show a digit; a note names the
-    frame and says to read them smallest to largest (or the reverse)
-  Plus key locks (keys never name their lock), tool locks (screwdriver on a
-  screwed panel, crowbar on a nailed crate) and hidden objects searched part by
-  part (each drawer, each shelf). Used keys, tools and notes disappear once
-  their lock is open.
-- Close-ups are scenes, not menus, with one click per object: clicking a desk
-  searches every drawer, and clicking a keyhole tries whatever you carry that
-  fits. Clues are readable only up close, and the room view always shows the
-  same state as the close-up (searched drawers, opened locks). No hover highlight; every object is
-  inspectable. The notes tray holds only notes you picked up.
+- Puzzles never state their method; they reward noticing small details:
+  - count: keypad slots are colored; count the bottles of each color in the area
+  - picture: keypad slots show small pictures (sun, boat, bird...); cards with
+    the same picture and a digit are hidden around the room, some as paintings
+  - clock: a keypad with a clock engraved on it; a stopped clock gives the time
+  - keys: each key's bow has a shape (star, heart, ring...) that matches the
+    plate of exactly one lock; you pick which key to try
+  - hidden spots: a crooked painting lifts off the wall; furniture with drag
+    marks beside it slides aside. Every tell hides something, and nothing is
+    hidden without a tell
+  - loose parts: an old handle sticking out of one piece of furniture fits the
+    bare spindle of a locked cupboard elsewhere
+  Plus tool locks (screwdriver on a screwed panel, crowbar on a nailed barrel)
+  and drawers searched one at a time. Used keys, tools and cards disappear
+  once their lock is open. At most two of any furniture per area (shelves for
+  bottles aside), and repeats use a different painted variant.
+- Close-ups are scenes, not menus: drawers pull out and doors swing open to
+  show what is inside, locks are painted to match the furniture, and clues are
+  readable only up close. The room view always shows the same state as the
+  close-up (open drawers, moved furniture, opened locks). No hover highlight.
 - Fairness validation (`src/generator/solver.ts`): a knowledge-aware solver
   that plays through the same `applyAction` as the game, a uniqueness check
   per lock, and a backtracking limit. Failed rooms retry deterministically;
@@ -46,15 +51,17 @@ Done:
 - Furniture art from the Glitch set by Tiny Speck (CC0): 17 hand-painted SVGs
   in `public/art/glitch/`, mapped to object kinds in `src/ui/glitchArt.ts`.
   Each piece's drawers, doors and lock spot are defined there once and used by
-  both the room view and the close-up. Locks, paintings, notice boards and the
-  counting props are still drawn in code. Credits: `src/assets/manifest.json`
+  both the room view and the close-up. Locks (`src/ui/Locks.tsx`), paintings,
+  notice boards and the counting props are drawn in code with matching brass
+  and steel gradients. Credits: `src/assets/manifest.json`
   (shown on the title screen).
 - Dev-only page `artcheck.html` (with `npm run dev`) shows every piece closed
   and opened with its areas outlined, for lining them up with the art.
 
-Not yet (later milestones): ladders, hatches and elevators; the other five
-mechanics; hints; the tutorial room; save codes; sound; themes; offline/Home
-Screen support; fonts; painted versions of locks, paintings and props.
+Not yet (later milestones): painted wall and floor backgrounds (the room is
+still flat colors); stairs, ladders, trapdoors and elevators; story mode;
+hints; the tutorial room; save codes; sound; themes; offline/Home Screen
+support; fonts.
 
 ## Run it
 
@@ -83,10 +90,10 @@ rooms. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v6): 10,000 rooms, 0 unfair, 0 fallbacks, 1.33 attempts
-per room on average, slowest room 47 ms.
+Last run (generator v7): 10,000 rooms, 0 unfair, 0 fallbacks, 1.28 attempts
+per room on average, slowest room 36 ms.
 
-Older saves are migrated (schema 1 to 6): the run keeps its room number and
+Older saves are migrated (schema 1 to 7): the run keeps its room number and
 gets a fresh room in the current format.
 
 ## Build and deploy

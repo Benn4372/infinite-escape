@@ -1,71 +1,34 @@
-import { FRAME_TEXT, ORDER_RULE_TEXT } from '../core/markers';
 import type { Clue, Room } from '../core/types';
-import { LAB } from './theme';
+import { MotifIcon } from './Locks';
 
-const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
-
-/** A clue as HTML, for close-ups and the notes tray. */
+/** A clue as HTML, for the notes tray: picture cards are drawn, never described. */
 export function ClueText({ clue }: { clue: Clue; room?: Room }) {
   switch (clue.kind) {
     case 'herring':
       return <span class="clue herring">{clue.text}</span>;
-    case 'digit':
-      return <span class="clue"><span class="digit">{clue.digit}</span></span>;
-    case 'symbols':
+    case 'card':
       return (
-        <span class="clue symbols" aria-label={`Symbols: ${clue.symbols.join(' ')}`}>
-          {clue.symbols.map((s, i) => <span key={i} class="symbol">{s}</span>)}
+        <span class="clue card" aria-label="A small picture card with a number">
+          <svg width="56" height="40" viewBox="0 0 56 40" aria-hidden="true">
+            <rect x="1" y="1" width="54" height="38" rx="3" fill="#F6F0DE" stroke="#B9A57A" stroke-width="2" />
+            <MotifIcon motif={clue.motif} x={22} y={20} r={11} color="#5A4A33" />
+            <text x="47" y="34" text-anchor="middle" font-size="11" font-weight="700" fill="#2B2118">{clue.digit}</text>
+          </svg>
         </span>
       );
-    case 'legend':
-      return (
-        <span class="clue legend">
-          {clue.pairs.map((p) => (
-            <span key={p.symbol} class="legend-pair">
-              <span class="symbol">{p.symbol}</span>
-              <span class="eq">=</span>
-              <span class="digit">{p.digit}</span>
-            </span>
-          ))}
-        </span>
-      );
-    case 'order': {
-      return (
-        <span class="clue order-note">
-          "Read the {NUMBER_WORDS.at(clue.count) ?? clue.count} {FRAME_TEXT[clue.frame]} paintings {ORDER_RULE_TEXT[clue.rule]}."
-        </span>
-      );
-    }
+    case 'time':
+      return null;
   }
 }
 
-/** A clue drawn inside the SVG stage, centred at (x, y). */
+/** A clue drawn in the close-up on whatever holds it. */
 export function ClueSvg({ clue, x, y, size = 30 }: { clue: Clue; x: number; y: number; size?: number }) {
   switch (clue.kind) {
     case 'herring':
-      return <text x={x} y={y} text-anchor="middle" font-size={size * 0.8} fill={LAB.dark}>{clue.text}</text>;
-    case 'digit':
-      return <text x={x} y={y} text-anchor="middle" font-size={size} font-weight="700" fill={LAB.dark}>{clue.digit}</text>;
-    case 'symbols':
-      return <text x={x} y={y} text-anchor="middle" font-size={size} fill={LAB.dark} letter-spacing="6">{clue.symbols.join(' ')}</text>;
-    case 'legend': {
-      // Two columns of "symbol = digit".
-      const rows = Math.ceil(clue.pairs.length / 2);
-      return (
-        <g>
-          {clue.pairs.map((p, i) => {
-            const col = Math.floor(i / rows);
-            const row = i % rows;
-            return (
-              <text key={p.symbol} x={x - 48 + col * 96} y={y + row * (size * 0.95)} text-anchor="middle" font-size={size * 0.8} fill={LAB.dark}>
-                {p.symbol} = {p.digit}
-              </text>
-            );
-          })}
-        </g>
-      );
-    }
-    case 'order':
-      return <text x={x} y={y} text-anchor="middle" font-size={size * 0.6} fill={LAB.dark}>a note</text>;
+      return <text x={x} y={y} text-anchor="middle" font-size={size * 0.8} fill="#2B2118">{clue.text}</text>;
+    case 'card':
+      return <text x={x} y={y} text-anchor="middle" font-size={size} font-weight="700" fill="#2B2118">{clue.digit}</text>;
+    case 'time':
+      return null;
   }
 }

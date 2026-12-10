@@ -1,4 +1,4 @@
-import type { OrderRule, PropColor } from './types';
+import type { Emblem, Motif, PropColor } from './types';
 
 // Count puzzles tie keypad slots to colored props. Every color also has its own
 // shape and name, so no clue relies on color alone.
@@ -25,29 +25,6 @@ export function colorDef(c: PropColor): ColorDef {
   return d;
 }
 
-/**
- * Symbol sets for legend puzzles. A room can hold one legend per set; a note
- * only decodes with the chart of its own set, so pairs are never ambiguous.
- */
-export const LEGEND_SETS: string[][] = [
-  // Plain letters: readable at any size and in every font (astronomical signs looked alike and can render as emoji on phones).
-  ['B', 'D', 'F', 'H', 'K', 'M', 'P', 'R', 'T', 'W'],
-  ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'λ', 'μ'],
-];
-
-export const FRAME_TEXT: Record<'black' | 'white' | 'double', string> = {
-  black: 'black-framed',
-  white: 'white-framed',
-  double: 'double-framed',
-};
-
-export const ORDER_RULE_TEXT: Record<OrderRule, string> = {
-  'small-to-large': 'from the smallest to the largest',
-  'large-to-small': 'from the largest to the smallest',
-  'high-to-low': 'from the one hung highest to the one hung lowest',
-  'low-to-high': 'from the one hung lowest to the one hung highest',
-};
-
 /** Key looks. A key's name never says which lock it opens. */
 export const KEY_NAMES = ['small key', 'heavy key', 'bent key', 'long key', 'tarnished key', 'flat key'];
 
@@ -55,4 +32,10 @@ export const KEY_NAMES = ['small key', 'heavy key', 'bent key', 'long key', 'tar
 export const TOOLS = [
   { kind: 'screwdriver', name: 'screwdriver', fixture: 'screws' },
   { kind: 'crowbar', name: 'crowbar', fixture: 'nails' },
+  // A cupboard missing its handle: the handle is loose on some other piece of furniture.
+  { kind: 'handle', name: 'old handle', fixture: 'socket' },
 ] as const;
+
+export const MOTIFS: Motif[] = ['sun', 'moon', 'boat', 'tree', 'house', 'bird', 'fish', 'flower'];
+
+export const EMBLEMS: Emblem[] = ['star', 'heart', 'diamond', 'ring', 'triangle', 'cross'];

@@ -13,7 +13,7 @@ import { generateRoom } from '../generator/generate';
 
 export const SAVE_KEY = 'infinite-escape.v1.save';
 export const BACKUP_KEY = 'infinite-escape.v1.backup';
-export const SCHEMA = 6;
+export const SCHEMA = 7;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -62,6 +62,8 @@ const MIGRATIONS: ((save: SaveData) => SaveData)[] = [
   (save) => regenerate(save, 5),
   // 5 -> 6: furniture art; desks have 2 drawers, end tables 1.
   (save) => regenerate(save, 6),
+  // 6 -> 7: picture and clock codes, matching key shapes, hidden spots, loose handles.
+  (save) => regenerate(save, 7),
 ];
 
 function isGameStateLike(s: unknown): s is Omit<GameState, 'ui'> {

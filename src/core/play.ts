@@ -8,6 +8,8 @@ export type PlayAction =
   /** Search an object: every drawer, shelf or pot at once (or one part, if given). */
   | { type: 'search'; objectId: ObjectId; part?: number }
   | { type: 'open'; objectId: ObjectId }
+  /** Lift a painting or slide a piece of furniture aside. */
+  | { type: 'reveal'; objectId: ObjectId }
   /** Pick up something uncovered: a key in a drawer, a note in a safe. */
   | { type: 'take'; contentId: string }
   | { type: 'use-item'; lockId: LockId; itemId: string }
@@ -36,7 +38,12 @@ export function connectorById(room: Room, id: string): Connector | undefined {
 /** The object holding a piece of content (in a part, a container, or on its surface). */
 export function holderOf(room: Room, contentId: string): RoomObject | undefined {
   return room.objects.find(
-    (o) => o.hidden.some((h) => h.content.id === contentId) || o.container?.contents.some((c) => c.id === contentId) || o.surface.includes(contentId),
+    (o) =>
+      o.hidden.some((h) => h.content.id === contentId) ||
+      o.container?.contents.some((c) => c.id === contentId) ||
+      o.secret?.some((c) => c.id === contentId) ||
+      o.loose?.some((c) => c.id === contentId) ||
+      o.surface.includes(contentId),
   );
 }
 
@@ -71,7 +78,9 @@ export function initialState(room: Room): RoomState {
     openedLocks: [],
     openedContainers: [],
     searched: [],
-    revealed: [],
+    // Loose parts are in plain sight: they can be picked up as soon as she sees them.
+    revealed: room.objects.flatMap((o) => (o.loose ?? []).map((c) => c.id)),
+    moved: [],
     knownClues: surfaceCluesIn(room, room.startArea),
     pickedUp: [],
     escaped: false,
@@ -107,12 +116,8 @@ function uncover(state: RoomState, contents: Content[]): RoomState {
   return { ...state, revealed: addUnique(state.revealed, contents.map((c) => c.id)) };
 }
 
-/** Notes that only served this lock: once it opens they are spent and leave the notes tray. */
-function spentNotes(lock: Lock): string[] {
-  if (lock.kind !== 'code') return [];
-  const s = lock.scheme;
-  if (s.type === 'legend') return [s.noteClueId, s.chartClueId];
-  if (s.type === 'order') return [s.noteClueId];
+/** Notes that only served this lock leave the tray once it opens. (Observation puzzles have none today.) */
+function spentNotes(_lock: Lock): string[] {
   return [];
 }
 
@@ -176,6 +181,16 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       const revealed = o.container.contents;
       const next = uncover({ ...state, openedContainers: [...state.openedContainers, o.id] }, revealed);
       return { state: next, outcome: 'ok', revealed };
+    }
+    case 'reveal': {
+      const o = objectById(room, action.objectId);
+      if (!o || o.areaId !== state.currentArea) return invalid(state);
+      if (state.moved.includes(o.id)) return { state, outcome: 'nothing', revealed: [] };
+      const found = o.secret ?? [];
+      // Only objects with a tell actually move; anything else stays put.
+      if (!found.length) return { state, outcome: 'nothing', revealed: [] };
+      const next = uncover({ ...state, moved: [...state.moved, o.id] }, found);
+      return { state: next, outcome: 'ok', revealed: found };
     }
     case 'take': {
       if (!state.revealed.includes(action.contentId)) return invalid(state);

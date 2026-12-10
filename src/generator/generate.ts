@@ -7,10 +7,12 @@
 //
 // Every code needs one deduction:
 //   count  - keypad slots are colored; count the props of each color in the lock's area
-//   legend - a note of symbols, decoded with a chart of the same symbol set
-//   order  - paintings in one area each show a digit; a note says the reading order
+//   picture - keypad buttons carry small pictures; cards and paintings around the
+//             house show those pictures, each with a small number
+//   clock   - the keypad has a small clock on it; one clock has stopped at a time
+// Nothing tells her the method: she notices and connects.
 
-import { COLORS, KEY_NAMES, LEGEND_SETS, TOOLS } from '../core/markers';
+import { COLORS, EMBLEMS, KEY_NAMES, MOTIFS, TOOLS } from '../core/markers';
 import { mixSeed, Rng, stream } from '../core/rng';
 import {
   GENERATOR_VERSION,
@@ -25,9 +27,7 @@ import {
   type ItemDef,
   type Lock,
   type LockId,
-  type Frame,
   type ObjectKind,
-  type OrderRule,
   type Prop,
   type PropColor,
   type RecentRoom,
@@ -37,23 +37,26 @@ import {
 import { mechanicsFor, recentPenaltyWeight, type LockMechanic, type MechanicId } from '../mechanics';
 import { layersUsed, PARTS, SLOTS_PER_AREA, type Layer } from './layout';
 import { paramsFor, type GenParams } from './params';
-import { readOrder, validateRoom } from './solver';
+import { validateRoom } from './solver';
 
 export const MAX_ATTEMPTS = 20;
 export { SLOTS_PER_AREA };
 
 const AREA_NAMES = ['Main lab', 'Storage bay', 'Office', 'Clean room', 'Server closet', 'Prep room', 'Archive'];
 const LANDMARKS: ObjectKind[] = ['specimen-tank', 'workbench', 'bookshelf', 'specimen-tank', 'workbench'];
-const NOTE_KINDS: ObjectKind[] = ['poster', 'whiteboard', 'desk', 'workbench'];
-const DECOR_WALL_KINDS: ObjectKind[] = ['poster', 'clock', 'whiteboard', 'painting'];
+/** Heavy furniture that can hide something behind it (with drag marks as the tell). */
+const SLIDING_KINDS: ObjectKind[] = ['bookshelf', 'desk', 'cabinet'];
+// No decor clocks: the one clock in a room is the stopped-clock puzzle.
+const DECOR_WALL_KINDS: ObjectKind[] = ['poster', 'whiteboard', 'painting'];
 const SEARCH_KINDS: ObjectKind[] = ['desk', 'plant', 'bookshelf', 'workbench'];
 /** Container kinds by the lock they carry. */
-const CONTAINERS_FOR: Record<'keyhole' | 'padlock' | 'code' | 'screws' | 'nails' | 'none', ObjectKind[]> = {
+const CONTAINERS_FOR: Record<'keyhole' | 'padlock' | 'code' | 'screws' | 'nails' | 'socket' | 'none', ObjectKind[]> = {
   keyhole: ['cabinet', 'filing-cabinet', 'locker'],
   padlock: ['toolbox', 'locker'],
   code: ['safe', 'locker'],
   screws: ['wall-panel'],
   nails: ['crate'],
+  socket: ['toolbox', 'cabinet'],
   none: ['cabinet', 'filing-cabinet', 'toolbox'],
 };
 /** Furniture with a flat top that can hold props, and how many. */
@@ -68,7 +71,6 @@ export const PROP_CAPACITY: Partial<Record<ObjectKind, number>> = {
 };
 const HERRINGS = ['Room 214', 'Est. 1962', 'Rack 7', 'Batch 0381', 'Shelf 12', 'Lot 55', 'J.M. 1974', 'Bay 3'];
 // Size rules only: with paintings of different sizes, 'hung highest' was ambiguous (top edge or centre?).
-const ORDER_RULES: OrderRule[] = ['small-to-large', 'large-to-small'];
 
 const KIND_NAMES: Record<ObjectKind, string> = {
   'exit-door': 'exit door',
@@ -90,7 +92,8 @@ const KIND_NAMES: Record<ObjectKind, string> = {
   'wall-shelf': 'wall shelf',
   'wall-panel': 'wall cabinet',
 };
-const QUALIFIERS = ['grey', 'tall', 'small', 'old', 'green', 'dented', 'white', 'narrow', 'rusty', 'scratched', 'wide', 'low'];
+// No color words: the art decides what color things are, and a wrong color would mislead.
+const QUALIFIERS = ['tall', 'small', 'old', 'narrow', 'scratched', 'wide', 'low', 'worn', 'heavy', 'chipped', 'plain', 'dusty'];
 
 class GenFail extends Error {}
 
@@ -98,8 +101,6 @@ interface Need {
   content: Content;
   forLock: LockId;
   thread: number;
-  /** Clue needs that must be a picked-up note, never written on a wall. */
-  noteOnly?: boolean;
 }
 
 type ClueInput = Clue extends unknown ? (Clue extends infer C ? (C extends Clue ? Omit<C, 'id'> : never) : never) : never;
@@ -121,10 +122,10 @@ class Builder {
   private usedKeyNames: string[] = [];
   private usedTools: string[] = [];
   private usedNames: string[] = [];
-  private legendSetsUsed = 0;
+  usedMotifs: string[] = [];
+  usedEmblems: string[] = [];
+  clockPlaced = false;
   countAreas = new Set<AreaId>();
-  orderAreas = new Set<AreaId>();
-  usedFrames: Frame[] = [];
   mechanicsUsed = new Set<MechanicId>();
   /** Every lock a mechanic was used for, for difficulty scoring. */
   mechanicUses: MechanicId[] = [];
@@ -171,9 +172,10 @@ class Builder {
   kindsFor(areaId: AreaId, list: ObjectKind[]): ObjectKind[] {
     const area = this.areas.find((a) => a.id === areaId);
     const landmark = this.objects.find((o) => o.id === area?.landmark);
-    let out = list.filter((k) => k !== landmark?.kind);
-    if (this.orderAreas.has(areaId)) out = out.filter((k) => k !== 'painting');
-    return out;
+    // Variety: never more than two of the same kind of furniture in one area.
+    const counts = new Map<ObjectKind, number>();
+    for (const o of this.objectsIn(areaId)) counts.set(o.kind, (counts.get(o.kind) ?? 0) + 1);
+    return list.filter((k) => k !== landmark?.kind && (counts.get(k) ?? 0) < 2);
   }
 
   objectsIn(areaId: AreaId): RoomObject[] {
@@ -276,14 +278,6 @@ class Builder {
     return this.rng.shuffle(this.areas.map((a) => a.id)).filter((a) => this.allowed(forLock, this.areaGates(a)));
   }
 
-  orderAreaFor(lockId: LockId): AreaId | undefined {
-    const n = this.params.codeLength;
-    if (this.usedFrames.length >= 3) return undefined;
-    return this.candidateAreas(lockId).find(
-      (a) => !this.orderAreas.has(a) && this.freeSlots(a, ['wall']).length >= n && !this.objectsIn(a).some((o) => o.kind === 'painting'),
-    );
-  }
-
   /** Lock types usable on this guard, given what the room has left. */
   lockOptions(guard: Guard, lockId: LockId): LockMechanic[] {
     const opts: LockMechanic[] = [];
@@ -291,8 +285,8 @@ class Builder {
     if (guard.type === 'container' && this.usedTools.length < TOOLS.length) opts.push('tool-lock');
     // One count puzzle per room, so "count the reds" never means two different sets of reds.
     if (this.countAreas.size === 0) opts.push('count-code');
-    if (this.legendSetsUsed < LEGEND_SETS.length) opts.push('legend-code');
-    if (this.orderAreaFor(lockId)) opts.push('order-code');
+    if (MOTIFS.length - this.usedMotifs.length >= this.params.codeLength) opts.push('picture-code');
+    if (!this.clockPlaced && this.clockAreaFor(lockId)) opts.push('clock-code');
     return opts;
   }
 
@@ -337,32 +331,28 @@ class Builder {
       } else {
         const name = this.rng.pick(KEY_NAMES.filter((x) => !this.usedKeyNames.includes(x)));
         this.usedKeyNames.push(name);
-        item = { id: this.id('i'), kind: 'key', name, lockId: id };
+        // The bow's shape matches the shape engraved on its lock's plate.
+        const emblem = this.rng.pick(EMBLEMS.filter((e) => !this.usedEmblems.includes(e)));
+        this.usedEmblems.push(emblem);
+        item = { id: this.id('i'), kind: 'key', name, lockId: id, emblem };
         fixture = guard.type === 'container' && this.rng.chance(1, 3) ? 'padlock' : 'keyhole';
       }
       this.items.push(item);
-      lock = { id, kind: 'item', guard, itemId: item.id, fixture };
+      lock = { id, kind: 'item', guard, itemId: item.id, fixture, ...(item.emblem ? { emblem: item.emblem } : {}) };
       this.queue.push({ content: { type: 'item', id: item.id }, forLock: id, thread });
     } else if (k === 'count-code') {
       lock = { id, kind: 'code', guard, code: '', scheme: { type: 'count', colors: [], areaId: '' } };
       // Area is fixed once the guard's object exists; see finishCount.
-    } else if (k === 'legend-code') {
-      const set = LEGEND_SETS.at(this.legendSetsUsed) as string[];
-      this.legendSetsUsed += 1;
+    } else if (k === 'picture-code') {
+      const motifs = this.rng.shuffle(MOTIFS.filter((m) => !this.usedMotifs.includes(m))).slice(0, this.params.codeLength);
+      this.usedMotifs.push(...motifs);
       const code = this.randomCode(0, 9);
-      const symbols = this.rng.shuffle(set);
-      const digitSymbol = new Map<number, string>();
-      const usedDigits = [...new Set(code.split('').map(Number))];
-      usedDigits.forEach((d, i) => digitSymbol.set(d, symbols.at(i) as string));
-      const decoys = this.rng.shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter((d) => !usedDigits.includes(d))).slice(0, 7 - usedDigits.length);
-      decoys.forEach((d, i) => digitSymbol.set(d, symbols.at(usedDigits.length + i) as string));
-      const note = this.addClue({ kind: 'symbols', symbols: code.split('').map((d) => digitSymbol.get(Number(d)) as string) });
-      const chart = this.addClue({ kind: 'legend', pairs: this.rng.shuffle([...digitSymbol.entries()].map(([digit, symbol]) => ({ symbol, digit }))) });
-      lock = { id, kind: 'code', guard, code, scheme: { type: 'legend', noteClueId: note.id, chartClueId: chart.id } };
-      this.queue.push({ content: { type: 'clue', id: note.id }, forLock: id, thread, noteOnly: true });
-      this.queue.push({ content: { type: 'clue', id: chart.id }, forLock: id, thread });
+      // One card per picture: painted in a painting, tucked in a drawer, hidden behind something...
+      const cards = motifs.map((motif, i) => this.addClue({ kind: 'card', motif, digit: Number(code.charAt(i)) }));
+      for (const c of cards) this.queue.push({ content: { type: 'clue', id: c.id }, forLock: id, thread });
+      lock = { id, kind: 'code', guard, code, scheme: { type: 'picture', motifs, cardIds: cards.map((c) => c.id) } };
     } else {
-      lock = this.newOrderLock(id, guard, thread);
+      lock = this.newClockLock(id, guard);
     }
     this.mechanicsUsed.add(k);
     this.mechanicUses.push(k);
@@ -388,40 +378,40 @@ class Builder {
     }
   }
 
-  /** Paintings in one area show the digits; a note gives the reading order. */
-  newOrderLock(id: LockId, guard: Guard, thread: number): CodeLock {
-    const n = this.params.codeLength;
-    const area = this.orderAreaFor(id);
-    if (!area) throw new GenFail('no area for an order puzzle');
-    this.orderAreas.add(area);
-    const frame = this.rng.pick((['black', 'white', 'double'] as Frame[]).filter((f) => !this.usedFrames.includes(f)));
-    this.usedFrames.push(frame);
-    const rule = this.rng.pick(ORDER_RULES);
-    // At least 22% apart, so "smallest to largest" is clear at a glance.
-    const sizes = this.rng.shuffle([60, 82, 104, 126, 148]).slice(0, n);
-    const heights = this.rng.shuffle([0, 1, 2, 3]).slice(0, n);
-    const slots = this.rng.shuffle(this.freeSlots(area, ['wall'])).slice(0, n);
-    const paintings = slots.map((slot, i) => this.addObject('painting', area, slot, { size: sizes.at(i) as number, height: heights.at(i) as number, frame }));
-    const code = this.randomCode(0, 9);
-    readOrder(paintings, rule).forEach((p, i) => {
-      p.surface.push(this.addClue({ kind: 'digit', digit: Number(code.charAt(i)) }).id);
-    });
-    const note = this.addClue({ kind: 'order', frame, count: n, rule });
+  /** Areas where the stopped clock may hang for this lock. */
+  clockAreaFor(lockId: LockId): AreaId | undefined {
+    return this.candidateAreas(lockId).find((a) => this.freeSlots(a, ['wall']).length > 0);
+  }
+
+  /** One clock in the room, stopped at the code's time. */
+  newClockLock(id: LockId, guard: Guard): CodeLock {
+    const area = this.clockAreaFor(id);
+    if (!area) throw new GenFail('no wall for the clock');
+    this.clockPlaced = true;
+    const hour = this.rng.range(1, 12);
+    const minute = this.rng.range(0, 11) * 5;
+    const code = `${hour}${String(minute).padStart(2, '0')}`;
+    const slot = this.rng.pick(this.freeSlots(area, ['wall']));
+    const clock = this.addObject('clock', area, slot);
+    clock.surface.push(this.addClue({ kind: 'time', hour, minute }).id);
     this.addDeps(id, this.areaGates(area));
-    this.queue.push({ content: { type: 'clue', id: note.id }, forLock: id, thread, noteOnly: true });
-    return { id, kind: 'code', guard, code, scheme: { type: 'order', areaId: area, noteClueId: note.id, paintingIds: paintings.map((p) => p.id) } };
+    return { id, kind: 'code', guard, code, scheme: { type: 'clock', clockId: clock.id } };
   }
 
   placeNeed(need: Need): void {
     const budget = (this.threadTarget[need.thread] ?? 0) - (this.threadSteps[need.thread] ?? 0);
     const strategies: string[] = [];
+    // A handle is found loose on another piece of furniture: spotting it is the puzzle.
+    if (need.content.type === 'item' && this.items.find((i) => i.id === need.content.id)?.kind === 'handle') {
+      if (this.tryStrategy('loose', need)) return;
+    }
     if (budget >= 2) strategies.push('container', 'container', 'container');
-    if (budget >= 1) strategies.push('search', 'search', 'join');
-    if (need.content.type === 'clue' && !need.noteOnly) strategies.push('surface');
+    if (budget >= 1) strategies.push('search', 'search', 'join', 'secret', 'secret');
+    if (need.content.type === 'clue') strategies.push('surface', 'surface');
     strategies.push('drawer', 'join');
     const order = this.rng.shuffle(strategies);
-    order.push('drawer', 'search', 'join');
-    if (need.content.type === 'clue' && !need.noteOnly) order.push('surface');
+    order.push('drawer', 'search', 'join', 'secret');
+    if (need.content.type === 'clue') order.push('surface');
     for (const s of order) if (this.tryStrategy(s, need)) return;
     throw new GenFail('could not place a need');
   }
@@ -451,7 +441,7 @@ class Builder {
           throw e;
         }
         const fixtureKinds =
-          kind === 'tool-lock' ? [...CONTAINERS_FOR.screws, ...CONTAINERS_FOR.nails] : kind === 'key-lock' ? [...CONTAINERS_FOR.keyhole, ...CONTAINERS_FOR.padlock] : CONTAINERS_FOR.code;
+          kind === 'tool-lock' ? [...CONTAINERS_FOR.screws, ...CONTAINERS_FOR.nails, ...CONTAINERS_FOR.socket] : kind === 'key-lock' ? [...CONTAINERS_FOR.keyhole, ...CONTAINERS_FOR.padlock] : CONTAINERS_FOR.code;
         const o = this.tryAdd(areaId, fixtureKinds, { container: { contents: [need.content] } });
         if (!o) continue;
         if (kind === 'count-code' && this.countAreas.size > 0) {
@@ -472,9 +462,9 @@ class Builder {
           continue;
         }
         // Tools must match the container: screws go on panels, nails on crates.
-        if (lock.kind === 'item' && (lock.fixture === 'screws' || lock.fixture === 'nails')) {
-          const want = lock.fixture === 'screws' ? 'wall-panel' : 'crate';
-          if (o.kind !== want) {
+        if (lock.kind === 'item' && (lock.fixture === 'screws' || lock.fixture === 'nails' || lock.fixture === 'socket')) {
+          const want: ObjectKind = lock.fixture === 'screws' ? 'wall-panel' : lock.fixture === 'nails' ? 'crate' : 'toolbox';
+          if (o.kind !== want && !(lock.fixture === 'socket' && o.kind === 'cabinet')) {
             const slot = this.freeSlotFor(areaId, want);
             if (slot === undefined) throw new GenFail('no slot for tool container');
             o.kind = want;
@@ -498,13 +488,38 @@ class Builder {
         return true;
       }
       if (s === 'surface') {
-        const o = this.tryAdd(areaId, NOTE_KINDS);
+        // A card painted as a painting: the picture, with its number small in a corner.
+        const clue = this.clues.find((c) => c.id === need.content.id);
+        if (clue?.kind !== 'card') continue;
+        const o = this.tryAdd(areaId, ['painting'], { motif: clue.motif });
         if (!o) continue;
-        o.surface.push(need.content.id);
-        if (PARTS[o.kind]) {
+        o.surface.push(clue.id);
+        this.addDeps(need.forLock, gates);
+        return true;
+      }
+      if (s === 'loose') {
+        const host = this.rng
+          .shuffle(this.objectsIn(areaId))
+          .find((o) => ['desk', 'bookshelf', 'workbench', 'filing-cabinet', 'locker'].includes(o.kind) && !o.loose && !o.scuff);
+        const o = host ?? this.tryAdd(areaId, ['desk', 'workbench', 'bookshelf']);
+        if (!o) continue;
+        o.loose = [need.content];
+        this.addDeps(need.forLock, gates);
+        return true;
+      }
+      if (s === 'secret') {
+        // Hidden behind a painting that hangs askew, or behind furniture with drag marks.
+        const wall = this.rng.chance(1, 2);
+        const o = wall
+          ? this.tryAdd(areaId, ['painting'], { tilt: true, secret: [need.content] })
+          : this.tryAdd(areaId, SLIDING_KINDS.filter((k) => k !== 'cabinet'), { scuff: true, secret: [need.content] });
+        if (!o) continue;
+        if (!wall && PARTS[o.kind]) {
           o.searchable = true;
           o.parts = PARTS[o.kind] as number;
         }
+        this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 1;
+        this.mechanicsUsed.add('secret-spot');
         this.addDeps(need.forLock, gates);
         return true;
       }
@@ -645,8 +660,8 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
       const kind = decor.pick(kinds);
       const slots = b.freeSlots(a.id, ['wall']);
       if (!slots.length) break;
-      const o = b.addObject(kind, a.id, decor.pick(slots), kind === 'painting' ? { size: 100, height: 1 } : {});
-      if (herrings > 0 && kind !== 'painting' && kind !== 'clock') {
+      const o = b.addObject(kind, a.id, decor.pick(slots));
+      if (herrings > 0 && kind !== 'painting') {
         o.surface.push(b.addClue({ kind: 'herring', text: decor.pick(HERRINGS) }).id);
         herrings -= 1;
       }
@@ -670,7 +685,10 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     startArea: 'a0',
     exitObjectId: exitDoor.id,
     exitLockIds: exitLocks.map((l) => l.id),
-    mechanics: b.mechanicUses.concat(b.mechanicsUsed.has('hidden-object') ? ['hidden-object'] : []).sort(),
+    mechanics: b.mechanicUses
+      .concat(b.mechanicsUsed.has('hidden-object') ? ['hidden-object'] : [])
+      .concat(b.mechanicsUsed.has('secret-spot') ? ['secret-spot'] : [])
+      .sort(),
     difficulty: 0,
     fallback: false,
   };

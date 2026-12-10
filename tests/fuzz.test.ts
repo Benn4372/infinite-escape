@@ -45,7 +45,7 @@ describe('generator fuzz', () => {
     expect(fallbacks / ROOMS).toBeLessThan(0.01);
     expect(attempts / ROOMS).toBeLessThan(3);
     // Every mechanic should show up in a meaningful share of rooms.
-    for (const m of ['count-code', 'order-code', 'legend-code', 'key-lock', 'hidden-object']) {
+    for (const m of ['count-code', 'picture-code', 'clock-code', 'key-lock', 'tool-lock', 'hidden-object', 'secret-spot']) {
       expect((mechanicCounts.get(m) ?? 0) / ROOMS, m).toBeGreaterThan(0.2);
     }
   });

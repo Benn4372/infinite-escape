@@ -11,6 +11,8 @@ function removeContent(room: Room, id: string) {
   for (const o of room.objects) {
     o.surface = o.surface.filter((x) => x !== id);
     o.hidden = o.hidden.filter((h) => h.content.id !== id);
+    if (o.secret) o.secret = o.secret.filter((c) => c.id !== id);
+    if (o.loose) o.loose = o.loose.filter((c) => c.id !== id);
     if (o.container) o.container.contents = o.container.contents.filter((c) => c.id !== id);
   }
 }
@@ -93,7 +95,7 @@ describe('generator', () => {
 });
 
 describe('used things go away', () => {
-  it('removes a key from the inventory and spent notes from the tray once their lock opens', () => {
+  it('removes a key or tool from the inventory once its lock opens', () => {
     let checked = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const room = generateRoom(seed, 12);
@@ -104,47 +106,113 @@ describe('used things go away', () => {
           expect(st.inventory).not.toContain(a.itemId);
           checked++;
         }
-        if (a.type === 'enter-code') {
-          const lock = room.locks.find((l) => l.id === a.lockId);
-          if (lock?.kind === 'code' && lock.scheme.type !== 'count') {
-            expect(st.pickedUp).not.toContain(lock.scheme.noteClueId);
-            checked++;
-          }
-        }
       }
     }
     expect(checked).toBeGreaterThan(10);
   });
 });
 
-describe('fairness checks reject broken rooms (mutation tests)', () => {
-  const rooms = Array.from({ length: 80 }, (_, i) => generateRoom(1000 + i, 6 + (i % 30)));
+const rooms = Array.from({ length: 120 }, (_, i) => generateRoom(1000 + i, 6 + (i % 30)));
 
+describe('observation puzzles', () => {
+  it('every key looks like exactly one lock: same emblem, all emblems different', () => {
+    let keys = 0;
+    for (const room of rooms) {
+      const emblems = new Set<string>();
+      for (const l of room.locks) {
+        if (l.kind !== 'item') continue;
+        const item = room.items.find((i) => i.id === l.itemId);
+        if (item?.kind !== 'key') continue;
+        expect(l.emblem).toBeDefined();
+        expect(item.emblem).toBe(l.emblem);
+        expect(emblems.has(l.emblem!)).toBe(false);
+        emblems.add(l.emblem!);
+        keys++;
+      }
+    }
+    expect(keys).toBeGreaterThan(50);
+  });
+
+  it('picture codes have one painting per motif and one card per motif', () => {
+    let tested = 0;
+    for (const room of rooms) {
+      const lock = codeLock(room, 'picture');
+      if (lock?.scheme.type !== 'picture') continue;
+      expect(lock.scheme.cardIds).toHaveLength(lock.scheme.motifs.length);
+      for (const m of lock.scheme.motifs) {
+        expect(room.clues.filter((c) => c.kind === 'card' && c.motif === m)).toHaveLength(1);
+        expect(room.objects.filter((o) => o.kind === 'painting' && o.motif === m).length).toBeLessThanOrEqual(1);
+      }
+      tested++;
+    }
+    expect(tested).toBeGreaterThan(20);
+  });
+
+  it('every hiding place has a tell (crooked painting or drag marks), and every tell hides something', () => {
+    let secrets = 0;
+    for (const room of rooms) {
+      for (const o of room.objects) {
+        const tell = !!o.tilt || !!o.scuff;
+        expect(tell).toBe(!!o.secret?.length);
+        if (o.secret?.length) secrets++;
+      }
+    }
+    expect(secrets).toBeGreaterThan(20);
+  });
+
+  it('loose handles show up and open a socket lock', () => {
+    let handles = 0;
+    for (const room of rooms) {
+      for (const o of room.objects) {
+        for (const c of o.loose ?? []) {
+          const item = room.items.find((i) => i.id === c.id);
+          expect(item?.kind).toBe('handle');
+          expect(room.locks.some((l) => l.kind === 'item' && l.itemId === c.id && l.fixture === 'socket')).toBe(true);
+          handles++;
+        }
+      }
+    }
+    expect(handles).toBeGreaterThan(5);
+  });
+
+  it('never puts more than two of the same furniture in one area (bottle shelves aside)', () => {
+    for (const room of rooms) {
+      for (const area of room.areas) {
+        const counts = new Map<string, number>();
+        for (const o of room.objects) if (o.areaId === area.id && o.kind !== 'exit-door' && o.kind !== 'wall-shelf') counts.set(o.kind, (counts.get(o.kind) ?? 0) + 1);
+        for (const n of counts.values()) expect(n).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+});
+
+describe('fairness checks reject broken rooms (mutation tests)', () => {
   it('starts from fair rooms', () => {
     for (const r of rooms) expect(solve(r).fair).toBe(true);
   });
 
-  it('rejects an order puzzle whose note is missing', () => {
+  it('rejects a picture puzzle whose card is missing', () => {
     let tested = 0;
     for (const r of rooms) {
       const room = clone(r);
-      const lock = codeLock(room, 'order');
-      if (lock?.scheme.type !== 'order') continue;
-      removeContent(room, lock.scheme.noteClueId);
+      const lock = codeLock(room, 'picture');
+      if (lock?.scheme.type !== 'picture') continue;
+      removeContent(room, lock.scheme.cardIds[0]!);
       expect(solve(room).solved).toBe(false);
       tested++;
     }
     expect(tested).toBeGreaterThan(10);
   });
 
-  it('rejects an order puzzle with an extra painting in the same frame', () => {
+  it('rejects a picture puzzle with a second painting of the same motif', () => {
     let tested = 0;
     for (const r of rooms) {
       const room = clone(r);
-      const lock = codeLock(room, 'order');
-      if (lock?.scheme.type !== 'order') continue;
-      const frame = room.objects.find((o) => o.id === (lock.scheme as { paintingIds: string[] }).paintingIds[0])?.frame;
-      room.objects.push({ id: 'extra', kind: 'painting', name: 'extra painting', areaId: lock.scheme.areaId, slot: 9, surface: [], searchable: false, parts: 0, hidden: [], size: 99, height: 2, frame });
+      const lock = codeLock(room, 'picture');
+      if (lock?.scheme.type !== 'picture') continue;
+      const twin = room.objects.find((o) => o.kind === 'painting' && o.motif && (lock.scheme as { motifs: string[] }).motifs.includes(o.motif));
+      if (!twin) continue;
+      room.objects.push({ ...twin, id: 'extra', slot: 9, surface: [], secret: undefined, tilt: undefined });
       expect(solve(room).fair).toBe(false);
       tested++;
     }
@@ -166,20 +234,34 @@ describe('fairness checks reject broken rooms (mutation tests)', () => {
     expect(tested).toBeGreaterThan(10);
   });
 
-  it('rejects a legend chart that maps two symbols to one digit', () => {
+  it('rejects two keys that look the same', () => {
     let tested = 0;
     for (const r of rooms) {
       const room = clone(r);
-      const lock = codeLock(room, 'legend');
-      if (lock?.scheme.type !== 'legend') continue;
-      const chart = room.clues.find((c) => c.id === (lock.scheme as { chartClueId: string }).chartClueId);
-      if (chart?.kind !== 'legend' || chart.pairs.length < 2) continue;
-      const [a, b] = chart.pairs;
-      if (a && b) b.digit = a.digit;
+      const keyed = room.locks.filter((l) => l.kind === 'item' && l.emblem);
+      const [a, b] = keyed;
+      if (!a || !b || a.kind !== 'item' || b.kind !== 'item') continue;
+      const kb = room.items.find((i) => i.id === b.itemId);
+      if (!kb) continue;
+      kb.emblem = a.emblem;
+      b.emblem = a.emblem;
       expect(solve(room).fair).toBe(false);
       tested++;
     }
-    expect(tested).toBeGreaterThan(5);
+    expect(tested).toBeGreaterThan(10);
+  });
+
+  it('rejects a crooked painting with nothing behind it', () => {
+    let tested = 0;
+    for (const r of rooms) {
+      const room = clone(r);
+      const plain = room.objects.find((o) => o.kind === 'painting' && !o.tilt);
+      if (!plain) continue;
+      plain.tilt = true;
+      expect(solve(room).fair).toBe(false);
+      tested++;
+    }
+    expect(tested).toBeGreaterThan(10);
   });
 
   it('rejects a room where a key is locked inside the box it opens', () => {
@@ -196,21 +278,5 @@ describe('fairness checks reject broken rooms (mutation tests)', () => {
       tested++;
     }
     expect(tested).toBeGreaterThan(3);
-  });
-});
-
-describe('order puzzles read the way a person reads them', () => {
-  it('"highest to lowest" starts with the painting hung highest (height 0)', async () => {
-    const { readOrder } = await import('../src/generator/solver');
-    const p = (id: string, height: number) => ({ id, kind: 'painting' as const, name: id, areaId: 'a0', slot: 0, surface: [], searchable: false, parts: 0, hidden: [], size: 100, height });
-    const order = readOrder([p('low', 3), p('top', 0), p('mid', 1)], 'high-to-low').map((x) => x.id);
-    expect(order).toEqual(['top', 'mid', 'low']);
-  });
-
-  it('only uses size rules, and sizes are clearly different', () => {
-    for (let seed = 1; seed <= 60; seed++) {
-      const room = generateRoom(seed, 15);
-      for (const c of room.clues) if (c.kind === 'order') expect(['small-to-large', 'large-to-small']).toContain(c.rule);
-    }
   });
 });

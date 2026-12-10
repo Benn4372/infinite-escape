@@ -8,6 +8,7 @@ import { PARTS } from '../generator/layout';
 import { PIECES } from '../ui/glitchArt';
 import { doorBox, lockPoint, ObjectArt, partBoxes, SHAPES, type Box, type FixtureLook } from '../ui/ObjectArt';
 import { LAB } from '../ui/theme';
+import { PaintDefs } from '../ui/Locks';
 
 const LOOK: Partial<Record<ObjectKind, FixtureLook>> = {
   cabinet: 'keyhole',
@@ -59,4 +60,11 @@ function Page() {
 }
 
 const root = document.getElementById('app');
-if (root) render(<Page />, root);
+if (root)
+  render(
+    <>
+      <PaintDefs />
+      <Page />
+    </>,
+    root,
+  );

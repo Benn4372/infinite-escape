@@ -561,3 +561,24 @@ button.item.used {
 .credits a {
   color: inherit;
 }
+
+/* Choosing which key to try: the keys are drawn so their bows can be compared with the lock. */
+.key-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.key-picker .key-choice {
+  padding: 0.25rem 0.5rem;
+  min-height: 52px;
+  background: #f6f0de;
+  border: 2px solid #6b5a3a;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.key-picker .key-choice:hover,
+.key-picker .key-choice:focus-visible {
+  border-color: #2b2118;
+}

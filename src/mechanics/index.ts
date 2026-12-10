@@ -2,11 +2,12 @@
 //
 // Each mechanic records the generator version that introduced it, so adding
 // one later never reshuffles the picks made by an older generator version.
-// v2 replaced direct clues with deductions; v3 added tool locks.
+// v2 replaced direct clues with deductions; v3 added tool locks; v7 replaced
+// instruction-giving puzzles with observation (pictures, clock, secret spots, key emblems).
 
-export type MechanicId = 'count-code' | 'legend-code' | 'order-code' | 'key-lock' | 'tool-lock' | 'hidden-object';
+export type MechanicId = 'count-code' | 'picture-code' | 'clock-code' | 'key-lock' | 'tool-lock' | 'hidden-object' | 'secret-spot';
 
-export type LockMechanic = Exclude<MechanicId, 'hidden-object'>;
+export type LockMechanic = Exclude<MechanicId, 'hidden-object' | 'secret-spot'>;
 
 export interface MechanicInfo {
   id: MechanicId;
@@ -20,11 +21,12 @@ export interface MechanicInfo {
 
 export const MECHANICS: MechanicInfo[] = [
   { id: 'count-code', introducedIn: 2, minRoom: 1, weight: 10, cost: 3 },
-  { id: 'order-code', introducedIn: 2, minRoom: 1, weight: 10, cost: 4 },
-  { id: 'legend-code', introducedIn: 2, minRoom: 1, weight: 10, cost: 4 },
+  { id: 'picture-code', introducedIn: 7, minRoom: 1, weight: 10, cost: 4 },
+  { id: 'clock-code', introducedIn: 7, minRoom: 1, weight: 8, cost: 3 },
   { id: 'key-lock', introducedIn: 1, minRoom: 1, weight: 9, cost: 1 },
   { id: 'tool-lock', introducedIn: 3, minRoom: 1, weight: 7, cost: 1 },
   { id: 'hidden-object', introducedIn: 1, minRoom: 1, weight: 10, cost: 1 },
+  { id: 'secret-spot', introducedIn: 7, minRoom: 1, weight: 10, cost: 2 },
 ];
 
 export function mechanicsFor(generatorVersion: number, roomNumber: number): MechanicInfo[] {
