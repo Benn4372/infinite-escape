@@ -376,10 +376,11 @@ export function CloseUp({ state, dispatch }: Props) {
       }
       const searchedAll = parts.every((p) => rs.searched.includes(partKey(o.id, p)));
       const what = o.kind === 'bookshelf' ? 'the shelves' : o.kind === 'plant' ? 'the pot' : 'the drawers';
+      const drawers = o.kind === 'desk' || o.kind === 'workbench';
       scene = (
         <>
-          {/* The whole object is one big target: one click searches every drawer or shelf. */}
-          <g {...hot(searchedAll ? `${o.name}, searched` : `Search ${what}`, () => (searchedAll ? undefined : play({ type: 'search', objectId: o.id })))}>
+          {/* Shelves and pots are one big target. Drawers open one at a time, each a full-width target. */}
+          <g {...(drawers ? {} : hot(searchedAll ? `${o.name}, searched` : `Search ${what}`, () => (searchedAll ? undefined : play({ type: 'search', objectId: o.id }))))}>
             <ObjectArt kind={o.kind} box={b} open={false} lock={null} searched={parts.map((p) => rs.searched.includes(partKey(o.id, p)))} />
             {parts.map((p) => {
               const pb = partBoxes[p] as Box;
@@ -398,6 +399,17 @@ export function CloseUp({ state, dispatch }: Props) {
             })}
             <rect x={b.x - 20} y={b.y - 20} width={b.w + 40} height={b.h + 40} fill="transparent" />
           </g>
+          {drawers &&
+            parts.map((p) => {
+              const pb = partBoxes[p] as Box;
+              const done = rs.searched.includes(partKey(o.id, p));
+              if (done) return null;
+              return (
+                <g key={`d${p}`} {...hot(`Open drawer ${p + 1}`, () => play({ type: 'search', objectId: o.id, part: p }))}>
+                  <rect x={b.x} y={pb.y - 2} width={b.w} height={pb.h + 4} fill="transparent" />
+                </g>
+              );
+            })}
           <PropsOn room={room} o={o} b={b} line={b.y} />
           <Surface room={room} o={o} b={b} />
           {parts.map((p) => {
