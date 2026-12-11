@@ -256,6 +256,22 @@ export interface ArtProps {
   scene?: boolean;
   /** The bottom of a dumbwaiter's shaft: with its car still down here, or empty. */
   shaft?: 'car' | 'empty';
+  /** What has only just happened, so it moves into place instead of appearing. */
+  fresh?: { open?: boolean; moved?: boolean; parts?: boolean[] };
+}
+
+/**
+ * Wraps a just-opened part in a movement: it starts where it was (a door
+ * leaf closed, a lid down, a drawer in) and moves to where it is drawn.
+ * `from` is the CSS transform it starts from; `origin` its pivot.
+ */
+function Move({ on, kind, from, origin, children }: { on?: boolean; kind: 'swing' | 'slide'; from: string; origin?: string; children: preact.ComponentChildren }) {
+  if (!on) return <>{children}</>;
+  return (
+    <g class={`anim-${kind}`} style={{ '--from': from, transformOrigin: origin ?? '0 0' } as Record<string, string>}>
+      {children}
+    </g>
+  );
 }
 
 const markColors = (marks?: KeypadMark[]) => (marks ?? []).flatMap((m) => (m && 'color' in m ? [m.color] : []));
@@ -317,7 +333,7 @@ function LiveHands({ b }: { b: Box }) {
 }
 
 function PieceArt(props: ArtProps & { piece: Piece }) {
-  const { piece, kind, box, open, lock, searched, fixtures, variant = 0, moved, scuff, loose, emblem, marks } = props;
+  const { piece, kind, box, open, lock, searched, fixtures, variant = 0, moved, scuff, loose, emblem, marks, fresh } = props;
   const wall = SHAPES[kind].wall;
   const b = fitRect(piece, box);
   const s = Math.max(0.6, Math.min(1.6, b.h / 220));
@@ -330,6 +346,7 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
       {scuff && <Scuffs b={b} />}
       {moved && scuff && <Cavity r={cubbyBox(kind, box, variant)} />}
       <g transform={`translate(${shift} 0)`}>
+      <Move on={fresh?.moved && shift > 0} kind="slide" from={`translateX(${-shift}px)`}>
         {!wall && <ellipse cx={b.x + b.w / 2} cy={b.y + b.h + 4} rx={b.w * 0.5} ry={Math.max(6, b.w * 0.06)} fill={LAB.dark} opacity="0.18" />}
         <PieceImage piece={piece} r={b} />
         {/* Searched drawers are pulled out and shelves' books pulled forward, drawn from the art itself. */}
@@ -348,7 +365,9 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
           return (
             <g key={i}>
               <Cavity r={r} inside={{ tone: insideOf(piece).tone }} />
-              <ArtRegion piece={piece} f={f} dest={{ x: r.x - r.w * grow, y: r.y + r.h * out, w: r.w * (1 + 2 * grow), h: r.h * (1 + grow) }} />
+              <Move on={fresh?.parts?.[i]} kind="slide" from={`translateY(${-r.h * out}px)`}>
+                <ArtRegion piece={piece} f={f} dest={{ x: r.x - r.w * grow, y: r.y + r.h * out, w: r.w * (1 + 2 * grow), h: r.h * (1 + grow) }} />
+              </Move>
             </g>
           );
         })}
@@ -364,9 +383,11 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
               return (
                 <g>
                   <Cavity r={d} round={kind === 'crate'} inside={insideOf(piece)} />
-                  <g transform={`rotate(-14 ${d.x} ${d.y})`}>
-                    <ArtRegion piece={piece} f={f} dest={{ x: d.x, y: d.y - d.h * 1.1, w: d.w, h: d.h }} />
-                  </g>
+                  <Move on={fresh?.open} kind="slide" from={`translateY(${d.h * 1.1}px)`}>
+                    <g transform={`rotate(-14 ${d.x} ${d.y})`}>
+                      <ArtRegion piece={piece} f={f} dest={{ x: d.x, y: d.y - d.h * 1.1, w: d.w, h: d.h }} />
+                    </g>
+                  </Move>
                 </g>
               );
             }
@@ -375,14 +396,23 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
             return (
               <g>
                 <Cavity r={d} inside={insideOf(piece)} />
-                <ArtRegion piece={piece} f={{ ...f, x1: mid }} dest={{ x: d.x - leaf, y: d.y - 4, w: leaf, h: d.h + 8 }} />
-                <ArtRegion piece={piece} f={{ ...f, x0: mid }} dest={{ x: d.x + d.w, y: d.y - 4, w: leaf, h: d.h + 8 }} />
-                <rect x={d.x - leaf} y={d.y - 4} width={leaf} height={d.h + 8} fill="#000" opacity="0.18" />
-                <rect x={d.x + d.w} y={d.y - 4} width={leaf} height={d.h + 8} fill="#000" opacity="0.18" />
+                {/* Each leaf swings out on its hinge, from closed across the front. */}
+                <Move on={fresh?.open} kind="swing" from={`scaleX(${-(d.w / 2) / leaf})`} origin={`${d.x}px 0`}>
+                  <ArtRegion piece={piece} f={{ ...f, x1: mid }} dest={{ x: d.x - leaf, y: d.y - 4, w: leaf, h: d.h + 8 }} />
+                  <rect x={d.x - leaf} y={d.y - 4} width={leaf} height={d.h + 8} fill="#000" opacity="0.18" />
+                </Move>
+                <Move on={fresh?.open} kind="swing" from={`scaleX(${-(d.w / 2) / leaf})`} origin={`${d.x + d.w}px 0`}>
+                  <ArtRegion piece={piece} f={{ ...f, x0: mid }} dest={{ x: d.x + d.w, y: d.y - 4, w: leaf, h: d.h + 8 }} />
+                  <rect x={d.x + d.w} y={d.y - 4} width={leaf} height={d.h + 8} fill="#000" opacity="0.18" />
+                </Move>
               </g>
             );
           })()}
-        {open && kind === 'exit-door' && <Daylight r={{ x: b.x + b.w * 0.12, y: b.y + b.h * 0.06, w: b.w * 0.76, h: b.h * 0.92 }} />}
+        {open && kind === 'exit-door' && (
+          <Move on={fresh?.open} kind="swing" from="scaleX(0)" origin={`${b.x + b.w * 0.12}px 0`}>
+            <Daylight r={{ x: b.x + b.w * 0.12, y: b.y + b.h * 0.06, w: b.w * 0.76, h: b.h * 0.92 }} />
+          </Move>
+        )}
         {!open && lock !== null && lock !== 'screws' && lock !== 'nails' && lockArt(lock, lp.x, lp.y, s, emblem, marks)}
         {!open && lock === 'screws' && (() => { const d = doorBox(kind, box, variant); return <Screws x={d.x} y={d.y} w={d.w} h={d.h} s={s} />; })()}
         {!open && lock === 'nails' && [0.25, 0.5, 0.75].map((f) => <circle key={f} cx={b.x + b.w * f} cy={b.y + b.h * 0.08} r={4 * s} fill="url(#g-steel)" stroke="#3E4648" stroke-width="1" />)}
@@ -399,6 +429,7 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
             );
           })}
         {loose && (() => { const p = loosePoint(kind, box, variant); return <HandleArt x={p.x} y={p.y} s={s * 1.1} angle={28} />; })()}
+      </Move>
       </g>
     </g>
   );
@@ -447,7 +478,7 @@ function Cracks({ cx, cy, r }: { cx: number; cy: number; r: number }) {
  * fitted); wound up, the doors stand open on the car. At the bottom of the
  * shaft an iron grille keeps hands out, and the car can be seen through it.
  */
-function Dumbwaiter({ b, open, shaft, lock }: { b: Box; open: boolean; shaft?: 'car' | 'empty'; lock: FixtureLook | null }) {
+function Dumbwaiter({ b, open, shaft, lock, fresh }: { b: Box; open: boolean; shaft?: 'car' | 'empty'; lock: FixtureLook | null; fresh?: boolean }) {
   const h = hatchOf(b);
   const s = b.w / 170;
   const car = { x: h.x + 6 * s, y: h.y + h.h * 0.3, w: h.w - 12 * s, h: h.h * 0.7 - 4 * s };
@@ -484,8 +515,12 @@ function Dumbwaiter({ b, open, shaft, lock }: { b: Box; open: boolean; shaft?: '
         <g>
           <Cavity r={h} inside={{ tone: '#5C3A22' }} />
           <rect x={car.x} y={h.y + h.h - 8 * s} width={car.w} height={8 * s} fill="#8A5E38" />
-          <rect x={h.x - h.w * 0.22} y={h.y} width={h.w * 0.22} height={h.h} fill="#7A4E2C" stroke="#3A2810" stroke-width={2 * s} />
-          <rect x={h.x + h.w} y={h.y} width={h.w * 0.22} height={h.h} fill="#7A4E2C" stroke="#3A2810" stroke-width={2 * s} />
+          <Move on={fresh} kind="swing" from="scaleX(-2.27)" origin={`${h.x}px 0`}>
+            <rect x={h.x - h.w * 0.22} y={h.y} width={h.w * 0.22} height={h.h} fill="#7A4E2C" stroke="#3A2810" stroke-width={2 * s} />
+          </Move>
+          <Move on={fresh} kind="swing" from="scaleX(-2.27)" origin={`${h.x + h.w}px 0`}>
+            <rect x={h.x + h.w} y={h.y} width={h.w * 0.22} height={h.h} fill="#7A4E2C" stroke="#3A2810" stroke-width={2 * s} />
+          </Move>
         </g>
       ) : (
         <g>
@@ -512,7 +547,7 @@ function Dumbwaiter({ b, open, shaft, lock }: { b: Box; open: boolean; shaft?: '
 
 function FlatArt(props: ArtProps) {
   const { kind, box: b, motif, tilt, moved, time, clockStyle, scene } = props;
-  if (kind === 'dumbwaiter') return <Dumbwaiter b={b} open={props.open} shaft={props.shaft} lock={props.lock} />;
+  if (kind === 'dumbwaiter') return <Dumbwaiter b={b} open={props.open} shaft={props.shaft} lock={props.lock} fresh={props.fresh?.open} />;
   const frame = { stroke: '#4A3410', 'stroke-width': 3 } as const;
   if (kind === 'clock') {
     return (
@@ -539,6 +574,7 @@ function FlatArt(props: ArtProps) {
     return (
       <g>
         {moved && <Cavity r={{ x: b.x + b.w * 0.2, y: b.y + b.h * 0.2, w: b.w * 0.6, h: b.h * 0.6 }} />}
+        <Move on={props.fresh?.moved} kind="slide" from={`translateY(${b.h * 0.55}px)`}>
         <g transform={t}>
           <rect x={b.x + 3} y={b.y + 4} width={b.w} height={b.h} fill="#000" opacity="0.15" />
           <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="url(#g-brass-dark)" {...frame} />
@@ -552,6 +588,7 @@ function FlatArt(props: ArtProps) {
             />
           )}
         </g>
+        </Move>
       </g>
     );
   }

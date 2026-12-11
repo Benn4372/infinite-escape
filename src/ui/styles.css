@@ -961,3 +961,149 @@ button.tile-restart:hover:not(:disabled) {
     font-size: 0.9rem;
   }
 }
+
+/* Things opening: each starts where it was (closed, down, in) and moves to
+   where it is drawn. The start is set per piece in --from. */
+.anim-swing {
+  animation: anim-from 560ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.anim-slide {
+  animation: anim-from 520ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+@keyframes anim-from {
+  from {
+    transform: var(--from);
+  }
+}
+
+/* A lock opening, before what it held moves. */
+.fx {
+  animation-duration: 750ms;
+  animation-fill-mode: forwards;
+  animation-timing-function: ease-in-out;
+  pointer-events: none;
+}
+
+.fx-drop {
+  animation-name: fx-drop;
+}
+
+@keyframes fx-drop {
+  20% {
+    transform: translateY(-10px);
+  }
+  100% {
+    transform: translateY(90px) rotate(35deg);
+    opacity: 0;
+  }
+}
+
+.fx-key {
+  animation-name: fx-key;
+}
+
+@keyframes fx-key {
+  0% {
+    transform: translateX(-40px);
+    opacity: 0;
+  }
+  35% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  55% {
+    transform: scaleY(1);
+  }
+  80% {
+    transform: scaleY(0.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(0.2);
+    opacity: 0;
+  }
+}
+
+.fx-screw {
+  animation-name: fx-screw;
+}
+
+@keyframes fx-screw {
+  60% {
+    transform: rotate(540deg);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(720deg) translateY(70px);
+    opacity: 0;
+  }
+}
+
+.fx-nail {
+  animation-name: fx-nail;
+}
+
+@keyframes fx-nail {
+  50% {
+    transform: translateY(-20px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-34px);
+    opacity: 0;
+  }
+}
+
+.fx-wind {
+  animation-name: fx-wind;
+}
+
+@keyframes fx-wind {
+  0% {
+    transform: rotate(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(540deg);
+    opacity: 1;
+  }
+}
+
+.fx-ring {
+  animation-name: fx-ring;
+}
+
+@keyframes fx-ring {
+  from {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.fx-glint {
+  animation-name: fx-glint;
+}
+
+@keyframes fx-glint {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.reduced-motion .anim-swing,
+.reduced-motion .anim-slide,
+.reduced-motion .fx {
+  animation: none;
+}

@@ -5,9 +5,12 @@ import { generateRoom } from '../generator/generate';
 import { clockmakerHouse, HOUSE_TITLE } from '../levels/clockmaker';
 import { AreaPicture } from './AreaPicture';
 import { browserStorage, claimWriterLock, loadSave, SaveService } from '../save/saveService';
-import { CloseUp } from './CloseUp';
+import { useCloseUp } from './CloseUp';
+import { useMotion } from './motion';
 import { Inventory } from './Inventory';
 import { RoomView, type Arrival } from './RoomView';
+import type { GameAction, GameState } from '../core/state';
+import type { RoomState } from '../core/types';
 import { STAGE_H, STAGE_W } from './theme';
 
 function formatTime(ms: number): string {
@@ -60,6 +63,38 @@ function newSeed(): number {
   return (a[0] ?? 1) % 100000;
 }
 
+
+/**
+ * The room and looking closer at it: one picture, with a camera that flies in
+ * and out, and locks that show themselves opening before what they held moves.
+ */
+function Stage({ state, rs: real, room, dispatch, arrivedFrom, reduced }: { state: GameState; rs: RoomState; room: Room; dispatch: (a: GameAction) => void; arrivedFrom: Arrival; reduced: boolean }) {
+  const motion = useMotion(room, real, reduced);
+  const close = useCloseUp(state, motion.rs, dispatch);
+  const shake = state.ui.lastOutcome === 'wrong' && !reduced ? `shake-${state.ui.messageSeq % 2}` : '';
+  return (
+    <>
+      <RoomView
+        room={room}
+        rs={motion.rs}
+        dispatch={dispatch}
+        arrivedFrom={arrivedFrom}
+        camera={close.camera}
+        focused={!!state.ui.overlay}
+        focusLayers={close.layers}
+        onBack={close.back}
+        fresh={motion.fresh}
+        unlocking={motion.unlocking}
+        reduced={reduced}
+        shake={shake}
+      />
+      {close.chrome}
+    </>
+  );
+}
+
+/** How long the room stays on screen after the last lock, so she sees the door open. */
+const DOOR_OPEN_MS = 1900;
 
 export function App() {
   const [state, dispatch] = useReducer(reduce, undefined, emptyState);
@@ -117,6 +152,19 @@ export function App() {
 
   const systemReduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const reduced = state.settings.reducedMotion || systemReduced;
+
+  // The last lock opened: the room stays a moment so she sees the front door swing open.
+  const [, wake] = useReducer((n: number) => n + 1, 0);
+  const lastScreen = useRef(state.screen);
+  const openUntil = useRef(0);
+  if (state.screen === 'escaped' && lastScreen.current === 'room') openUntil.current = Date.now() + (reduced ? 400 : DOOR_OPEN_MS);
+  lastScreen.current = state.screen;
+  const doorOpening = state.screen === 'escaped' && Date.now() < openUntil.current;
+  useEffect(() => {
+    if (!doorOpening) return;
+    const t = setTimeout(wake, openUntil.current - Date.now() + 20);
+    return () => clearTimeout(t);
+  }, [doorOpening]);
   const rootClass = `app ${reduced ? 'reduced-motion' : ''}`;
   const rootStyle = { '--text-scale': String(state.settings.textScale) } as Record<string, string>;
 
@@ -152,7 +200,7 @@ export function App() {
   const { room, roomState: rs } = state;
   const house = state.mode === 'house';
 
-  if (state.screen === 'escaped') {
+  if (state.screen === 'escaped' && !doorOpening) {
     return (
       <main class={`${rootClass} escaped-screen`} style={rootStyle}>
         <div class="door-card">
@@ -194,9 +242,7 @@ export function App() {
           The room on top, and under it a band for what she carries. */}
       <div class="game-frame">
       <div class="stage-wrap">
-        <RoomView room={room} rs={rs} dispatch={dispatch} arrivedFrom={arrivedFrom} />
-        {/* Looking closer happens in the same frame: the room zooms in on what she clicked. */}
-        <CloseUp state={state} dispatch={dispatch} />
+        <Stage state={state} rs={rs} room={room} dispatch={dispatch} arrivedFrom={arrivedFrom} reduced={reduced} />
         {!state.ui.overlay && state.ui.message && (
           <p class="frame-message" aria-live="polite" key={state.ui.messageSeq}>
             {state.ui.message}

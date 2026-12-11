@@ -1,33 +1,25 @@
-// Close-up view: clicking an object zooms in on it, and everything is done by
-// touching what you see. Pull a drawer, pick up what is inside, choose a key
-// for a keyhole, lift a crooked painting, push furniture with drag marks
-// beside it, pull off a loose handle. Nothing is labelled with instructions.
+// Looking closer: the camera flies into the room onto what she clicked, and
+// everything there is done by touching what you see. Pull a drawer, pick up
+// what is inside, try what is in hand on a lock, lift a crooked painting, push
+// furniture, pull off a loose handle. Nothing is labelled with instructions.
+//
+// The close-up is the room itself, magnified: these layers only add the
+// targets (and the few things readable only up close) at the object's own
+// place in the room. A painting's close-up is all wall; a trapdoor's, floor.
 
 import { useEffect, useState } from 'preact/hooks';
 import { locksOn, objectById, partKey, type PlayAction } from '../core/play';
 import type { GameAction, GameState } from '../core/state';
-import type { CodeLock, Fixture, Lock, ObjectKind, Room, RoomObject } from '../core/types';
-import { artStateFor, doorFixture, variantFor } from './artState';
-import { ScenePainting } from './AreaPicture';
-import { Backdrop, schemeFor } from './Backdrop';
+import type { CodeLock, Fixture, Lock, ObjectKind, Room, RoomObject, RoomState } from '../core/types';
+import { artStateFor, variantFor } from './artState';
 import { ClueSvg } from './ClueView';
-import { fitRect, pieceFor, WALKWAY_DOOR } from './glitchArt';
+import { fitRect, pieceFor } from './glitchArt';
+import { cameraFor, FULL } from './motion';
 import { PuzzlePanel } from './Puzzles';
-import { Doorway, lockPoint, loosePoint, ObjectArt, partBoxes, plaqueFor, shapeOf, SHAPES, type Box, type Shape } from './ObjectArt';
-import { CeilingHatch, hatchLockBelow, ladderUp, Trapdoor } from './Passages';
+import { boxFor, loosePoint, lockPoint, partBoxes, plaqueFor, type Box } from './ObjectArt';
+import { hatchLockBelow, ladderUp, passagesIn } from './Passages';
 import { pickupSpots } from './pickups';
-import { PropArt, PROP_W } from './Props';
-import { slotCenter, STAGE_W } from './theme';
-import { ItemArt, NoteArt } from './Things';
-
-const W = 1000;
-const H = 625; // 16:10, the same shape as the room view
-const FLOOR = 560;
-
-interface Props {
-  state: GameState;
-  dispatch: (a: GameAction) => void;
-}
+import { slotCenter } from './theme';
 
 const DESCRIPTIONS: Record<ObjectKind, string> = {
   'exit-door': 'A heavy wooden door. The way out.',
@@ -73,17 +65,6 @@ function hot(label: string, onClick: () => void) {
   };
 }
 
-/** Fits an object's room proportions into the close-up frame. */
-function fitBox(kind: ObjectKind, maxW: number, maxH: number, shape: Shape = SHAPES[kind]): Box {
-  const s = shape;
-  const k = Math.min(maxW / s.w, maxH / Math.max(s.h, 60));
-  const w = s.w * k;
-  const h = Math.max(s.h, kind === 'wall-shelf' ? 24 : s.h) * k;
-  const y = s.wall ? (H - h) / 2 - 20 : FLOOR - h;
-  return { x: (W - w) / 2, y, w, h };
-}
-
-
 /** What a lock looks like to someone with empty hands. Never says what opens it. */
 function lockHint(fixture: Fixture, on: ObjectKind | undefined): string {
   switch (fixture) {
@@ -102,24 +83,6 @@ function lockHint(fixture: Fixture, on: ObjectKind | undefined): string {
   }
 }
 
-function Pickups({ room, spots, play, shift }: { room: Room; spots: { id: string; x: number; y: number }[]; play: (a: PlayAction) => void; shift: number }) {
-  return (
-    <>
-      {spots.map((sp) => {
-        const item = room.items.find((i) => i.id === sp.id);
-        const clue = room.clues.find((c) => c.id === sp.id);
-        const x = sp.x + shift;
-        return (
-          <g key={sp.id} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
-            <rect x={x - 70} y={sp.y - 45} width="140" height="90" fill="transparent" />
-            {item ? <ItemArt item={item} x={x} y={sp.y} s={1.2} /> : clue ? <NoteArt clue={clue} x={x} y={sp.y} s={1.2} /> : null}
-          </g>
-        );
-      })}
-    </>
-  );
-}
-
 /** The number in a painting's corner, readable only up close. */
 function PaintingNumber({ room, o, b, lifted }: { room: Room; o: RoomObject; b: Box; lifted: boolean }) {
   const card = o.surface.map((id) => room.clues.find((c) => c.id === id)).find((c) => c?.kind === 'card');
@@ -135,7 +98,7 @@ function PaintingNumber({ room, o, b, lifted }: { room: Room; o: RoomObject; b: 
   );
 }
 
-function Notice({ room, o, b }: { room: Room; o: RoomObject; b: Box }) {
+function Notice({ room, o, b, u }: { room: Room; o: RoomObject; b: Box; u: number }) {
   const texts = o.surface.flatMap((id) => {
     const c = room.clues.find((x) => x.id === id);
     return c?.kind === 'herring' ? [c] : [];
@@ -144,7 +107,7 @@ function Notice({ room, o, b }: { room: Room; o: RoomObject; b: Box }) {
   return (
     <g>
       {texts.map((c, i) => (
-        <text key={c.id} x={b.x + b.w / 2} y={b.y + b.h * 0.42 + i * 40} text-anchor="middle" font-size="34" font-family="'Segoe Print', 'Bradley Hand', cursive" fill={board ? '#E6EADF' : '#3A2E1E'}>
+        <text key={c.id} x={b.x + b.w / 2} y={b.y + b.h * 0.42 + i * 40 * u} text-anchor="middle" font-size={34 * u} font-family="'Segoe Print', 'Bradley Hand', cursive" fill={board ? '#E6EADF' : '#3A2E1E'}>
           {c.text}
         </text>
       ))}
@@ -152,25 +115,24 @@ function Notice({ room, o, b }: { room: Room; o: RoomObject; b: Box }) {
   );
 }
 
-function PropsOn({ room, o, b, line }: { room: Room; o: RoomObject; b: Box; line: number }) {
-  const props = room.props.filter((p) => p.holderId === o.id);
-  if (!props.length) return null;
-  const scale = 1.6;
-  const step = Math.min((PROP_W + 10) * scale, (b.w - 20) / props.length);
-  const x0 = b.x + (b.w - step * props.length) / 2 + step / 2;
-  return (
-    <g>
-      {props.map((p, i) => (
-        <g key={p.id} transform={`translate(${x0 + i * step} ${line}) scale(${scale})`}>
-          <PropArt color={p.color} x={0} y={0} />
-        </g>
-      ))}
-    </g>
-  );
+export interface CloseUpView {
+  /** Where the camera should be: the whole stage, or a close look at one thing. */
+  camera: Box;
+  /** Targets and up-close details, drawn in the room's own coordinates. */
+  layers: preact.ComponentChildren;
+  /** Back button, caption and the puzzle-lock panel, over the stage. */
+  chrome: preact.ComponentChildren;
+  /** Steps out one level. */
+  back: () => void;
 }
 
-export function CloseUp({ state, dispatch }: Props) {
-  const { room, roomState: rs, ui } = state;
+/**
+ * Everything about looking closer: where the camera goes, what can be touched
+ * there, and the words along the top. `rs` is the room as drawn (a lock that
+ * just opened still holds for a moment).
+ */
+export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAction) => void): CloseUpView {
+  const { room, ui } = state;
   const [keypad, setKeypad] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   // Back steps out one level: from a lock to the object, from the object to the room.
@@ -179,29 +141,30 @@ export function CloseUp({ state, dispatch }: Props) {
     else dispatch({ type: 'close-overlay' });
   };
   useEffect(() => {
+    if (!ui.overlay) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && back();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dispatch, keypad]);
+  }, [dispatch, keypad, ui.overlay]);
   useEffect(() => setHint(null), [ui.messageSeq]);
-  // Each close-up starts fresh: a keypad or key choice never follows you to the next object.
+  // Each close-up starts fresh: a puzzle panel never follows you to the next object.
   const overlayKey = !ui.overlay ? '' : ui.overlay.kind === 'object' ? ui.overlay.objectId : ui.overlay.kind === 'connector' ? ui.overlay.connectorId : 'map';
   useEffect(() => {
     setKeypad(null);
     setHint(null);
   }, [overlayKey]);
-  if (!room || !rs || !ui.overlay || ui.overlay.kind === 'map') return null;
+  const none: CloseUpView = { camera: FULL, layers: null, chrome: null, back };
+  if (!room || !ui.overlay || ui.overlay.kind === 'map') return none;
 
   const play = (action: PlayAction) => {
-    // A lock that has just been worked steps back to the object, so one Back returns to the room.
     setKeypad(null);
     dispatch({ type: 'play', action });
   };
 
   /**
    * One click on a lock: a puzzle lock zooms in to be worked by hand. Any
-   * other lock takes whatever she has picked up from her things, right or
-   * wrong; with empty hands she just sees what it is.
+   * other lock takes whatever she has in hand, right or wrong; with empty
+   * hands she just sees what it is.
    */
   const useLock = (lock: Lock) => {
     if (rs.openedLocks.includes(lock.id)) return;
@@ -220,96 +183,84 @@ export function CloseUp({ state, dispatch }: Props) {
 
   let title = '';
   let caption = '';
+  let focus: Box = FULL;
   const layers: preact.ComponentChildren[] = [];
   let hereLocks: Lock[] = [];
-  let backFloor = FLOOR;
 
   if (ui.overlay.kind === 'connector') {
     const id = ui.overlay.connectorId;
     const c = room.connectors.find((x) => x.id === id);
-    if (!c) return null;
-    const otherId = c.from === rs.currentArea ? c.to : c.from;
-    const here = room.areas.find((a) => a.id === rs.currentArea);
-    const there = room.areas.find((a) => a.id === otherId);
-    const right = (there?.column ?? 0) > (here?.column ?? 0);
+    const p = passagesIn(room, rs, rs.currentArea).find((x) => x.connector.id === id);
+    if (!c || !p) return none;
     const lock = c.lockId ? room.locks.find((l) => l.id === c.lockId) : undefined;
     const open = !lock || rs.openedLocks.includes(lock.id);
     hereLocks = lock ? [lock] : [];
-    if (c.kind === 'hatch' && c.from === rs.currentArea) {
-      // Looking down at a trapdoor: the floor fills the view.
+    const b = p.box;
+    if (p.way === 'down') {
       title = 'Trapdoor';
-      backFloor = 150;
       caption = open ? 'The trapdoor stands open. A ladder goes down into the dark.' : 'A trapdoor in the floor, with an iron ring to lift it.';
-      const b: Box = { x: 230, y: 250, w: 540, h: 250 };
+      focus = { x: b.x, y: b.y - (open ? b.h * 0.9 : 0), w: b.w, h: b.h * (open ? 1.9 : 1) };
       layers.push(
-        <g key="trap" {...hot(open ? 'Climb down the ladder' : 'Trapdoor', () => (open ? play({ type: 'move', areaId: otherId }) : lock ? useLock(lock) : undefined))}>
-          <Trapdoor b={b} open={open} padlock={!open && !!lock && !hatchLockBelow(lock)} />
-          <rect x={b.x} y={b.y - (open ? b.h : 0)} width={b.w} height={b.h * (open ? 2 : 1)} fill="transparent" />
+        <g key="trap" {...hot(open ? 'Climb down the ladder' : 'Trapdoor', () => (open ? play({ type: 'move', areaId: p.to }) : lock ? useLock(lock) : undefined))}>
+          <rect x={focus.x} y={focus.y} width={focus.w} height={focus.h} fill="transparent" />
         </g>,
       );
-    } else if (c.kind === 'hatch') {
-      // Looking up at a hatch in the ceiling, and the ladder to it if there is one.
+    } else if (p.way === 'up') {
       title = 'Hatch';
       const ladder = ladderUp(room, rs, c);
       caption = !ladder ? 'A hatch in the ceiling, far out of reach.' : open ? 'A ladder goes up through the open hatch.' : 'A ladder goes up to a hatch. It is shut fast from the other side.';
+      // Looking up: the hatch and the top of the ladder.
+      focus = { x: b.x, y: 0, w: b.w, h: ladder ? 420 : 160 };
       layers.push(
         <g
           key="hatch"
           {...hot(open && ladder ? 'Climb up the ladder' : 'Hatch in the ceiling', () =>
-            open && ladder ? play({ type: 'move', areaId: otherId }) : lock && !open && hatchLockBelow(lock) ? useLock(lock) : setHint('It will not open from this side.'),
+            open && ladder ? play({ type: 'move', areaId: p.to }) : lock && !open && hatchLockBelow(lock) ? useLock(lock) : setHint('It will not open from this side.'),
           )}
         >
-          <CeilingHatch cx={500} w={380} top={0} floorY={FLOOR + 30} open={open && ladder} ladder={ladder} />
-          <rect x={290} y={0} width={420} height={FLOOR + 40} fill="transparent" />
+          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="transparent" />
         </g>,
       );
     } else {
-    title = 'Door';
-    caption = open ? 'The door stands open.' : 'A closed door.';
-    const b: Box = { x: 340, y: 50, w: 320, h: FLOOR - 50 };
-    layers.push(
-      <g key="door" {...hot(open ? 'Go through the door' : 'Closed door', () => (open ? play({ type: 'move', areaId: otherId }) : lock ? useLock(lock) : undefined))}>
-        <Doorway piece={WALKWAY_DOOR} b={b} open={open} right={right} fixture={doorFixture(room, c.lockId)} />
-      </g>,
-    );
+      title = 'Door';
+      caption = open ? 'The door stands open.' : 'A closed door.';
+      focus = b;
+      layers.push(
+        <g key="door" {...hot(open ? 'Go through the door' : 'Closed door', () => (open ? play({ type: 'move', areaId: p.to }) : lock ? useLock(lock) : undefined))}>
+          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="transparent" />
+        </g>,
+      );
     }
   } else {
     const o = objectById(room, ui.overlay.objectId);
-    if (!o) return null;
+    if (!o) return none;
     title = o.name.charAt(0).toUpperCase() + o.name.slice(1);
     caption = o.caption ?? DESCRIPTIONS[o.kind];
     const locks = locksOn(room, o);
     hereLocks = locks;
     const art = artStateFor(room, rs, o);
     const v = variantFor(room, o);
-    // A painting of a room is shown big enough to make out what is in it.
-    const b = o.scene
-      ? fitBox(o.kind, 820, 470, shapeOf(o))
-      : fitBox(o.kind, o.kind === 'wall-shelf' ? 700 : 560, o.kind === 'wall-shelf' ? 40 : o.kind === 'painting' ? 300 : 460);
+    const b = boxFor(o, slotCenter(o.slot));
     const moved = rs.moved.includes(o.id);
     const piece = pieceFor(o.kind, v);
     const pr = piece ? fitRect(piece, b) : b;
     // Furniture slid aside: the hiding place is where it stood; the furniture sits to the right.
     const shiftX = moved && o.scuff ? pr.w * 0.55 : 0;
+    focus = { x: b.x, y: b.y, w: b.w + shiftX, h: b.h };
+    // Sizes for targets, in the units the close-up used to have (1000 across the view).
+    const u = cameraFor(focus).w / 1000;
 
-    layers.push(<ObjectArt key="art" kind={o.kind} box={b} {...art} />);
-    if (o.scene) layers.push(<ScenePainting key="scene" room={room} o={o} b={b} />);
-    layers.push(
-      <g key="props" transform={`translate(${shiftX} 0)`}>
-        <PropsOn room={room} o={o} b={b} line={o.kind === 'wall-shelf' ? b.y + b.h * 0.62 : b.y} />
-      </g>,
-    );
     if (o.kind === 'painting') {
       layers.push(<PaintingNumber key="num" room={room} o={o} b={b} lifted={moved} />);
       if (!moved) {
         layers.push(
           <g key="lift" {...hot('Lift the painting', () => play({ type: 'reveal', objectId: o.id }))}>
-            <rect x={b.x - 20} y={b.y - 20} width={b.w + 40} height={b.h + 40} fill="transparent" />
+            <rect x={b.x - 20 * u} y={b.y - 20 * u} width={b.w + 40 * u} height={b.h + 40 * u} fill="transparent" />
           </g>,
         );
       }
     } else if (o.kind === 'poster' || o.kind === 'whiteboard') {
-      layers.push(<Notice key="notice" room={room} o={o} b={b} />);
+      layers.push(<Notice key="notice" room={room} o={o} b={b} u={u} />);
     }
     // Containers: clicking anywhere tries its lock, or opens it.
     if (o.container && !art.open) {
@@ -329,7 +280,7 @@ export function CloseUp({ state, dispatch }: Props) {
         const y = pr.y + pr.h * (0.3 + Math.floor(i / 2) * 0.26);
         layers.push(
           <g key={`x${l.id}`} {...hot(l.kind === 'code' ? 'Puzzle lock' : 'Lock', () => useLock(l))}>
-            <rect x={x - 55} y={y - 60} width="110" height="120" fill="transparent" />
+            <rect x={x - 55 * u} y={y - 60 * u} width={110 * u} height={120 * u} fill="transparent" />
           </g>,
         );
       });
@@ -343,7 +294,7 @@ export function CloseUp({ state, dispatch }: Props) {
           if (rs.searched.includes(partKey(o.id, p))) return;
           layers.push(
             <g key={`d${p}`} {...hot(`Open drawer ${p + 1}`, () => play({ type: 'search', objectId: o.id, part: p }))}>
-              <rect x={pb.x + shiftX - 10} y={pb.y - 10} width={pb.w + 20} height={pb.h + 20} fill="transparent" />
+              <rect x={pb.x + shiftX - 10 * u} y={pb.y - 10 * u} width={pb.w + 20 * u} height={pb.h + 20 * u} fill="transparent" />
             </g>,
           );
         });
@@ -359,8 +310,8 @@ export function CloseUp({ state, dispatch }: Props) {
     if (PUSHABLE.includes(o.kind) && !moved) {
       layers.push(
         <g key="push" {...hot(`Push the ${o.name}`, () => play({ type: 'reveal', objectId: o.id }))}>
-          <rect x={pr.x - 40} y={pr.y} width={pr.w * 0.15 + 40} height={pr.h} fill="transparent" />
-          <rect x={pr.x + pr.w * 0.85} y={pr.y} width={pr.w * 0.15 + 40} height={pr.h} fill="transparent" />
+          <rect x={pr.x - 40 * u} y={pr.y} width={pr.w * 0.15 + 40 * u} height={pr.h} fill="transparent" />
+          <rect x={pr.x + pr.w * 0.85} y={pr.y} width={pr.w * 0.15 + 40 * u} height={pr.h} fill="transparent" />
         </g>,
       );
     }
@@ -370,7 +321,7 @@ export function CloseUp({ state, dispatch }: Props) {
       const p = lockPoint(o.kind, b, v);
       layers.push(
         <g key="lock" {...hot(lock.kind === 'code' ? 'Puzzle lock' : 'Lock', () => useLock(lock))}>
-          <rect x={p.x - 60} y={p.y - 70} width="120" height="140" fill="transparent" />
+          <rect x={p.x - 60 * u} y={p.y - 70 * u} width={120 * u} height={140 * u} fill="transparent" />
         </g>,
       );
     }
@@ -380,11 +331,20 @@ export function CloseUp({ state, dispatch }: Props) {
       const id = o.loose[0].id;
       layers.push(
         <g key="loose" {...hot('Pull off the loose handle', () => play({ type: 'take', contentId: id }))}>
-          <rect x={p.x + shiftX - 50} y={p.y - 45} width="100" height="90" fill="transparent" />
+          <rect x={p.x + shiftX - 50 * u} y={p.y - 45 * u} width={100 * u} height={90 * u} fill="transparent" />
         </g>,
       );
     }
-    layers.push(<Pickups key="pick" room={room} spots={pickupSpots(room, rs, o, b)} play={play} shift={0} />);
+    // Things uncovered here: the room draws them; these are their targets.
+    for (const sp of pickupSpots(room, rs, o, b)) {
+      const item = room.items.find((i) => i.id === sp.id);
+      const clue = room.clues.find((c) => c.id === sp.id);
+      layers.push(
+        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
+          <rect x={sp.x - 70 * u} y={sp.y - 45 * u} width={140 * u} height={90 * u} fill="transparent" />
+        </g>,
+      );
+    }
     if (o.tilt && !moved) caption = 'A small framed painting. It hangs a little crooked.';
     // The bottom of a dumbwaiter's shaft: the car can be seen, not reached.
     if (o.shaftOf) {
@@ -401,41 +361,21 @@ export function CloseUp({ state, dispatch }: Props) {
   }
 
   const keypadLock = keypad ? hereLocks.find((l): l is CodeLock => l.id === keypad && l.kind === 'code' && !rs.openedLocks.includes(l.id)) : undefined;
-  const shake = ui.lastOutcome === 'wrong' && !state.settings.reducedMotion ? `shake-${ui.messageSeq % 2}` : '';
-
-  // Zoom in from where the thing stands in the room.
-  let origin = '50% 50%';
-  if (ui.overlay.kind === 'object') {
-    const o = objectById(room, ui.overlay.objectId);
-    if (o) origin = `${(slotCenter(o.slot) / STAGE_W) * 100}% ${SHAPES[o.kind].wall ? 35 : 70}%`;
-  } else if (ui.overlay.kind === 'connector') {
-    const id = ui.overlay.connectorId;
-    const c = room.connectors.find((x) => x.id === id);
-    const other = c ? room.areas.find((a) => a.id === (c.from === rs.currentArea ? c.to : c.from)) : undefined;
-    const here = room.areas.find((a) => a.id === rs.currentArea);
-    if (c?.kind === 'hatch') origin = `${(slotCenter(c.slot ?? 3) / STAGE_W) * 100}% ${c.from === rs.currentArea ? 90 : 8}%`;
-    else origin = `${(other?.column ?? 0) > (here?.column ?? 0) ? 94 : 6}% 60%`;
-  }
   const line = hint ?? ui.message;
-  const hereArea = room.areas.find((a) => a.id === rs.currentArea);
-
-  return (
-    <div class={`closeup-layer ${shake}`} style={{ transformOrigin: origin }} role="dialog" aria-label={title}>
-      <svg class="closeup-scene" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Close-up of the ${title.toLowerCase()}`} onClick={back}>
-        <Backdrop id="close" scheme={schemeFor(room.roomNumber, hereArea?.column ?? 0, hereArea?.floor ?? 0)} x={-W} w={W * 3} floorY={backFloor} h={H} k={1.4} />
-        {layers}
-      </svg>
+  const chrome = (
+    <>
       {keypadLock && (
         <div class="lock-zoom" onClick={(e) => e.target === e.currentTarget && back()}>
           <PuzzlePanel key={keypadLock.id} lock={keypadLock} onSolved={(code) => play({ type: 'enter-code', lockId: keypadLock.id, code })} onClose={back} />
         </div>
       )}
-      <button class="closeup-back" aria-label={keypadLock ? 'Step back from the lock' : 'Back to the room'} onClick={back}>
+      <button class="closeup-back" aria-label={keypadLock ? 'Step back from the lock' : `Step back from the ${title.toLowerCase()}`} onClick={back}>
         Back
       </button>
       <p class="closeup-caption" aria-live="polite">
         {line ? <strong>{line}</strong> : caption}
       </p>
-    </div>
+    </>
   );
+  return { camera: cameraFor(focus), layers: <g aria-label={`Close-up of the ${title.toLowerCase()}`}>{layers}</g>, chrome, back };
 }

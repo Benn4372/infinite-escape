@@ -30,7 +30,7 @@ export function ladderUp(room: Room, rs: RoomState, c: Connector): boolean {
  * A trapdoor in the floor, seen from above at a slant: planks, iron hinges and
  * a ring. Open, the lid stands up behind a dark hole with a ladder's top.
  */
-export function Trapdoor({ b, open, padlock }: { b: Box; open: boolean; padlock: boolean }) {
+export function Trapdoor({ b, open, padlock, fresh = false }: { b: Box; open: boolean; padlock: boolean; fresh?: boolean }) {
   const cx = b.x + b.w / 2;
   const inset = b.w * 0.12;
   const top = `M${b.x + inset} ${b.y} H${b.x + b.w - inset} L${b.x + b.w} ${b.y + b.h} H${b.x} Z`;
@@ -39,11 +39,13 @@ export function Trapdoor({ b, open, padlock }: { b: Box; open: boolean; padlock:
     const rail = (f: number) => cx + (f - 0.5) * b.w * 0.5;
     return (
       <g aria-hidden="true">
-        {/* The lid, swung up against nothing, standing behind the hole. */}
+        {/* The lid, swung up on its hinges, standing behind the hole. */}
+        <g class={fresh ? 'anim-swing' : undefined} style={{ '--from': 'scaleY(-1)', transformOrigin: `0 ${b.y}px` } as Record<string, string>}>
         <path d={`M${b.x + inset} ${b.y} L${b.x + inset + b.w * 0.04} ${b.y - b.h * 0.9} H${b.x + b.w - inset - b.w * 0.04} L${b.x + b.w - inset} ${b.y} Z`} fill={plank} stroke={plankDark} stroke-width={2 * s} />
         {[0.25, 0.5, 0.75].map((f) => (
           <line key={f} x1={b.x + inset + (b.w - 2 * inset) * f} y1={b.y} x2={b.x + inset + (b.w - 2 * inset) * f} y2={b.y - b.h * 0.88} stroke={plankDark} stroke-width={1.5 * s} opacity="0.7" />
         ))}
+        </g>
         <path d={top} fill="url(#g-hole)" stroke="#2B1A0E" stroke-width={3 * s} />
         {/* The ladder's top rails and two rungs, going down into the dark. */}
         {[0.2, 0.8].map((f) => (
@@ -79,7 +81,7 @@ export function Trapdoor({ b, open, padlock }: { b: Box; open: boolean; padlock:
  * A square hatch in the ceiling, seen from below, and the ladder up to it if
  * one stands there. Without a ladder it is plainly out of reach.
  */
-export function CeilingHatch({ cx, w, top, floorY, open, ladder }: { cx: number; w: number; top: number; floorY: number; open: boolean; ladder: boolean }) {
+export function CeilingHatch({ cx, w, top, floorY, open, ladder, fresh = false }: { cx: number; w: number; top: number; floorY: number; open: boolean; ladder: boolean; fresh?: boolean }) {
   const s = w / 220;
   const hh = w * 0.32;
   const rail = (side: number, y: number) => cx + side * (w * 0.22 + ((y - top) / (floorY - top)) * w * 0.1);
@@ -93,7 +95,7 @@ export function CeilingHatch({ cx, w, top, floorY, open, ladder }: { cx: number;
       {!open && [0.3, 0.5, 0.7].map((f) => <line key={f} x1={cx - w * 0.5 + w * f} y1={top} x2={cx - w * 0.4 + w * 0.8 * f} y2={top + hh} stroke={plankDark} stroke-width={2 * s} />)}
       {!open && <ellipse cx={cx} cy={top + hh * 0.6} rx={14 * s} ry={6 * s} fill="none" stroke={iron} stroke-width={4 * s} />}
       {ladder && (
-        <g>
+        <g class={fresh ? 'anim-slide' : undefined} style={{ '--from': `translateY(${(floorY - top) * 0.6}px)` } as Record<string, string>}>
           <ellipse cx={cx} cy={floorY + 8 * s} rx={w * 0.38} ry={10 * s} fill="#000" opacity="0.18" />
           {[-1, 1].map((side) => (
             <line key={side} x1={rail(side, floorY)} y1={floorY + 6 * s} x2={rail(side, top + hh * 0.4)} y2={top + hh * 0.4} stroke="#8A6238" stroke-width={10 * s} stroke-linecap="round" />
@@ -123,7 +125,7 @@ export interface Passage {
 }
 
 /** Every way out of an area, laid out for the room view. */
-export function passagesIn(room: Room, rs: RoomState, areaId: AreaId): Passage[] {
+export function passagesIn(room: Room, rs: RoomState, areaId: AreaId, fresh: Set<string> = new Set()): Passage[] {
   const area = room.areas.find((a) => a.id === areaId);
   if (!area) return [];
   return exitsFrom(room, areaId).flatMap(({ connector: c, to }): Passage[] => {
@@ -135,11 +137,11 @@ export function passagesIn(room: Room, rs: RoomState, areaId: AreaId): Passage[]
       const cx = slotCenter(c.slot ?? 3);
       if (c.from === areaId) {
         const box: Box = { x: cx - 120, y: FLOOR_Y + 22, w: 240, h: 110 };
-        return [{ connector: c, to, open, box, way: 'down' as const, label: open ? 'Open trapdoor in the floor' : 'Trapdoor in the floor', art: <Trapdoor b={box} open={open} padlock={!open && !!lock && !hatchLockBelow(lock)} /> }];
+        return [{ connector: c, to, open, box, way: 'down' as const, label: open ? 'Open trapdoor in the floor' : 'Trapdoor in the floor', art: <Trapdoor b={box} open={open} padlock={!open && !!lock && !hatchLockBelow(lock)} fresh={fresh.has(`conn:${c.id}`)} /> }];
       }
       const ladder = ladderUp(room, rs, c);
       const box: Box = { x: cx - 120, y: 0, w: 240, h: FLOOR_Y + 30 };
-      return [{ connector: c, to, open, box, way: 'up' as const, label: ladder ? 'Ladder up to a hatch in the ceiling' : 'Hatch in the ceiling', art: <CeilingHatch cx={cx} w={220} top={0} floorY={FLOOR_Y + 14} open={open && ladder} ladder={ladder} /> }];
+      return [{ connector: c, to, open, box, way: 'up' as const, label: ladder ? 'Ladder up to a hatch in the ceiling' : 'Hatch in the ceiling', art: <CeilingHatch cx={cx} w={220} top={0} floorY={FLOOR_Y + 14} open={open && ladder} ladder={ladder} fresh={fresh.has(`conn:${c.id}`)} /> }];
     }
     const right = target.column > area.column;
     const box: Box = { x: right ? STAGE_W - 140 : 10, y: FLOOR_Y - 300, w: 130, h: 300 };

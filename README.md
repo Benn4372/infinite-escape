@@ -83,10 +83,18 @@ Done:
   and drawers searched one at a time. Used keys, tools and cards disappear
   once their lock is open. At most two of any furniture per area (shelves for
   bottles aside), and repeats use a different painted variant.
-- Looking closer is a zoom, not a pop-up: the room's frame zooms in on what
-  she clicked, and clicking a puzzle lock zooms in again onto the lock (dials,
-  clock, picture wheels). Back, Esc or
-  clicking the wall steps out one level. Nothing scrolls.
+- Looking closer is a camera move into the room itself (`src/ui/motion.tsx`,
+  `src/ui/CloseUp.tsx`): the view glides onto what she clicked, so a painting's
+  close-up is all wall, a trapdoor's is floor, and neighbours show at the
+  edges. The close-up only adds targets on top of the room. Clicking a puzzle
+  lock opens its panel over the view (dials, clock, picture wheels). Back,
+  Esc or clicking elsewhere glides back out one level. Nothing scrolls.
+- Locks show themselves opening, then what they held moves: a padlock drops
+  away, a key slides in and turns, screws spin out, nails pop, a handle winds,
+  a puzzle lock flashes. Then cupboard doors swing open, lids lift, drawers
+  slide out, furniture slides aside, a trapdoor lid flips up, a ladder rises
+  into place, and the front door swings open onto daylight before the escape
+  screen. Reduced motion turns all of this off.
 - Close-ups are scenes, not menus: drawers pull out and doors swing open to
   show the inside painted in the piece's own wood or steel, with shelves.
   Anything that looks like it opens does, even when empty, locks are painted to match the furniture, and clues are

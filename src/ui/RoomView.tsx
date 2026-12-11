@@ -1,5 +1,8 @@
+import { useRef } from 'preact/hooks';
+import { partKey } from '../core/play';
 import type { GameAction } from '../core/state';
-import type { Room, RoomObject, RoomState } from '../core/types';
+import type { Lock, Room, RoomObject, RoomState } from '../core/types';
+import { lockSpot, UnlockEffect, useCamera } from './motion';
 import { artStateFor } from './artState';
 import { ladderUp, passagesIn } from './Passages';
 import { ScenePainting } from './AreaPicture';
@@ -19,6 +22,19 @@ interface Props {
   dispatch: (a: GameAction) => void;
   /** Which way she came in, so the room slides in from that side. */
   arrivedFrom: Arrival;
+  /** Where the camera should be: the whole room, or close on one thing. */
+  camera: Box;
+  /** Looking closer: the room is not clickable, only these targets are. */
+  focusLayers: preact.ComponentChildren;
+  focused: boolean;
+  onBack: () => void;
+  /** Things that just opened or moved, which animate. */
+  fresh: Set<string>;
+  /** Locks playing their opening animation. */
+  unlocking: Lock[];
+  reduced: boolean;
+  /** A shake class after a wrong try. */
+  shake: string;
 }
 
 function activate(handler: () => void) {
@@ -84,15 +100,20 @@ function RoomPickups({ room, rs, o, b }: { room: Room; rs: RoomState; o: RoomObj
   );
 }
 
-export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
+export function RoomView({ room, rs, dispatch, arrivedFrom, camera, focusLayers, focused, onBack, fresh, unlocking, reduced, shake }: Props) {
+  const svg = useRef<SVGSVGElement>(null);
+  const view = useCamera(svg, camera, reduced);
   const area = room.areas.find((a) => a.id === rs.currentArea);
   if (!area) return null;
   const objects = room.objects.filter((o) => o.areaId === area.id).sort((a, b) => a.slot - b.slot);
-  const passages = passagesIn(room, rs, area.id);
+  const passages = passagesIn(room, rs, area.id, fresh);
   const anim = arrivedFrom === 'none' ? 'enter' : `from-${arrivedFrom}`;
+  // Looking closer, the room is only scenery: the close-up's targets take the clicks.
+  const scenery = focused ? { 'pointer-events': 'none' as const } : {};
+  const tab = focused ? -1 : 0;
 
   return (
-    <svg class={`stage ${anim}`} key={area.id} viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} role="group" aria-label={`Room ${room.roomNumber}`}>
+    <svg ref={svg} class={`stage ${anim} ${shake}`} key={area.id} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label={`Room ${room.roomNumber}`}>
       {/* Wall, skirting and floor */}
       <Backdrop id="room" scheme={schemeFor(room.roomNumber, area.column, area.floor)} x={0} w={STAGE_W} floorY={FLOOR_Y} h={STAGE_H} />
 
@@ -103,7 +124,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
             ? dispatch({ type: 'play', action: { type: 'move', areaId: p.to } })
             : dispatch({ type: 'inspect', overlay: { kind: 'connector', connectorId: p.connector.id } });
         return (
-          <g class="hotspot" tabIndex={0} role="button" aria-label={p.label} key={p.connector.id} {...activate(go)}>
+          <g class="hotspot" tabIndex={tab} role="button" aria-label={p.label} key={p.connector.id} {...scenery} {...activate(go)}>
             <FocusRing b={p.box} />
             {p.art}
             <rect x={p.box.x} y={p.box.y} width={p.box.w} height={p.box.h} fill="transparent" />
@@ -121,13 +142,23 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
           <g
             key={o.id}
             class="hotspot"
-            tabIndex={0}
+            tabIndex={tab}
             role="button"
             aria-label={o.name}
+            {...scenery}
             {...activate(() => dispatch({ type: 'inspect', overlay: { kind: 'object', objectId: o.id } }))}
           >
             <FocusRing b={b} />
-            <ObjectArt kind={o.kind} box={b} {...artStateFor(room, rs, o)} />
+            <ObjectArt
+              kind={o.kind}
+              box={b}
+              {...artStateFor(room, rs, o)}
+              fresh={{
+                open: fresh.has(`open:${o.id}`) || (o.kind === 'exit-door' && fresh.has('escaped')),
+                moved: fresh.has(`moved:${o.id}`),
+                parts: o.searchable ? Array.from({ length: o.parts }, (_, p) => fresh.has(`part:${partKey(o.id, p)}`)) : undefined,
+              }}
+            />
             <ScenePainting room={room} o={o} b={b} />
             <SurfaceMarks o={o} b={b} rs={rs} />
             <RoomPickups room={room} rs={rs} o={o} b={b} />
@@ -145,6 +176,17 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
           </g>
         );
       })}
+      {unlocking.map((l) => {
+        const at = lockSpot(room, rs, area.id, l);
+        return at ? <UnlockEffect key={l.id} lock={l} {...at} /> : null;
+      })}
+      {/* Looking closer: anywhere but a target steps back out. */}
+      {focused && (
+        <>
+          <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="transparent" onClick={onBack} />
+          {focusLayers}
+        </>
+      )}
       {/* Below ground it is dim, lit from the trapdoor above. */}
       {area.floor < 0 && <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="url(#cellar-dark)" pointer-events="none" />}
       <defs>
