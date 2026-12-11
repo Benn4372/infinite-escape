@@ -599,3 +599,73 @@ button.item.used {
 .puzzle-svg .hotspot {
   cursor: pointer;
 }
+
+/* Looking closer: the close-up fills the room's frame and zooms in from the
+   object, instead of opening a dialog. Nothing scrolls. */
+.stage-wrap {
+  position: relative;
+}
+.closeup-layer {
+  position: absolute;
+  inset: 0;
+  background: var(--wall);
+  animation: zoom-in 220ms ease-out;
+  z-index: 2;
+}
+@keyframes zoom-in {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+.reduced-motion .closeup-layer,
+.reduced-motion .lock-zoom {
+  animation: crossfade 150ms linear;
+}
+.closeup-layer .closeup-scene {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  display: block;
+}
+.closeup-back {
+  position: absolute;
+  top: 2%;
+  left: 1.5%;
+  z-index: 3;
+  min-height: 40px;
+  padding: 4px 14px;
+  background: rgba(242, 239, 230, 0.92);
+  border: 2px solid var(--dark);
+  color: var(--dark);
+  font: inherit;
+  cursor: pointer;
+}
+.closeup-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 0.4em 1em;
+  background: rgba(31, 42, 44, 0.72);
+  color: var(--light);
+  font-size: clamp(0.8rem, 1.8vw, 1.05rem);
+  pointer-events: none;
+}
+/* A second zoom, onto a lock: the object dims behind it. */
+.lock-zoom {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(31, 42, 44, 0.6);
+  animation: zoom-in 180ms ease-out;
+}
+.lock-zoom .puzzle-svg {
+  width: 86%;
+  height: 76%;
+}

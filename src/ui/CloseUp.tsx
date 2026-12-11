@@ -11,15 +11,16 @@ import { artStateFor, doorFixture, variantFor } from './artState';
 import { Backdrop, schemeFor } from './Backdrop';
 import { ClueSvg } from './ClueView';
 import { fitRect, pieceFor, WALKWAY_DOOR } from './glitchArt';
-import { ItemButtons } from './Items';
 import { PuzzlePanel } from './Puzzles';
 import { Doorway, lockPoint, loosePoint, ObjectArt, partBoxes, plaqueFor, SHAPES, type Box } from './ObjectArt';
 import { pickupSpots } from './pickups';
 import { PropArt, PROP_W } from './Props';
+import { Keyhole, Padlock } from './Locks';
+import { slotCenter, STAGE_W } from './theme';
 import { ItemArt, NoteArt } from './Things';
 
 const W = 1000;
-const H = 620;
+const H = 625; // 16:10, the same shape as the room view
 const FLOOR = 560;
 
 interface Props {
@@ -82,20 +83,23 @@ function fitBox(kind: ObjectKind, maxW: number, maxH: number): Box {
 
 
 /** Choosing which key to try: the keys are drawn, so their bows can be compared with the lock plate. */
-function KeyPicker({ room, state, lock, play, onClose }: { room: Room; state: GameState; lock: Lock; play: (a: PlayAction) => void; onClose: () => void }) {
+/** Looking closely at a keyhole or padlock: its shape large, and the keys she carries to try. */
+function KeyPicker({ room, state, lock, play }: { room: Room; state: GameState; lock: Lock; play: (a: PlayAction) => void }) {
   const keys = room.items.filter((i) => i.kind === 'key' && state.roomState?.inventory.includes(i.id));
+  const emblem = lock.kind === 'item' ? lock.emblem : undefined;
+  const pad = lock.kind === 'item' && lock.fixture === 'padlock';
+  const step = Math.min(220, 900 / Math.max(1, keys.length));
+  const x0 = 500 - (step * (keys.length - 1)) / 2;
   return (
-    <div class="key-picker">
-      <span class="quiet">Try which key?</span>
-      {keys.map((k) => (
-        <button key={k.id} class="key-choice" aria-label={`Try the ${k.name}`} onClick={() => play({ type: 'use-item', lockId: lock.id, itemId: k.id })}>
-          <svg width="96" height="44" viewBox="-48 -22 96 44" aria-hidden="true">
-            <ItemArt item={k} x={0} y={0} s={1} />
-          </svg>
-        </button>
+    <svg class="puzzle-svg" viewBox="0 0 1000 625" role="group" aria-label="The lock, close up, and your keys">
+      {pad ? <Padlock x={500} y={190} s={6} emblem={emblem} /> : <Keyhole x={500} y={230} s={6} emblem={emblem} />}
+      {keys.map((k, i) => (
+        <g key={k.id} {...hot(`Try the ${k.name}`, () => play({ type: 'use-item', lockId: lock.id, itemId: k.id }))}>
+          <rect x={x0 + i * step - step * 0.42} y={450} width={step * 0.84} height={120} rx={14} fill="#F6F0DE" stroke="#6B5A3A" stroke-width="4" />
+          <ItemArt item={k} x={x0 + i * step} y={510} s={2.2} />
+        </g>
       ))}
-      <button onClick={onClose}>Step back</button>
-    </div>
+    </svg>
   );
 }
 
@@ -171,11 +175,18 @@ export function CloseUp({ state, dispatch }: Props) {
   const [keypad, setKeypad] = useState<string | null>(null);
   const [picker, setPicker] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  // Back steps out one level: from a lock to the object, from the object to the room.
+  const back = () => {
+    if (keypad || picker) {
+      setKeypad(null);
+      setPicker(null);
+    } else dispatch({ type: 'close-overlay' });
+  };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && dispatch({ type: 'close-overlay' });
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && back();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dispatch]);
+  }, [dispatch, keypad, picker]);
   useEffect(() => setHint(null), [ui.messageSeq]);
   // Each close-up starts fresh: a keypad or key choice never follows you to the next object.
   const overlayKey = !ui.overlay ? '' : ui.overlay.kind === 'object' ? ui.overlay.objectId : ui.overlay.kind === 'connector' ? ui.overlay.connectorId : 'map';
@@ -357,28 +368,38 @@ export function CloseUp({ state, dispatch }: Props) {
   const pickerLock = picker ? hereLocks.find((l) => l.id === picker && !rs.openedLocks.includes(l.id)) : undefined;
   const shake = ui.lastOutcome === 'wrong' && !state.settings.reducedMotion ? `shake-${ui.messageSeq % 2}` : '';
 
+  // Zoom in from where the thing stands in the room.
+  let origin = '50% 50%';
+  if (ui.overlay.kind === 'object') {
+    const o = objectById(room, ui.overlay.objectId);
+    if (o) origin = `${(slotCenter(o.slot) / STAGE_W) * 100}% ${SHAPES[o.kind].wall ? 35 : 70}%`;
+  } else if (ui.overlay.kind === 'connector') {
+    const id = ui.overlay.connectorId;
+    const c = room.connectors.find((x) => x.id === id);
+    const other = c ? room.areas.find((a) => a.id === (c.from === rs.currentArea ? c.to : c.from)) : undefined;
+    const here = room.areas.find((a) => a.id === rs.currentArea);
+    origin = `${(other?.column ?? 0) > (here?.column ?? 0) ? 94 : 6}% 60%`;
+  }
+  const line = hint ?? ui.message;
+
   return (
-    <div class="overlay-scrim" onClick={(e) => e.target === e.currentTarget && dispatch({ type: 'close-overlay' })}>
-      <div class={`overlay closeup ${shake}`} role="dialog" aria-modal="true" aria-label={title}>
-        <header>
-          <h2>{title}</h2>
-          <button class="close" aria-label="Back to the room" onClick={() => dispatch({ type: 'close-overlay' })}>
-            Back
-          </button>
-        </header>
-        <svg class="closeup-scene" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Close-up of the ${title.toLowerCase()}`}>
-          <Backdrop id="close" scheme={schemeFor(room.roomNumber, room.areas.find((a) => a.id === rs.currentArea)?.column ?? 0)} x={-W} w={W * 3} floorY={FLOOR} h={H} k={1.4} />
-          {layers}
-        </svg>
-        <p class="caption">{caption}</p>
-        <div class="closeup-items">
-          <span class="quiet">Your items:</span>
-          <ItemButtons state={state} dispatch={dispatch} />
+    <div class={`closeup-layer ${shake}`} style={{ transformOrigin: origin }} role="dialog" aria-label={title}>
+      <svg class="closeup-scene" viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Close-up of the ${title.toLowerCase()}`} onClick={back}>
+        <Backdrop id="close" scheme={schemeFor(room.roomNumber, room.areas.find((a) => a.id === rs.currentArea)?.column ?? 0)} x={-W} w={W * 3} floorY={FLOOR} h={H} k={1.4} />
+        {layers}
+      </svg>
+      {(keypadLock || pickerLock) && (
+        <div class="lock-zoom" onClick={(e) => e.target === e.currentTarget && back()}>
+          {keypadLock && <PuzzlePanel key={keypadLock.id} lock={keypadLock} onSolved={(code) => play({ type: 'enter-code', lockId: keypadLock.id, code })} onClose={back} />}
+          {pickerLock && <KeyPicker room={room} state={state} lock={pickerLock} play={play} />}
         </div>
-        {keypadLock && <PuzzlePanel key={keypadLock.id} lock={keypadLock} onSolved={(code) => play({ type: 'enter-code', lockId: keypadLock.id, code })} onClose={() => setKeypad(null)} />}
-        {pickerLock && <KeyPicker room={room} state={state} lock={pickerLock} play={play} onClose={() => setPicker(null)} />}
-        <p class="message" aria-live="polite">{hint ?? ui.message}</p>
-      </div>
+      )}
+      <button class="closeup-back" aria-label={keypadLock || pickerLock ? 'Step back from the lock' : 'Back to the room'} onClick={back}>
+        Back
+      </button>
+      <p class="closeup-caption" aria-live="polite">
+        {line ? <strong>{line}</strong> : caption}
+      </p>
     </div>
   );
 }

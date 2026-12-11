@@ -41,6 +41,10 @@ Done:
   and drawers searched one at a time. Used keys, tools and cards disappear
   once their lock is open. At most two of any furniture per area (shelves for
   bottles aside), and repeats use a different painted variant.
+- Looking closer is a zoom, not a pop-up: the room's frame zooms in on what
+  she clicked, and clicking a lock zooms in again onto the lock (dials,
+  clock, picture wheels, or a keyhole with her keys beside it). Back, Esc or
+  clicking the wall steps out one level. Nothing scrolls.
 - Close-ups are scenes, not menus: drawers pull out and doors swing open to
   show the inside painted in the piece's own wood or steel, with shelves.
   Anything that looks like it opens does, even when empty, locks are painted to match the furniture, and clues are

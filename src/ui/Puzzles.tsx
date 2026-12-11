@@ -2,7 +2,7 @@
 // button: dials show dots, the clock has hands, the wheels show pictures. A
 // lock springs open the moment it is set right, as a real one would.
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { colorDef, MOTIFS } from '../core/markers';
 import type { CodeLock } from '../core/types';
 import { MotifIcon, Pips } from './Locks';
@@ -47,7 +47,7 @@ function DialPanel({ lock, onSolved }: PanelProps) {
   const { vals, turn } = useSettings(lock, colors.map(() => 0), (v) => v.join(''), onSolved);
   const W = colors.length * 150 + 40;
   return (
-    <svg class="puzzle-svg" viewBox={`0 0 ${W} 190`} width={W * 0.8} role="group" aria-label="A brass plate with colored dials">
+    <svg class="puzzle-svg" viewBox={`0 0 ${W} 190`} role="group" aria-label="A brass plate with colored dials">
       <rect x="4" y="4" width={W - 8} height="182" rx="14" fill="url(#g-brass)" stroke="#4A3410" stroke-width="3" />
       {colors.map((c, i) => {
         const cx = 20 + 150 * i + 75;
@@ -83,7 +83,7 @@ function ClockPanel({ lock, onSolved }: PanelProps) {
   const hourHand = () => turn(0, 12);
   const minuteHand = () => turn(1, 12);
   return (
-    <svg class="puzzle-svg" viewBox="0 0 400 300" width="320" role="group" aria-label="A clock face set into the lock">
+    <svg class="puzzle-svg" viewBox="0 0 400 300" role="group" aria-label="A clock face set into the lock">
       <circle cx={cx + 4} cy={cy + 6} r="128" fill="#000" opacity="0.2" />
       <circle cx={cx} cy={cy} r="128" fill="url(#g-brass)" stroke="#4A3410" stroke-width="3" />
       <circle cx={cx} cy={cy} r="106" fill="#F6F0DE" stroke="#4A3410" stroke-width="2" />
@@ -125,7 +125,7 @@ function WheelPanel({ lock, onSolved }: PanelProps) {
   const { vals, turn } = useSettings(lock, initial, (v) => v.join(''), onSolved);
   const W = n * 120 + 40;
   return (
-    <svg class="puzzle-svg" viewBox={`0 0 ${W} 200`} width={W * 0.8} role="group" aria-label="A brass plate with picture wheels">
+    <svg class="puzzle-svg" viewBox={`0 0 ${W} 200`} role="group" aria-label="A brass plate with picture wheels">
       <rect x="4" y="4" width={W - 8} height="192" rx="12" fill="url(#g-brass)" stroke="#4A3410" stroke-width="3" />
       {vals.map((v, i) => {
         const x = 20 + 120 * i + 10;
@@ -150,13 +150,5 @@ function WheelPanel({ lock, onSolved }: PanelProps) {
 
 export function PuzzlePanel(props: PanelProps) {
   const t = props.lock.scheme.type;
-  const ref = useRef<HTMLDivElement>(null);
-  // On small screens the lock opens below the scene: bring it into view.
-  useEffect(() => ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), []);
-  return (
-    <div class="puzzle" ref={ref}>
-      {t === 'count' ? <DialPanel {...props} /> : t === 'clock' ? <ClockPanel {...props} /> : <WheelPanel {...props} />}
-      <button onClick={props.onClose}>Step back</button>
-    </div>
-  );
+  return t === 'count' ? <DialPanel {...props} /> : t === 'clock' ? <ClockPanel {...props} /> : <WheelPanel {...props} />;
 }

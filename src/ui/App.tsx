@@ -189,11 +189,12 @@ export function App() {
       </header>
       <div class="stage-wrap">
         <RoomView room={room} rs={rs} dispatch={dispatch} arrivedFrom={arrivedFrom} />
+        {/* Looking closer happens in the same frame: the room zooms in on what she clicked. */}
+        <CloseUp state={state} dispatch={dispatch} />
       </div>
       {!state.ui.overlay && <p class="message room-message" aria-live="polite">{state.ui.message}</p>}
       <Tray state={state} dispatch={dispatch} />
       {notice && <p class="notice">{notice}</p>}
-      <CloseUp state={state} dispatch={dispatch} />
     </main>
   );
 }
