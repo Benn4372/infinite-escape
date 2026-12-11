@@ -8,7 +8,7 @@ export const SLOTS_PER_AREA = 7;
 
 export type Layer = 'wall' | 'floor';
 
-export const WALL_KINDS_ALL: ObjectKind[] = ['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel'];
+export const WALL_KINDS_ALL: ObjectKind[] = ['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel', 'dumbwaiter'];
 const TALL: ObjectKind[] = ['locker', 'bookshelf', 'specimen-tank', 'exit-door'];
 
 export function layerOf(kind: ObjectKind): Layer {

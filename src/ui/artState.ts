@@ -35,6 +35,12 @@ export function variantFor(room: Room, o: RoomObject): number {
   return Math.max(0, same.findIndex((x) => x.id === o.id));
 }
 
+/** A dumbwaiter's car stays at the bottom of the shaft until its winch is turned. */
+function liftIsDown(room: Room, rs: RoomState, liftId: string): boolean {
+  const lockId = room.objects.find((x) => x.id === liftId)?.container?.lockId;
+  return !!lockId && !rs.openedLocks.includes(lockId);
+}
+
 export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtProps, 'kind' | 'box'> {
   const locks = locksOn(room, o);
   const first = locks.at(0);
@@ -59,5 +65,6 @@ export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtP
     time: timeClue?.kind === 'time' ? { hour: timeClue.hour, minute: timeClue.minute } : undefined,
     clockStyle: o.clockStyle,
     scene: !!o.scene,
+    shaft: o.shaftOf ? (liftIsDown(room, rs, o.shaftOf) ? 'car' : 'empty') : undefined,
   };
 }

@@ -173,8 +173,13 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       if (outcome === 'wrong') return item?.kind === 'key' ? `The ${item.name} doesn't fit.` : `The ${item?.name ?? 'tool'} is no use here.`;
       if (outcome !== 'ok') return null;
       if (state.escaped) return 'The last lock gives. The door swings open.';
+      const guard = lock?.guard.type === 'container' ? objectById(room, lock.guard.objectId) : undefined;
       const done =
-        lock?.kind === 'item' && lock.fixture === 'screws'
+        lock?.kind === 'item' && lock.fixture === 'ladder'
+          ? 'You unfold the ladder under the hatch and push the hatch open.'
+          : guard?.kind === 'dumbwaiter'
+            ? 'You fit the handle and wind. Something rattles up the shaft and the little doors swing open.'
+            : lock?.kind === 'item' && lock.fixture === 'screws'
           ? 'The screws come out and the panel swings free.'
           : lock?.kind === 'item' && lock.fixture === 'nails'
             ? 'You lever the lid off.'

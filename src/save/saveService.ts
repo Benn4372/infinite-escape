@@ -10,7 +10,7 @@ import { initialState } from '../core/play';
 import { hashString } from '../core/rng';
 import { emptyState, type GameState } from '../core/state';
 import { generateRoom } from '../generator/generate';
-import { clockmakerHouse } from '../levels/clockmaker';
+import { clockmakerHouse, HOUSE_VERSION } from '../levels/clockmaker';
 
 export const SAVE_KEY = 'infinite-escape.v1.save';
 export const BACKUP_KEY = 'infinite-escape.v1.backup';
@@ -82,6 +82,22 @@ function isGameStateLike(s: unknown): s is Omit<GameState, 'ui'> {
   );
 }
 
+/** A house saved before it was last changed starts again, wherever it is (playing or set aside). */
+function freshHouse(state: GameState): GameState {
+  const stale = (room: GameState['room']) => !!room && room.generatorVersion !== HOUSE_VERSION;
+  if (state.mode === 'house' && stale(state.room)) {
+    const room = clockmakerHouse();
+    return { ...state, screen: 'title', room, roomState: initialState(room), roomElapsedMs: 0 };
+  }
+  const shelved = state.shelf.house;
+  if (shelved && stale(shelved.room)) {
+    const shelf = { ...state.shelf };
+    delete shelf.house;
+    return { ...state, shelf };
+  }
+  return state;
+}
+
 export function decodeSave(raw: string | null): GameState | null {
   if (!raw) return null;
   try {
@@ -97,7 +113,7 @@ export function decodeSave(raw: string | null): GameState | null {
     if (!isGameStateLike(save.state)) return null;
     const base = emptyState();
     // A save is never loaded mid-escape-animation: resume on the room screen.
-    return { ...base, ...save.state, ui: base.ui };
+    return freshHouse({ ...base, ...save.state, ui: base.ui });
   } catch {
     return null;
   }

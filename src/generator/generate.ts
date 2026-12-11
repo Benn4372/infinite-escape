@@ -93,6 +93,7 @@ const KIND_NAMES: Record<ObjectKind, string> = {
   'filing-cabinet': 'white cabinet',
   'wall-shelf': 'wall shelf',
   'wall-panel': 'wall cabinet',
+  dumbwaiter: 'dumbwaiter',
 };
 // No color words: the art decides what color things are, and a wrong color would mislead.
 const QUALIFIERS = ['tall', 'small', 'old', 'narrow', 'scratched', 'wide', 'low', 'worn', 'heavy', 'chipped', 'plain', 'dusty'];

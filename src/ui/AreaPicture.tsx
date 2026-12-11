@@ -2,12 +2,12 @@
 // the home screen's tiles show a game's first screen this way, and a painting
 // of a room shows another part of the house this way.
 
-import { exitsFrom, initialState, isConnectorOpen } from '../core/play';
+import { initialState } from '../core/play';
 import type { AreaId, Room, RoomObject, RoomState, Scene } from '../core/types';
-import { artStateFor, doorFixture } from './artState';
+import { artStateFor } from './artState';
 import { Backdrop, schemeFor } from './Backdrop';
-import { WALKWAY_DOOR } from './glitchArt';
-import { boxFor, Doorway, ObjectArt, propLine, type Box } from './ObjectArt';
+import { boxFor, ObjectArt, propLine, type Box } from './ObjectArt';
+import { passagesIn } from './Passages';
 import { PROP_W, PropArt } from './Props';
 import { FLOOR_Y, slotCenter, STAGE_H, STAGE_W } from './theme';
 
@@ -31,14 +31,10 @@ export function AreaPicture({ room, areaId, id, rs: given, moment, depth = 0 }: 
   const objects = room.objects.filter((o) => o.areaId === areaId).sort((a, b) => a.slot - b.slot);
   return (
     <g aria-hidden="true">
-      <Backdrop id={id} scheme={schemeFor(room.roomNumber, area.column)} x={0} w={STAGE_W} floorY={FLOOR_Y} h={STAGE_H} />
-      {exitsFrom(room, areaId).map(({ connector, to }) => {
-        const target = room.areas.find((a) => a.id === to);
-        if (!target) return null;
-        const right = target.column > area.column;
-        const b: Box = { x: right ? STAGE_W - 140 : 10, y: FLOOR_Y - 300, w: 130, h: 300 };
-        return <Doorway key={connector.id} piece={WALKWAY_DOOR} b={b} open={isConnectorOpen(rs, connector)} right={right} fixture={doorFixture(room, connector.lockId)} />;
-      })}
+      <Backdrop id={id} scheme={schemeFor(room.roomNumber, area.column, area.floor)} x={0} w={STAGE_W} floorY={FLOOR_Y} h={STAGE_H} />
+      {passagesIn(room, rs, areaId).map((p) => (
+        <g key={p.connector.id}>{p.art}</g>
+      ))}
       {objects.map((o) => {
         const b = boxFor(o, slotCenter(o.slot));
         const art = artStateFor(room, rs, o);

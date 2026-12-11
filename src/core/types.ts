@@ -22,16 +22,23 @@ export interface Area {
   landmark: ObjectId;
 }
 
-/** v1 has walkways only; ladders, hatches and elevators arrive in milestone 2. */
-export type ConnectorKind = 'walkway';
+/**
+ * walkway: a door in the side wall between areas on one floor.
+ * hatch: an opening between floors, a trapdoor in the upper area's floor and
+ * a hatch in the lower area's ceiling, with a ladder between them (fixed, or
+ * one she has to bring).
+ */
+export type ConnectorKind = 'walkway' | 'hatch';
 
 export interface Connector {
   id: string;
   kind: ConnectorKind;
-  /** `from` is the left area, `to` the right one. */
+  /** Walkways: `from` is the left area, `to` the right one. Hatches: `from` is the upper area, `to` the lower one. */
   from: AreaId;
   to: AreaId;
   lockId?: LockId;
+  /** Hatches: the slot it opens at, the same in both areas. */
+  slot?: number;
 }
 
 export type Guard =
@@ -40,7 +47,7 @@ export type Guard =
   | { type: 'connector'; connectorId: string };
 
 /** What an item lock looks like, and so what kind of item opens it. */
-export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket';
+export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder';
 
 /** Opened by using one item on it: a key in a keyhole, a screwdriver on screws, a crowbar on nails. */
 export interface ItemLock {
@@ -89,7 +96,7 @@ export type Lock = ItemLock | CodeLock;
 
 export interface ItemDef {
   id: ItemId;
-  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle';
+  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder';
   /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
@@ -138,7 +145,9 @@ export type ObjectKind =
   | 'workbench'
   | 'filing-cabinet'
   | 'wall-shelf'
-  | 'wall-panel';
+  | 'wall-panel'
+  /** A small lift for dishes, in a shaft between floors, wound up by a winch. */
+  | 'dumbwaiter';
 
 /** Something tucked into one part of a searchable object (one drawer, one shelf). */
 export interface Hidden {
@@ -179,6 +188,8 @@ export interface RoomObject {
   clockStyle?: 'ticking' | 'cracked';
   /** Paintings of another area of the house, as it was at one moment. */
   scene?: Scene;
+  /** The bottom of a dumbwaiter's shaft: shows that dumbwaiter's car until it is wound up. */
+  shaftOf?: ObjectId;
 }
 
 /** A painting of an area: its own furniture, with some things open and every clock at one time. */

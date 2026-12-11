@@ -1,31 +1,42 @@
-// The Clockmaker's House: one hand-made room in three parts (Parlour, Study,
-// Workshop). Four lines of clues meet at the exit door. Nothing in it is
-// arithmetic: every step is noticing something or putting two things together.
+// The Clockmaker's House: one hand-made room on three floors. Parlour and
+// Study on the ground floor, a Cellar below the Parlour's trapdoor, an Attic
+// above a hatch in the Study ceiling, and a dumbwaiter running in a shaft
+// from the Cellar up to the Study. Every puzzle is a different kind; nothing
+// is arithmetic.
 //
-// 1. A painting in the Parlour shows the Study, with the strongbox open and
-//    the clocks at 4:15. The Study's real clocks (10:05 ticking, 12:00
-//    cracked) are red herrings. The strongbox's clock lock opens at 4:15 and
-//    holds a glass slide.
-// 2. Drag marks beside the Study bookcase: behind it, a small iron key, which
-//    opens the padlocked cupboard (a screwdriver). A loose handle on the
-//    Parlour stove fits the bare spindle on the Workshop door.
-// 3. A second glass slide in the Parlour vase. One slide has pictures, the
-//    other colored rings; laid together, a boat sits in a red ring, a bird in
-//    a green one and a fish in a blue one (a sun sits outside every ring). The
-//    exit's picture wheels are set in rings of those colors.
-//    Red herring: three paintings in a row in the Parlour, boat, sun, bird.
-// 4. The screwdriver opens the screwed-shut wall cabinet in the Workshop (a
-//    crowbar); the crowbar opens the nailed barrel (the exit key).
+// - Painting: a Parlour painting shows the Study as it once was, strongbox
+//   open and the clocks at 4:15. The strongbox has a clock-face lock.
+//   Inside: a glass slide with colored rings.
+// - Drag marks: pale scratches beside the Study bookcase; it slides aside on
+//   a small iron key.
+// - Trapdoor: the iron key fits the padlock on the Parlour trapdoor. Down in
+//   the Cellar, a tall cupboard holds a folding ladder.
+// - Ladder: the hatch in the Study ceiling is out of reach until the ladder
+//   stands under it. Up in the Attic, a wall cabinet is screwed shut; the
+//   screwdriver is in a Study desk drawer. Inside: a glass slide with pictures.
+// - Dumbwaiter: in the Cellar the little lift car sits at the bottom of its
+//   shaft behind a grille, something brass inside, out of reach. Upstairs in
+//   the Study the winch has a bare spindle; the loose handle on the Parlour
+//   stove fits it. Wound up, the car brings the front door key.
+// - Slides: held together, the rings sit round the pictures: a boat in red, a
+//   bird in green, a fish in blue (a sun sits outside every ring). The front
+//   door's picture wheels are set in rings of those colors.
 //
-// The walkthrough in tests/clockmaker.test.ts plays it through the same rules
-// as the game.
+// The two keys come by different routes: one hidden, one sent up the lift.
+// Nothing planted is always wrong: the Study clock keeps the real time, the
+// landscapes are just landscapes, and the attic drawing is a child's sun.
+//
+// tests/clockmaker.test.ts plays the intended route through the game's rules.
 
 import { MOTIFS } from '../core/markers';
 import type { Motif, Room, RoomObject, SlideMark } from '../core/types';
 
 export const HOUSE_TITLE = "The Clockmaker's House";
 
-/** Room number used for the house's wallpaper: Parlour damask, Study stripes, Workshop trellis. */
+/** Bump when the house changes: a save of an older house starts it again from the front door. */
+export const HOUSE_VERSION = 2;
+
+/** Room number used for the house's wallpaper. */
 export const HOUSE_ROOM_NUMBER = 0;
 
 const code = (motifs: Motif[]) => motifs.map((m) => String(MOTIFS.indexOf(m))).join('');
@@ -42,50 +53,33 @@ function obj(o: Partial<RoomObject> & Pick<RoomObject, 'id' | 'kind' | 'name' | 
   return { surface: [], searchable: false, parts: 1, hidden: [], ...o };
 }
 
+/** Where the two hatches are, in both the areas they join. */
+export const CELLAR_HATCH_SLOT = 2;
+export const ATTIC_HATCH_SLOT = 5;
+
 export function clockmakerHouse(): Room {
   const objects: RoomObject[] = [
-    // Parlour: the way out, the painting of the Study, and a row of three pictures.
+    // Parlour: the front door, the painting of the Study, the stove, the trapdoor (slot 2, in the floor).
     obj({ id: 'exit', kind: 'exit-door', name: 'front door', areaId: 'parlour', slot: 0 }),
-    obj({ id: 'p-boat', kind: 'painting', name: 'painting of a boat', areaId: 'parlour', slot: 1, motif: 'boat', caption: 'A small painting of a boat.' }),
+    obj({ id: 'p-land', kind: 'painting', name: 'small landscape', areaId: 'parlour', slot: 1, caption: 'A small painting of hills.' }),
     obj({ id: 'p-table', kind: 'workbench', name: 'side table', areaId: 'parlour', slot: 1, searchable: true, parts: 1 }),
-    obj({ id: 'p-sun', kind: 'painting', name: 'painting of the sun', areaId: 'parlour', slot: 2, motif: 'sun', caption: 'A small painting of the sun.' }),
-    obj({
-      id: 'p-vase',
-      kind: 'plant',
-      name: 'vase of roses',
-      areaId: 'parlour',
-      slot: 2,
-      searchable: true,
-      parts: 1,
-      hidden: [{ part: 0, content: { type: 'clue', id: 'slide-pictures' } }],
-    }),
-    obj({ id: 'p-bird', kind: 'painting', name: 'painting of a bird', areaId: 'parlour', slot: 3, motif: 'bird', caption: 'A small painting of a bird.' }),
-    obj({
-      id: 'p-stove',
-      kind: 'specimen-tank',
-      name: 'stove',
-      areaId: 'parlour',
-      slot: 4,
-      searchable: true,
-      parts: 1,
-      loose: [{ type: 'item', id: 'handle' }],
-    }),
+    obj({ id: 'p-vase', kind: 'plant', name: 'vase of roses', areaId: 'parlour', slot: 2, searchable: true, parts: 1 }),
     obj({
       id: 'p-scene',
       kind: 'painting',
       name: 'painting of a room',
       areaId: 'parlour',
-      slot: 5,
+      slot: 3,
       scene: { areaId: 'study', open: ['s-box'], time: { hour: 4, minute: 15 } },
-      caption: 'An oil painting of a room. Someone painted it with great care.',
+      caption: 'An oil painting of a room.',
     }),
+    obj({ id: 'p-stove', kind: 'specimen-tank', name: 'stove', areaId: 'parlour', slot: 4, searchable: true, parts: 1, loose: [{ type: 'item', id: 'handle' }] }),
     obj({ id: 'p-cabinet', kind: 'cabinet', name: 'cabinet', areaId: 'parlour', slot: 5, container: { contents: [] } }),
 
-    // Study: the strongbox with a clock-face lock, two clocks that lie, and a bookcase that slides.
+    // Study: bookcase, a working clock, desk, strongbox, the dumbwaiter, and the ceiling hatch (slot 5).
     obj({ id: 's-books', kind: 'bookshelf', name: 'bookcase', areaId: 'study', slot: 1, searchable: true, parts: 4, scuff: true, secret: [{ type: 'item', id: 'iron-key' }] }),
-    obj({ id: 's-tick', kind: 'clock', name: 'ticking clock', areaId: 'study', slot: 2, surface: ['t-tick'], clockStyle: 'ticking', caption: 'A wall clock, ticking away.' }),
-    obj({ id: 's-desk', kind: 'desk', name: 'desk', areaId: 'study', slot: 2, searchable: true, parts: 2 }),
-    obj({ id: 's-crack', kind: 'clock', name: 'cracked clock', areaId: 'study', slot: 3, surface: ['t-crack'], clockStyle: 'cracked', caption: 'A wall clock behind cracked glass. It has stopped.' }),
+    obj({ id: 's-clock', kind: 'clock', name: 'wall clock', areaId: 'study', slot: 2, clockStyle: 'ticking', caption: 'A wall clock, ticking away.' }),
+    obj({ id: 's-desk', kind: 'desk', name: 'desk', areaId: 'study', slot: 2, searchable: true, parts: 2, hidden: [{ part: 1, content: { type: 'item', id: 'screwdriver' } }] }),
     obj({
       id: 's-box',
       kind: 'safe',
@@ -95,21 +89,28 @@ export function clockmakerHouse(): Room {
       container: { lockId: 'l-box', contents: [{ type: 'clue', id: 'slide-rings' }] },
       caption: 'A mahogany strongbox. A clock face is set into its lock.',
     }),
-    obj({ id: 's-cupboard', kind: 'toolbox', name: 'small cupboard', areaId: 'study', slot: 4, container: { lockId: 'l-cupboard', contents: [{ type: 'item', id: 'screwdriver' }] } }),
-    obj({ id: 's-vase', kind: 'plant', name: 'vase of roses', areaId: 'study', slot: 5, searchable: true, parts: 1 }),
+    obj({ id: 's-lift', kind: 'dumbwaiter', name: 'dumbwaiter', areaId: 'study', slot: 4, container: { lockId: 'l-lift', contents: [{ type: 'item', id: 'exit-key' }] } }),
+    obj({ id: 's-vase', kind: 'plant', name: 'vase of roses', areaId: 'study', slot: 6, searchable: true, parts: 1 }),
 
-    // Workshop: tools behind screws and nails, a child's drawing, empty cupboards.
-    obj({ id: 'w-panel', kind: 'wall-panel', name: 'wall cabinet', areaId: 'workshop', slot: 2, container: { lockId: 'l-panel', contents: [{ type: 'item', id: 'crowbar' }] } }),
-    obj({ id: 'w-table', kind: 'workbench', name: 'side table', areaId: 'workshop', slot: 2, searchable: true, parts: 1 }),
-    obj({ id: 'w-drawing', kind: 'poster', name: "child's drawing", areaId: 'workshop', slot: 3, motif: 'sun', caption: "A child's drawing of the sun, pinned to the wall." }),
-    obj({ id: 'w-barrel', kind: 'crate', name: 'barrel', areaId: 'workshop', slot: 3, container: { lockId: 'l-barrel', contents: [{ type: 'item', id: 'exit-key' }] } }),
-    obj({ id: 'w-locker', kind: 'locker', name: 'tall cabinet', areaId: 'workshop', slot: 4, container: { contents: [] } }),
-    obj({ id: 'w-shelf', kind: 'wall-shelf', name: 'wall shelf', areaId: 'workshop', slot: 5 }),
-    obj({ id: 'w-files', kind: 'filing-cabinet', name: 'white cabinet', areaId: 'workshop', slot: 5, container: { contents: [] } }),
+    // Cellar: the ladder down from the trapdoor (slot 2), barrels, the bottom of the dumbwaiter shaft.
+    obj({ id: 'c-barrel', kind: 'crate', name: 'barrel', areaId: 'cellar', slot: 0, container: { contents: [] } }),
+    obj({ id: 'c-cupboard', kind: 'locker', name: 'tall cupboard', areaId: 'cellar', slot: 1, container: { contents: [{ type: 'item', id: 'ladder' }] } }),
+    obj({ id: 'c-shaft', kind: 'dumbwaiter', name: 'shaft', areaId: 'cellar', slot: 4, shaftOf: 's-lift' }),
+    obj({ id: 'c-barrel2', kind: 'crate', name: 'second barrel', areaId: 'cellar', slot: 4, container: { contents: [] } }),
+    obj({ id: 'c-shelf', kind: 'wall-shelf', name: 'wall shelf', areaId: 'cellar', slot: 5 }),
+    obj({ id: 'c-box', kind: 'toolbox', name: 'small cupboard', areaId: 'cellar', slot: 5, container: { contents: [] } }),
+
+    // Attic: up through the hatch (slot 5); a screwed-shut cabinet, a child's drawing, old furniture.
+    obj({ id: 'a-books', kind: 'bookshelf', name: 'bookcase', areaId: 'attic', slot: 0, searchable: true, parts: 4 }),
+    obj({ id: 'a-panel', kind: 'wall-panel', name: 'wall cabinet', areaId: 'attic', slot: 1, container: { lockId: 'l-panel', contents: [{ type: 'clue', id: 'slide-pictures' }] } }),
+    obj({ id: 'a-drawing', kind: 'poster', name: "child's drawing", areaId: 'attic', slot: 2, motif: 'sun', caption: "A child's drawing of the sun, pinned to the wall." }),
+    obj({ id: 'a-table', kind: 'workbench', name: 'side table', areaId: 'attic', slot: 2, searchable: true, parts: 1 }),
+    obj({ id: 'a-files', kind: 'filing-cabinet', name: 'white cabinet', areaId: 'attic', slot: 3, container: { contents: [] } }),
+    obj({ id: 'a-land', kind: 'painting', name: 'landscape', areaId: 'attic', slot: 4, caption: 'An old painting of hills, put away up here.' }),
   ];
 
   return {
-    generatorVersion: 0,
+    generatorVersion: HOUSE_VERSION,
     runSeed: 0,
     roomNumber: HOUSE_ROOM_NUMBER,
     seed: 0,
@@ -118,43 +119,43 @@ export function clockmakerHouse(): Room {
     areas: [
       { id: 'parlour', column: 0, floor: 0, name: 'Parlour', landmark: 'p-scene' },
       { id: 'study', column: 1, floor: 0, name: 'Study', landmark: 's-box' },
-      { id: 'workshop', column: 2, floor: 0, name: 'Workshop', landmark: 'w-barrel' },
+      { id: 'cellar', column: 0, floor: -1, name: 'Cellar', landmark: 'c-shaft' },
+      { id: 'attic', column: 1, floor: 1, name: 'Attic', landmark: 'a-panel' },
     ],
     connectors: [
       { id: 'c-study', kind: 'walkway', from: 'parlour', to: 'study' },
-      { id: 'c-workshop', kind: 'walkway', from: 'study', to: 'workshop', lockId: 'l-workshop' },
+      { id: 'c-cellar', kind: 'hatch', from: 'parlour', to: 'cellar', slot: CELLAR_HATCH_SLOT, lockId: 'l-trap' },
+      { id: 'c-attic', kind: 'hatch', from: 'attic', to: 'study', slot: ATTIC_HATCH_SLOT, lockId: 'l-ladder' },
     ],
     objects,
     props: [],
     locks: [
-      // Picture wheels in green, blue and red rings: bird, fish, boat. Read from the slides, not the paintings.
+      // Picture wheels in green, blue and red rings: bird, fish, boat, read from the slides.
       { id: 'l-wheels', kind: 'code', guard: { type: 'exit', objectId: 'exit' }, code: code(['bird', 'fish', 'boat']), scheme: { type: 'picture', motifs: ['bird', 'fish', 'boat'], areaId: 'parlour', rings: ['green', 'blue', 'red'] } },
       { id: 'l-exit-key', kind: 'item', guard: { type: 'exit', objectId: 'exit' }, itemId: 'exit-key', fixture: 'keyhole' },
-      // The clock lock reads the painting, not the clocks: 4:15.
+      // The clock lock reads the painting: 4:15.
       { id: 'l-box', kind: 'code', guard: { type: 'container', objectId: 's-box' }, code: '415', scheme: { type: 'clock', clockId: 'p-scene' } },
-      { id: 'l-cupboard', kind: 'item', guard: { type: 'container', objectId: 's-cupboard' }, itemId: 'iron-key', fixture: 'padlock' },
-      { id: 'l-workshop', kind: 'item', guard: { type: 'connector', connectorId: 'c-workshop' }, itemId: 'handle', fixture: 'socket' },
-      { id: 'l-panel', kind: 'item', guard: { type: 'container', objectId: 'w-panel' }, itemId: 'screwdriver', fixture: 'screws' },
-      { id: 'l-barrel', kind: 'item', guard: { type: 'container', objectId: 'w-barrel' }, itemId: 'crowbar', fixture: 'nails' },
+      { id: 'l-trap', kind: 'item', guard: { type: 'connector', connectorId: 'c-cellar' }, itemId: 'iron-key', fixture: 'padlock' },
+      { id: 'l-ladder', kind: 'item', guard: { type: 'connector', connectorId: 'c-attic' }, itemId: 'ladder', fixture: 'ladder' },
+      { id: 'l-lift', kind: 'item', guard: { type: 'container', objectId: 's-lift' }, itemId: 'handle', fixture: 'socket' },
+      { id: 'l-panel', kind: 'item', guard: { type: 'container', objectId: 'a-panel' }, itemId: 'screwdriver', fixture: 'screws' },
     ],
     items: [
-      { id: 'iron-key', kind: 'key', name: 'small iron key', lockId: 'l-cupboard' },
+      { id: 'iron-key', kind: 'key', name: 'small iron key', lockId: 'l-trap' },
       { id: 'exit-key', kind: 'key', name: 'long brass key', lockId: 'l-exit-key' },
-      { id: 'handle', kind: 'handle', name: 'brass door handle', lockId: 'l-workshop' },
+      { id: 'handle', kind: 'handle', name: 'brass handle', lockId: 'l-lift' },
       { id: 'screwdriver', kind: 'screwdriver', name: 'screwdriver', lockId: 'l-panel' },
-      { id: 'crowbar', kind: 'crowbar', name: 'crowbar', lockId: 'l-barrel' },
+      { id: 'ladder', kind: 'ladder', name: 'folding ladder', lockId: 'l-ladder' },
     ],
     clues: [
-      { id: 't-tick', kind: 'time', hour: 10, minute: 5 },
-      { id: 't-crack', kind: 'time', hour: 12, minute: 0 },
       { id: 'slide-pictures', kind: 'slide', layer: 'pictures', marks: SLIDE },
       { id: 'slide-rings', kind: 'slide', layer: 'rings', marks: SLIDE },
     ],
     startArea: 'parlour',
     exitObjectId: 'exit',
     exitLockIds: ['l-wheels', 'l-exit-key'],
-    mechanics: ['scene-painting', 'slides', 'secret', 'tool', 'key'],
-    difficulty: 3,
+    mechanics: ['scene-painting', 'slides', 'secret', 'trapdoor', 'ladder', 'dumbwaiter', 'tool'],
+    difficulty: 4,
     fallback: false,
   };
 }

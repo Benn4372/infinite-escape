@@ -5,10 +5,9 @@ import { generateRoom } from '../generator/generate';
 import { clockmakerHouse, HOUSE_TITLE } from '../levels/clockmaker';
 import { AreaPicture } from './AreaPicture';
 import { browserStorage, claimWriterLock, loadSave, SaveService } from '../save/saveService';
-import manifest from '../assets/manifest.json';
 import { CloseUp } from './CloseUp';
 import { Inventory } from './Inventory';
-import { RoomView } from './RoomView';
+import { RoomView, type Arrival } from './RoomView';
 import { STAGE_H, STAGE_W } from './theme';
 
 function formatTime(ms: number): string {
@@ -66,7 +65,7 @@ export function App() {
   const [state, dispatch] = useReducer(reduce, undefined, emptyState);
   const [notice, setNotice] = useState<string | null>(null);
   const save = useMemo(() => new SaveService(browserStorage()), []);
-  const lastArea = useRef<{ id: string; column: number } | null>(null);
+  const lastArea = useRef<{ id: string; column: number; floor: number } | null>(null);
 
   useEffect(() => {
     const storage = browserStorage();
@@ -127,12 +126,11 @@ export function App() {
     const open = (mode: Mode) => dispatch({ type: 'open-game', mode, runSeed: newSeed() });
     return (
       <main class={`${rootClass} title-screen home`} style={rootStyle}>
-        <h1 class="home-title">Escape rooms</h1>
         <div class="tiles">
           <GameTile
             mode="house"
             title={HOUSE_TITLE}
-            blurb="One house, three rooms. About ten minutes."
+            blurb="One house, from the cellar to the attic. About fifteen minutes."
             progress={progress('house')}
             onOpen={() => open('house')}
             onRestart={progress('house') ? () => dispatch({ type: 'restart-house' }) : null}
@@ -146,35 +144,7 @@ export function App() {
             onRestart={progress('infinite') ? () => dispatch({ type: 'new-run', runSeed: newSeed() }) : null}
           />
         </div>
-        <div class="home-settings">
-          <label class="setting">
-            <input
-              type="checkbox"
-              checked={state.settings.reducedMotion}
-              onChange={(e) => dispatch({ type: 'settings', settings: { reducedMotion: e.currentTarget.checked } })}
-            />
-            Reduce motion
-          </label>
-          <label class="setting">
-            Text size
-            <select
-              value={String(state.settings.textScale)}
-              onChange={(e) => dispatch({ type: 'settings', settings: { textScale: Number(e.currentTarget.value) } })}
-            >
-              <option value="1">Normal</option>
-              <option value="1.2">Large</option>
-              <option value="1.4">Larger</option>
-            </select>
-          </label>
-        </div>
         {notice && <p class="notice">{notice}</p>}
-        <p class="credits quiet">
-          {manifest.assets.map((m) => (
-            <span key={m.name}>
-              <a href={m.creditUrl} target="_blank" rel="noopener noreferrer">{m.credit}</a> ({m.license}).{' '}
-            </span>
-          ))}
-        </p>
       </main>
     );
   }
@@ -210,14 +180,20 @@ export function App() {
   }
 
   const area = room.areas.find((a) => a.id === rs.currentArea);
-  let arrivedFrom = 0;
-  if (area && lastArea.current && lastArea.current.id !== area.id) arrivedFrom = area.column > lastArea.current.column ? -1 : 1;
-  if (area) lastArea.current = { id: area.id, column: area.column };
+  let arrivedFrom: Arrival = 'none';
+  const last = lastArea.current;
+  if (area && last && last.id !== area.id) {
+    if (area.floor !== last.floor) arrivedFrom = area.floor > last.floor ? 'below' : 'above';
+    else arrivedFrom = area.column > last.column ? 'left' : 'right';
+  }
+  if (area) lastArea.current = { id: area.id, column: area.column, floor: area.floor };
 
   return (
     <main class={`${rootClass} playing`} style={rootStyle}>
-      {/* The whole game is this one frame, as large as the window allows: nothing scrolls. */}
-      <div class="stage-wrap game-frame">
+      {/* The whole game is this one frame, as large as the window allows: nothing scrolls.
+          The room on top, and under it a band for what she carries. */}
+      <div class="game-frame">
+      <div class="stage-wrap">
         <RoomView room={room} rs={rs} dispatch={dispatch} arrivedFrom={arrivedFrom} />
         {/* Looking closer happens in the same frame: the room zooms in on what she clicked. */}
         <CloseUp state={state} dispatch={dispatch} />
@@ -232,8 +208,11 @@ export function App() {
           </span>
           <button class="frame-button" onClick={() => dispatch({ type: 'to-title' })}>Menu</button>
         </div>
-        <Inventory room={room} rs={rs} />
         {notice && <p class="frame-notice">{notice}</p>}
+      </div>
+      <div class="inventory-band">
+        <Inventory room={room} rs={rs} selected={state.ui.selectedItem} onSelect={(itemId) => dispatch({ type: 'select-item', itemId })} />
+      </div>
       </div>
       <p class="turn-hint" aria-hidden="true">Turn your phone sideways for a bigger room.</p>
     </main>

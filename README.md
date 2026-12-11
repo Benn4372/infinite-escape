@@ -18,28 +18,36 @@ Design docs (the source of truth for decisions):
 
 ## The Clockmaker's House
 
-`src/levels/clockmaker.ts`. Parlour (start, front door), Study, Workshop. Four
-lines of clues meet at the front door, and none of them is arithmetic:
+`src/levels/clockmaker.ts`. One house on three floors: Parlour (start, front
+door) and Study on the ground floor, a Cellar under a trapdoor in the Parlour
+floor, an Attic above a hatch in the Study ceiling, and a dumbwaiter whose
+shaft runs from the Cellar up to the Study. Every puzzle in it is a different
+kind, none is arithmetic, and the two keys are reached by different routes:
 
-1. A painting in the Parlour shows the Study as it once was: strongbox open,
-   both clocks at 4:15. The Study's real clocks (one ticking at 10:05, one
-   cracked and stopped at 12:00) are red herrings. The strongbox's clock lock
-   opens at 4:15 and holds a glass slide.
-2. Drag marks beside the Study bookcase: behind it, an iron key for the
-   padlocked cupboard (a screwdriver). A loose handle on the Parlour stove fits
-   the bare spindle on the Workshop door.
-3. A second glass slide in the Parlour vase. One slide has pictures, the other
-   colored rings; held together they lie one on the other in her carried
-   things, and
-   each picture sits in a ring (the sun sits outside every ring). The front
-   door's picture wheels are set in rings of the same colors. Red herring: three
-   paintings in a row (boat, sun, bird).
-4. Screwdriver on the Workshop wall cabinet (a crowbar), crowbar on the nailed
-   barrel (the front door key).
+- **Painting:** a Parlour painting shows the Study as it once was, strongbox
+  open and the clocks at 4:15. The strongbox's clock lock opens at 4:15 (a
+  glass slide with colored rings).
+- **Drag marks:** scratches beside the Study bookcase; it slides aside on the
+  small iron key.
+- **Trapdoor:** the iron key opens the padlocked trapdoor. In the Cellar a tall
+  cupboard holds a folding ladder.
+- **Ladder:** the Study ceiling hatch is out of reach until the ladder stands
+  under it. In the Attic, a wall cabinet is screwed shut (the screwdriver is
+  in a Study desk drawer): a glass slide with pictures.
+- **Dumbwaiter:** from the Cellar the lift car can be seen at the bottom of its
+  shaft, behind a grille, something brass inside. Upstairs the winch has a
+  bare spindle; the loose handle on the Parlour stove fits it. Wound up, the
+  car brings the front door key.
+- **Slides:** held together, each picture sits in a ring (boat in red, bird in
+  green, fish in blue, a sun outside them all). The front door's picture
+  wheels sit in rings of those colors.
 
-Other herrings: empty drawers and cupboards, a child's drawing of the sun.
-`tests/clockmaker.test.ts` plays the intended route through the game's own
-rules and checks that the herrings do not open anything.
+Red herrings are quiet: nothing planted is always wrong. The Study clock just
+keeps the real time, the landscapes are only landscapes, and the attic has a
+child's drawing of a sun. `tests/clockmaker.test.ts` plays the route through the
+game's rules, checks no kind of puzzle repeats and the keys come by different
+routes, and that the locked floors stay shut until opened. Changing the house
+means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 ## Status: milestone 1 (core loop)
 
@@ -56,8 +64,9 @@ Done:
   right:
   - dials: one colored dial per bottle color, showing dots like dice; count
     the bottles of each color in the area
-  - clock: a small clock face with winding crowns; set it to the time the
-    stopped wall clock shows
+  - clock: a clock face; tap or drag on it to point a hand (near the rim the
+    long hand, nearer the middle the short one), or step them with the
+    crowns; set it to the time the stopped wall clock shows
   - picture wheels: roll each wheel to a picture; the paintings hung in one
     area, read left to right, give the order (nothing else hangs there)
   - keys: each key's bow has a shape (star, heart, ring...) that matches the
@@ -75,8 +84,8 @@ Done:
   once their lock is open. At most two of any furniture per area (shelves for
   bottles aside), and repeats use a different painted variant.
 - Looking closer is a zoom, not a pop-up: the room's frame zooms in on what
-  she clicked, and clicking a lock zooms in again onto the lock (dials,
-  clock, picture wheels, or a keyhole with her keys beside it). Back, Esc or
+  she clicked, and clicking a puzzle lock zooms in again onto the lock (dials,
+  clock, picture wheels). Back, Esc or
   clicking the wall steps out one level. Nothing scrolls.
 - Close-ups are scenes, not menus: drawers pull out and doors swing open to
   show the inside painted in the piece's own wood or steel, with shelves.
@@ -90,19 +99,25 @@ Done:
 - Game reducer (`src/core/state.ts`) and autosave (`src/save/saveService.ts`):
   checksum, backup, one writing tab (Web Locks, with a grace period so a
   reload never blocks itself).
-- UI: the game is one 16:10 frame filling the window, with nothing around it
-  and nothing to scroll: room view (no map or area names), hands-on close-ups
-  (`src/ui/CloseUp.tsx`), and a slim strip of what she carries along the
-  bottom of the frame (`src/ui/Inventory.tsx`); clicking a slot holds that
-  thing up large. Captions and messages run along the top. Reduced motion and
-  text size on the home screen. Phones play best sideways.
+- UI: the game is one frame filling the window, with nothing around it and
+  nothing to scroll: the room (16:10) on top and, under it, a band of what she
+  carries (`src/ui/Inventory.tsx`). Tap an item to take it in hand, then tap a
+  lock to try it; nothing applies itself. Notes and slides are held up large.
+  Captions run along the top of the room. The home screen is just the two game
+  tiles. Phones play best sideways.
+- Between floors (`src/ui/Passages.tsx`): hatches are a connector kind, drawn
+  as a trapdoor in the floor above and a hatch in the ceiling below with a
+  ladder (fixed, or one she brings: a `ladder` lock). The room slides up or
+  down when she climbs. A dumbwaiter is a container opened by its winch, with
+  the bottom of its shaft (`shaftOf`) showing the car until it is wound up.
+  The generator does not use these yet.
 - Furniture art from the Glitch set by Tiny Speck (CC0): 18 hand-painted SVGs
   in `public/art/glitch/`, mapped to object kinds in `src/ui/glitchArt.ts`.
   Each piece's drawers, doors and lock spot are defined there once and used by
   both the room view and the close-up. Locks (`src/ui/Locks.tsx`), paintings,
   notice boards and the counting props are drawn in code with matching brass
   and steel gradients. Credits: `src/assets/manifest.json`
-  (shown on the home screen).
+  (the art is CC0, so no on-screen credit is required).
 - Paintings of a room (`src/ui/AreaPicture.tsx`): a painting can show another
   area of the house, drawn with the same art as the room view, with some
   things open and every clock at one time. The same component draws the home

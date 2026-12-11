@@ -39,6 +39,7 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   whiteboard: { w: 180, h: 150, wall: true },
   'wall-shelf': { w: 180, h: 24, wall: true },
   'wall-panel': { w: 111, h: 140, wall: true },
+  dumbwaiter: { w: 170, h: 170, wall: true },
 };
 
 /** A painting of a whole room is larger than the small pictures. */
@@ -89,8 +90,14 @@ export function partBoxes(kind: ObjectKind, box: Box, count: number, variant = 0
   return Array.from({ length: count }, (_, i) => ({ x: b.x + b.w * 0.6, y: b.y + (b.h / count) * i, w: b.w * 0.35, h: b.h / count - 4 }));
 }
 
+/** A dumbwaiter's opening, left of its winch. */
+function hatchOf(b: Box): Box {
+  return { x: b.x + 14, y: b.y + 14, w: b.w - 84, h: b.h - 28 };
+}
+
 /** Where a container's door is, in a given box. */
 export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
+  if (kind === 'dumbwaiter') return hatchOf(box);
   const piece = pieceFor(kind, variant);
   const d = piece?.door;
   const b = piece ? fitRect(piece, box) : box;
@@ -215,7 +222,7 @@ function Daylight({ r }: { r: Box }) {
   );
 }
 
-export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket';
+export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder';
 
 export interface ArtProps {
   kind: ObjectKind;
@@ -247,6 +254,8 @@ export interface ArtProps {
   clockStyle?: 'ticking' | 'cracked';
   /** Paintings of a room: the canvas is left plain, the room is drawn over it. */
   scene?: boolean;
+  /** The bottom of a dumbwaiter's shaft: with its car still down here, or empty. */
+  shaft?: 'car' | 'empty';
 }
 
 const markColors = (marks?: KeypadMark[]) => (marks ?? []).flatMap((m) => (m && 'color' in m ? [m.color] : []));
@@ -282,18 +291,27 @@ function Scuffs({ b }: { b: Box }) {
   );
 }
 
-/** A ticking clock's second hand, set by the real clock, so it is in the same place in every view. */
-function SecondHand({ cx, cy, r }: { cx: number; cy: number; r: number }) {
-  const [sec, setSec] = useState(() => new Date().getSeconds());
+/**
+ * A working clock: it keeps the real time of day, second hand and all, so it
+ * reads the same in every view and is just a clock, not a planted answer.
+ */
+function LiveHands({ b }: { b: Box }) {
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const t = setInterval(() => setSec(new Date().getSeconds()), 1000);
+    const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
-  const a = ((sec * 6 - 90) * Math.PI) / 180;
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  const r = b.w / 2 - 8;
+  const a = ((now.getSeconds() * 6 - 90) * Math.PI) / 180;
   return (
+    <g>
+      <ClockHands b={b} time={{ hour: now.getHours(), minute: now.getMinutes() }} />
     <g stroke="#A63A24" stroke-linecap="round">
       <line x1={cx - Math.cos(a) * r * 0.15} y1={cy - Math.sin(a) * r * 0.15} x2={cx + Math.cos(a) * r * 0.82} y2={cy + Math.sin(a) * r * 0.82} stroke-width={Math.max(2, r * 0.05)} />
       <circle cx={cx} cy={cy} r={r * 0.06} fill="#A63A24" />
+    </g>
     </g>
   );
 }
@@ -423,7 +441,78 @@ function Cracks({ cx, cy, r }: { cx: number; cy: number; r: number }) {
   );
 }
 
-function FlatArt({ kind, box: b, motif, tilt, moved, time, clockStyle, scene }: ArtProps) {
+/**
+ * A dumbwaiter: a small opening in the wall with a wooden surround. Upstairs
+ * it has little doors and a winch beside it (a bare spindle until a handle is
+ * fitted); wound up, the doors stand open on the car. At the bottom of the
+ * shaft an iron grille keeps hands out, and the car can be seen through it.
+ */
+function Dumbwaiter({ b, open, shaft, lock }: { b: Box; open: boolean; shaft?: 'car' | 'empty'; lock: FixtureLook | null }) {
+  const h = hatchOf(b);
+  const s = b.w / 170;
+  const car = { x: h.x + 6 * s, y: h.y + h.h * 0.3, w: h.w - 12 * s, h: h.h * 0.7 - 4 * s };
+  return (
+    <g>
+      <rect x={b.x + 3} y={b.y + 4} width={b.w - 56} height={b.h} fill="#000" opacity="0.15" />
+      <rect x={b.x} y={b.y} width={b.w - 56} height={b.h} rx={4 * s} fill="#6B4426" stroke="#3A2810" stroke-width={3 * s} />
+      <rect x={b.x} y={b.y} width={b.w - 56} height={b.h} rx={4 * s} filter="url(#g-grain)" opacity="0.5" />
+      {shaft ? (
+        <g>
+          <Cavity r={h} inside={{ tone: '#3A332E' }} />
+          {/* Ropes run up into the dark. */}
+          {[0.3, 0.7].map((f) => <line key={f} x1={h.x + h.w * f} y1={h.y} x2={h.x + h.w * f} y2={shaft === 'car' ? car.y : h.y + h.h} stroke="#B9A57A" stroke-width={2.5 * s} />)}
+          {shaft === 'car' && (
+            <g>
+              <rect x={car.x} y={car.y} width={car.w} height={car.h} fill="#8A5E38" stroke="#43291A" stroke-width={2 * s} />
+              <rect x={car.x + car.w * 0.08} y={car.y + car.h * 0.12} width={car.w * 0.84} height={car.h * 0.76} fill="#4E3420" />
+              {/* Something brass glints inside the car. */}
+              <g transform={`translate(${car.x + car.w / 2} ${car.y + car.h * 0.68}) scale(${s * 0.7})`}>
+                <path d="M-14 0 H20" stroke="#4A3410" stroke-width="7" stroke-linecap="round" />
+                <path d="M-14 0 H20" stroke="url(#g-brass)" stroke-width="4" stroke-linecap="round" />
+                <circle cx="-22" cy="0" r="9" fill="url(#g-brass)" stroke="#4A3410" stroke-width="2" />
+                <path d="M12 2 v7 h4 v-7" stroke="#4A3410" stroke-width="2.5" fill="url(#g-brass)" />
+              </g>
+            </g>
+          )}
+          {/* The grille. */}
+          {Array.from({ length: 7 }, (_, i) => (
+            <line key={i} x1={h.x + (h.w * (i + 0.5)) / 7} y1={h.y} x2={h.x + (h.w * (i + 0.5)) / 7} y2={h.y + h.h} stroke="#2B3133" stroke-width={5 * s} />
+          ))}
+          <rect x={h.x} y={h.y + h.h * 0.45} width={h.w} height={6 * s} fill="#2B3133" />
+        </g>
+      ) : open ? (
+        <g>
+          <Cavity r={h} inside={{ tone: '#5C3A22' }} />
+          <rect x={car.x} y={h.y + h.h - 8 * s} width={car.w} height={8 * s} fill="#8A5E38" />
+          <rect x={h.x - h.w * 0.22} y={h.y} width={h.w * 0.22} height={h.h} fill="#7A4E2C" stroke="#3A2810" stroke-width={2 * s} />
+          <rect x={h.x + h.w} y={h.y} width={h.w * 0.22} height={h.h} fill="#7A4E2C" stroke="#3A2810" stroke-width={2 * s} />
+        </g>
+      ) : (
+        <g>
+          <rect x={h.x} y={h.y} width={h.w / 2} height={h.h} fill="#7A4E2C" stroke="#3A2810" stroke-width={2 * s} />
+          <rect x={h.x + h.w / 2} y={h.y} width={h.w / 2} height={h.h} fill="#7A4E2C" stroke="#3A2810" stroke-width={2 * s} />
+          <rect x={h.x + 8 * s} y={h.y + 8 * s} width={h.w / 2 - 16 * s} height={h.h - 16 * s} fill="none" stroke="#5A3A20" stroke-width={2 * s} />
+          <rect x={h.x + h.w / 2 + 8 * s} y={h.y + 8 * s} width={h.w / 2 - 16 * s} height={h.h - 16 * s} fill="none" stroke="#5A3A20" stroke-width={2 * s} />
+          <circle cx={h.x + h.w / 2 - 8 * s} cy={h.y + h.h / 2} r={4 * s} fill="url(#g-brass)" />
+          <circle cx={h.x + h.w / 2 + 8 * s} cy={h.y + h.h / 2} r={4 * s} fill="url(#g-brass)" />
+        </g>
+      )}
+      {!shaft && (
+        <g>
+          {/* The winch: a drum on the wall with the rope wound round it. */}
+          <line x1={b.x + b.w - 34} y1={b.y - 10 * s} x2={b.x + b.w - 34} y2={b.y + b.h + 10 * s} stroke="#B9A57A" stroke-width={2.5 * s} />
+          <circle cx={b.x + b.w - 34} cy={b.y + b.h / 2} r={24 * s} fill="url(#g-steel)" stroke={'#2B3133'} stroke-width={2.5 * s} />
+          <circle cx={b.x + b.w - 34} cy={b.y + b.h / 2} r={15 * s} fill="#C9B88E" stroke="#8A7D5E" stroke-width={2 * s} />
+          {lock === 'socket' && !open ? <Socket x={b.x + b.w - 34} y={b.y + b.h / 2} s={s * 1.2} /> : <HandleArt x={b.x + b.w - 34} y={b.y + b.h / 2} s={s * 1.3} angle={-40} />}
+        </g>
+      )}
+    </g>
+  );
+}
+
+function FlatArt(props: ArtProps) {
+  const { kind, box: b, motif, tilt, moved, time, clockStyle, scene } = props;
+  if (kind === 'dumbwaiter') return <Dumbwaiter b={b} open={props.open} shaft={props.shaft} lock={props.lock} />;
   const frame = { stroke: '#4A3410', 'stroke-width': 3 } as const;
   if (kind === 'clock') {
     return (
@@ -437,8 +526,7 @@ function FlatArt({ kind, box: b, motif, tilt, moved, time, clockStyle, scene }: 
           const r2 = b.w / 2 - (i % 3 ? 16 : 20);
           return <line key={i} x1={b.x + b.w / 2 + Math.cos(a) * r1} y1={b.y + b.h / 2 + Math.sin(a) * r1} x2={b.x + b.w / 2 + Math.cos(a) * r2} y2={b.y + b.h / 2 + Math.sin(a) * r2} stroke="#4A3410" stroke-width={i % 3 ? 1.5 : 3} />;
         })}
-        {time && <ClockHands b={b} time={time} />}
-        {clockStyle === 'ticking' && <SecondHand cx={b.x + b.w / 2} cy={b.y + b.h / 2} r={b.w / 2 - 8} />}
+        {clockStyle === 'ticking' ? <LiveHands b={b} /> : time && <ClockHands b={b} time={time} />}
         {clockStyle === 'cracked' && <Cracks cx={b.x + b.w / 2} cy={b.y + b.h / 2} r={b.w / 2 - 8} />}
       </g>
     );

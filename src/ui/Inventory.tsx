@@ -1,6 +1,7 @@
 // What she carries: a slim strip of slots along the bottom of the game frame,
-// on top of the room and of close-ups. Nothing is written in it. Clicking a
-// slot holds that thing up close, large, until she clicks again.
+// on top of the room and of close-ups. Nothing is written in it.
+// Tapping an item takes it in hand (tap again to put it away); then tapping a
+// lock tries that item on it. Notes and glass slides are held up large to look at.
 
 import { useEffect, useState } from 'preact/hooks';
 import type { Clue, ItemDef, Room, RoomState } from '../core/types';
@@ -54,7 +55,7 @@ function Art({ h }: { h: Held }) {
   return null;
 }
 
-export function Inventory({ room, rs }: { room: Room; rs: RoomState }) {
+export function Inventory({ room, rs, selected, onSelect }: { room: Room; rs: RoomState; selected: string | null; onSelect: (itemId: string | null) => void }) {
   const held = heldThings(room, rs);
   const [look, setLook] = useState<string | null>(null);
   const looking = held.find((h) => keyOf(h) === look);
@@ -76,7 +77,12 @@ export function Inventory({ room, rs }: { room: Room; rs: RoomState }) {
         <ul class="inventory" aria-label="What you are carrying">
           {held.map((h) => (
             <li key={keyOf(h)}>
-              <button class={`slot ${look === keyOf(h) ? 'held' : ''}`} aria-label={labelOf(h)} onClick={() => setLook(look === keyOf(h) ? null : keyOf(h))}>
+              <button
+                class={`slot ${look === keyOf(h) || (h.kind === 'item' && selected === h.item.id) ? 'held' : ''}`}
+                aria-label={labelOf(h)}
+                aria-pressed={h.kind === 'item' ? selected === h.item.id : undefined}
+                onClick={() => (h.kind === 'item' ? onSelect(h.item.id) : setLook(look === keyOf(h) ? null : keyOf(h)))}
+              >
                 <svg viewBox="-60 -40 120 80" aria-hidden="true">
                   <Art h={h} />
                 </svg>

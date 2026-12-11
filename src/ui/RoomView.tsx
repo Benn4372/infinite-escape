@@ -1,22 +1,24 @@
-import { exitsFrom, isConnectorOpen } from '../core/play';
 import type { GameAction } from '../core/state';
 import type { Room, RoomObject, RoomState } from '../core/types';
-import { artStateFor, doorFixture } from './artState';
+import { artStateFor } from './artState';
+import { ladderUp, passagesIn } from './Passages';
 import { ScenePainting } from './AreaPicture';
 import { Backdrop, schemeFor } from './Backdrop';
-import { WALKWAY_DOOR } from './glitchArt';
-import { boxFor, Doorway, ObjectArt, plaqueFor, propLine, type Box } from './ObjectArt';
+import { boxFor, ObjectArt, plaqueFor, propLine, type Box } from './ObjectArt';
 import { pickupSpots } from './pickups';
 import { ItemArt, NoteArt } from './Things';
 import { PROP_W, PropArt } from './Props';
 import { FLOOR_Y, LAB, slotCenter, STAGE_H, STAGE_W } from './theme';
 
+/** Where she came from into this area: through a side door, up a ladder or down one. */
+export type Arrival = 'none' | 'left' | 'right' | 'above' | 'below';
+
 interface Props {
   room: Room;
   rs: RoomState;
   dispatch: (a: GameAction) => void;
-  /** -1 when she arrived from the right, 1 from the left, 0 on entry. */
-  arrivedFrom: number;
+  /** Which way she came in, so the room slides in from that side. */
+  arrivedFrom: Arrival;
 }
 
 function activate(handler: () => void) {
@@ -86,29 +88,25 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
   const area = room.areas.find((a) => a.id === rs.currentArea);
   if (!area) return null;
   const objects = room.objects.filter((o) => o.areaId === area.id).sort((a, b) => a.slot - b.slot);
-  const exits = exitsFrom(room, area.id);
-  const anim = arrivedFrom === 0 ? 'enter' : arrivedFrom > 0 ? 'from-right' : 'from-left';
+  const passages = passagesIn(room, rs, area.id);
+  const anim = arrivedFrom === 'none' ? 'enter' : `from-${arrivedFrom}`;
 
   return (
     <svg class={`stage ${anim}`} key={area.id} viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} role="group" aria-label={`Room ${room.roomNumber}`}>
       {/* Wall, skirting and floor */}
-      <Backdrop id="room" scheme={schemeFor(room.roomNumber, area.column)} x={0} w={STAGE_W} floorY={FLOOR_Y} h={STAGE_H} />
+      <Backdrop id="room" scheme={schemeFor(room.roomNumber, area.column, area.floor)} x={0} w={STAGE_W} floorY={FLOOR_Y} h={STAGE_H} />
 
-      {exits.map(({ connector, to }) => {
-        const target = room.areas.find((a) => a.id === to);
-        if (!target) return null;
-        const right = target.column > area.column;
-        const open = isConnectorOpen(rs, connector);
-        const b: Box = { x: right ? STAGE_W - 140 : 10, y: FLOOR_Y - 300, w: 130, h: 300 };
+      {passages.map((p) => {
+        // Through an open way she just goes; a closed one is looked at closer first.
         const go = () =>
-          open
-            ? dispatch({ type: 'play', action: { type: 'move', areaId: to } })
-            : dispatch({ type: 'inspect', overlay: { kind: 'connector', connectorId: connector.id } });
-        const label = open ? `Open doorway on the ${right ? 'right' : 'left'}` : `Closed door on the ${right ? 'right' : 'left'}`;
+          p.open && (p.way !== 'up' || ladderUp(room, rs, p.connector))
+            ? dispatch({ type: 'play', action: { type: 'move', areaId: p.to } })
+            : dispatch({ type: 'inspect', overlay: { kind: 'connector', connectorId: p.connector.id } });
         return (
-          <g class="hotspot" tabIndex={0} role="button" aria-label={label} key={connector.id} {...activate(go)}>
-            <FocusRing b={b} />
-            <Doorway piece={WALKWAY_DOOR} b={b} open={open} right={right} fixture={doorFixture(room, connector.lockId)} />
+          <g class="hotspot" tabIndex={0} role="button" aria-label={p.label} key={p.connector.id} {...activate(go)}>
+            <FocusRing b={p.box} />
+            {p.art}
+            <rect x={p.box.x} y={p.box.y} width={p.box.w} height={p.box.h} fill="transparent" />
           </g>
         );
       })}
@@ -147,6 +145,14 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
           </g>
         );
       })}
+      {/* Below ground it is dim, lit from the trapdoor above. */}
+      {area.floor < 0 && <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="url(#cellar-dark)" pointer-events="none" />}
+      <defs>
+        <radialGradient id="cellar-dark" cx="0.3" cy="0.1" r="1.1">
+          <stop offset="0" stop-color="#000" stop-opacity="0.15" />
+          <stop offset="1" stop-color="#000" stop-opacity="0.6" />
+        </radialGradient>
+      </defs>
     </svg>
   );
 }

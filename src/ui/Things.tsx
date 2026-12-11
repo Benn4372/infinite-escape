@@ -27,14 +27,38 @@ export function ItemArt({ item, x, y, s = 1 }: { item: ItemDef; x: number; y: nu
     );
   }
   if (item.kind === 'handle') return <HandleArt x={x} y={y} s={1.3 * s} />;
-  const long = item.name.includes('long') ? 10 : 0;
+  if (item.kind === 'ladder') {
+    // A folding ladder, folded flat: two rails and their rungs.
+    return (
+      <g transform={t} aria-hidden="true">
+        {[-9, 9].map((dy) => (
+          <line key={dy} x1="-46" y1={dy} x2="46" y2={dy} stroke="#6B4426" stroke-width="6" stroke-linecap="round" />
+        ))}
+        {[-36, -18, 0, 18, 36].map((dx) => (
+          <line key={dx} x1={dx} y1="-9" x2={dx} y2="9" stroke="#8A6238" stroke-width="5" />
+        ))}
+        <circle cx="0" cy="-9" r="3" fill="url(#g-steel)" />
+        <circle cx="0" cy="9" r="3" fill="url(#g-steel)" />
+      </g>
+    );
+  }
+  // Keys differ by look: long or short, brass or iron. The look never says which lock.
+  const long = item.name.includes('long') ? 10 : item.name.includes('small') ? -8 : 0;
+  const metal = item.name.includes('iron') ? 'url(#g-steel)' : 'url(#g-brass)';
+  const edge = item.name.includes('iron') ? '#2B3133' : rim;
   return (
     <g transform={t} aria-hidden="true">
-      <path d={`M-12 0 H${26 + long}`} stroke={rim} stroke-width="8" stroke-linecap="round" />
-      <path d={`M-12 0 H${26 + long}`} stroke="url(#g-brass)" stroke-width="5" stroke-linecap="round" />
-      <path d={`M${14 + long} 2 v9 h5 v-9 M${22 + long} 2 v6`} stroke={rim} stroke-width="3" fill="url(#g-brass)" />
-      {/* The bow is the shape engraved on the lock this key opens. */}
-      {item.emblem ? <EmblemShape emblem={item.emblem} x={-26} y={0} r={15} fill="url(#g-brass)" stroke={rim} /> : <circle cx="-26" cy="0" r="12" fill="url(#g-brass)" stroke={rim} stroke-width="2" />}
+      <path d={`M-12 0 H${26 + long}`} stroke={edge} stroke-width="8" stroke-linecap="round" />
+      <path d={`M-12 0 H${26 + long}`} stroke={metal} stroke-width="5" stroke-linecap="round" />
+      <path d={`M${14 + long} 2 v9 h5 v-9 M${22 + long} 2 v6`} stroke={edge} stroke-width="3" fill={metal} />
+      {item.emblem ? (
+        <EmblemShape emblem={item.emblem} x={-26} y={0} r={15} fill={metal} stroke={edge} />
+      ) : (
+        <>
+          <circle cx="-26" cy="0" r="12" fill={metal} stroke={edge} stroke-width="2" />
+          <circle cx="-26" cy="0" r="4.5" fill="#F6F0DE" stroke={edge} stroke-width="1.5" />
+        </>
+      )}
     </g>
   );
 }

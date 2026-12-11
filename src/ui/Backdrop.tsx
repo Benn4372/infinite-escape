@@ -20,8 +20,9 @@ export const SCHEMES: Scheme[] = [
   { paper: ['#E3D6B4', '#C9B88E', '#F0E6CC'], pattern: 'sprig', wood: ['#4E5B4C', '#6A7A66', '#323C31'], floor: ['#7B5534', '#43301C', '#5A3D22'] },
 ];
 
-export function schemeFor(roomNumber: number, column: number): number {
-  return (roomNumber * 3 + column) % SCHEMES.length;
+/** Areas off the ground floor (a cellar, an attic) take a scheme apart from the rooms beside them. */
+export function schemeFor(roomNumber: number, column: number, floor = 0): number {
+  return (roomNumber * 3 + column + (floor === 0 ? 0 : 2)) % SCHEMES.length;
 }
 
 function PatternTile({ s, k }: { s: Scheme; k: number }) {

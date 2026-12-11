@@ -225,6 +225,30 @@ button:disabled {
   }
 }
 
+.stage.from-above {
+  animation: from-above 300ms ease-out;
+}
+
+.stage.from-below {
+  animation: from-below 300ms ease-out;
+}
+
+@keyframes from-above {
+  from {
+    transform: translateY(-14%);
+    opacity: 0.3;
+  }
+}
+
+@keyframes from-below {
+  from {
+    transform: translateY(14%);
+    opacity: 0.3;
+  }
+}
+
+.reduced-motion .stage.from-above,
+.reduced-motion .stage.from-below,
 .reduced-motion .stage.from-right,
 .reduced-motion .stage.from-left {
   animation: crossfade 150ms linear;
@@ -757,12 +781,29 @@ button.tile-restart:hover:not(:disabled) {
 
 .game-frame {
   position: relative;
-  width: min(100vw, 160dvh);
-  min-width: 0;
+  /* The room is 16:10 and the band under it 8% of the width: 0.705 of the width in all. */
+  width: min(100vw, 141dvh);
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.game-frame .stage-wrap {
+  position: relative;
+  width: 100%;
   aspect-ratio: 16 / 10;
   overflow: hidden;
   background: var(--wall);
-  container-type: inline-size;
+}
+
+/* Under the room: a dark wooden band holding what she carries. */
+.inventory-band {
+  height: 8cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(#3a2a1c, #241810);
+  border-top: 2px solid #120c07;
 }
 
 /* Lines of text over the frame: a dark band along the top, like subtitles. */
@@ -843,25 +884,18 @@ button.tile-restart:hover:not(:disabled) {
 
 /* What she carries: a strip of slots along the bottom of the frame. */
 .inventory {
-  position: absolute;
-  bottom: 1.2%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 4;
   display: flex;
   gap: 0.8cqw;
   margin: 0;
-  padding: 0.6cqw;
+  padding: 0;
   list-style: none;
-  background: rgba(31, 42, 44, 0.55);
-  border-radius: 1.2cqw;
   max-width: 96%;
 }
 
 .inventory .slot {
   display: block;
-  width: 7.5cqw;
-  height: 6cqw;
+  width: 8cqw;
+  height: 6.4cqw;
   min-width: 44px;
   min-height: 36px;
   padding: 2px;
@@ -876,6 +910,9 @@ button.tile-restart:hover:not(:disabled) {
 
 .inventory .slot.held {
   border-color: var(--accent);
+  border-width: 3px;
+  transform: translateY(-14%);
+  box-shadow: 0 4px 10px rgb(0 0 0 / 0.4);
 }
 
 .inventory .slot svg {

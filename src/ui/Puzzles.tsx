@@ -2,7 +2,7 @@
 // button: dials show dots, the clock has hands, the wheels show pictures. A
 // lock springs open the moment it is set right, as a real one would.
 
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { colorDef, MOTIFS } from '../core/markers';
 import type { CodeLock } from '../core/types';
 import { MotifIcon, Pips } from './Locks';
@@ -70,44 +70,73 @@ function DialPanel({ lock, onSolved }: PanelProps) {
   );
 }
 
-/** A clock face; the crowns on either side move the hour and minute hands. */
+/**
+ * A clock face. Touch or drag on it to point a hand there: near the rim moves
+ * the long hand (to the nearest five minutes), nearer the middle the short
+ * hand (to the nearest hour). The crowns on either side step the hands too,
+ * and work from the keyboard.
+ */
 function ClockPanel({ lock, onSolved }: PanelProps) {
   const start = lock.code === '1200' ? [6, 6] : [12, 0];
-  const { vals, turn } = useSettings(lock, start, ([h = 12, m = 0]) => `${h === 0 ? 12 : h}${String(m * 5).padStart(2, '0')}`, onSolved);
+  const { vals, turn, setVals } = useSettings(lock, start, ([h = 12, m = 0]) => `${h === 0 ? 12 : h}${String(m * 5).padStart(2, '0')}`, onSolved);
+  const svg = useRef<SVGSVGElement>(null);
+  const dragging = useRef<'hour' | 'minute' | null>(null);
   const h = vals[0] ?? 12;
   const m = vals[1] ?? 0;
   const cx = 200;
   const cy = 150;
   const ma = ((m * 30 - 90) * Math.PI) / 180;
   const ha = (((h % 12) * 30 + m * 2.5 - 90) * Math.PI) / 180;
-  const hourHand = () => turn(0, 12);
-  const minuteHand = () => turn(1, 12);
+  /** Where on the face the pointer is: its hour position (0-11) and distance from the middle. */
+  const at = (e: PointerEvent) => {
+    const el = svg.current;
+    const ctm = el?.getScreenCTM();
+    if (!el || !ctm) return null;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
+    const dx = p.x - cx;
+    const dy = p.y - cy;
+    const step = Math.round(((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 360) / 30) % 12;
+    return { step, d: Math.hypot(dx, dy) };
+  };
+  const point = (hand: 'hour' | 'minute', step: number) =>
+    setVals((v) => (hand === 'hour' ? [step === 0 ? 12 : step, v[1] ?? 0] : [v[0] ?? 12, step]));
+  const onDown = (e: PointerEvent) => {
+    const p = at(e);
+    if (!p || p.d > 120) return;
+    e.stopPropagation();
+    dragging.current = p.d > 62 ? 'minute' : 'hour';
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    point(dragging.current, p.step);
+  };
+  const onMove = (e: PointerEvent) => {
+    const p = dragging.current ? at(e) : null;
+    if (p && dragging.current) point(dragging.current, p.step);
+  };
+  const onUp = () => {
+    dragging.current = null;
+  };
   return (
-    <svg class="puzzle-svg" viewBox="0 0 400 300" role="group" aria-label="A clock face set into the lock">
+    <svg ref={svg} class="puzzle-svg" viewBox="0 0 400 300" role="group" aria-label="A clock face set into the lock">
       <circle cx={cx + 4} cy={cy + 6} r="128" fill="#000" opacity="0.2" />
       <circle cx={cx} cy={cy} r="128" fill="url(#g-brass)" stroke="#4A3410" stroke-width="3" />
-      <circle cx={cx} cy={cy} r="106" fill="#F6F0DE" stroke="#4A3410" stroke-width="2" />
-      {Array.from({ length: 12 }, (_, i) => {
-        const a = (i * Math.PI) / 6;
-        return <line key={i} x1={cx + Math.cos(a) * 96} y1={cy + Math.sin(a) * 96} x2={cx + Math.cos(a) * (i % 3 ? 86 : 78)} y2={cy + Math.sin(a) * (i % 3 ? 86 : 78)} stroke="#4A3410" stroke-width={i % 3 ? 2.5 : 5} />;
-      })}
-      <g {...press(hourHand)} aria-label="The short hand. Move it on an hour.">
-        <line x1={cx} y1={cy} x2={cx + Math.cos(ha) * 54} y2={cy + Math.sin(ha) * 54} stroke="transparent" stroke-width="30" />
-        <line x1={cx} y1={cy} x2={cx + Math.cos(ha) * 54} y2={cy + Math.sin(ha) * 54} stroke="#2B2118" stroke-width="9" stroke-linecap="round" />
+      <g style={{ cursor: 'pointer', touchAction: 'none' }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClick={(e) => e.stopPropagation()}>
+        <circle cx={cx} cy={cy} r="106" fill="#F6F0DE" stroke="#4A3410" stroke-width="2" />
+        {Array.from({ length: 12 }, (_, i) => {
+          const a = (i * Math.PI) / 6;
+          return <line key={i} x1={cx + Math.cos(a) * 96} y1={cy + Math.sin(a) * 96} x2={cx + Math.cos(a) * (i % 3 ? 86 : 78)} y2={cy + Math.sin(a) * (i % 3 ? 86 : 78)} stroke="#4A3410" stroke-width={i % 3 ? 2.5 : 5} />;
+        })}
+        <line x1={cx} y1={cy} x2={cx + Math.cos(ha) * 54} y2={cy + Math.sin(ha) * 54} stroke="#2B2118" stroke-width="9" stroke-linecap="round" pointer-events="none" />
+        <line x1={cx} y1={cy} x2={cx + Math.cos(ma) * 86} y2={cy + Math.sin(ma) * 86} stroke="#2B2118" stroke-width="5" stroke-linecap="round" pointer-events="none" />
+        <circle cx={cx} cy={cy} r="8" fill="#2B2118" pointer-events="none" />
       </g>
-      <g {...press(minuteHand)} aria-label="The long hand. Move it on five minutes.">
-        <line x1={cx} y1={cy} x2={cx + Math.cos(ma) * 86} y2={cy + Math.sin(ma) * 86} stroke="transparent" stroke-width="26" />
-        <line x1={cx} y1={cy} x2={cx + Math.cos(ma) * 86} y2={cy + Math.sin(ma) * 86} stroke="#2B2118" stroke-width="5" stroke-linecap="round" />
-      </g>
-      <circle cx={cx} cy={cy} r="8" fill="#2B2118" />
-      {/* Winding crowns: left turns the hours, right the minutes. */}
-      <g {...press(hourHand)} aria-label="Left crown. Turns the short hand.">
+      {/* Winding crowns: left steps the short hand, right the long hand. */}
+      <g {...press(() => turn(0, 12))} aria-label="Left crown. Moves the short hand on an hour.">
         <rect x="30" y={cy - 22} width="40" height="44" rx="8" fill="url(#g-brass-dark)" stroke="#4A3410" stroke-width="2" />
         {[0, 1, 2, 3].map((i) => (
           <line key={i} x1={38 + i * 8} y1={cy - 18} x2={38 + i * 8} y2={cy + 18} stroke="#4A3410" stroke-width="2" />
         ))}
       </g>
-      <g {...press(minuteHand)} aria-label="Right crown. Turns the long hand.">
+      <g {...press(() => turn(1, 12))} aria-label="Right crown. Moves the long hand on five minutes.">
         <rect x="330" y={cy - 22} width="40" height="44" rx="8" fill="url(#g-brass-dark)" stroke="#4A3410" stroke-width="2" />
         {[0, 1, 2, 3].map((i) => (
           <line key={i} x1={338 + i * 8} y1={cy - 18} x2={338 + i * 8} y2={cy + 18} stroke="#4A3410" stroke-width="2" />
