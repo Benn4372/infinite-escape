@@ -197,44 +197,6 @@ button:disabled {
   background: var(--wall);
 }
 
-/* Landscape phones: room on the left, inventory tray on the right. */
-@media (orientation: landscape) and (max-height: 600px) {
-  .app.playing {
-    display: grid;
-    grid-template-columns: auto minmax(200px, 1fr);
-    grid-template-rows: auto 1fr auto;
-    max-width: none;
-    padding: 6px 10px;
-    gap: 6px 10px;
-    min-height: 100dvh;
-  }
-  .app.playing .hud {
-    grid-column: 1 / -1;
-  }
-  .app.playing .stage-wrap {
-    grid-column: 1;
-    grid-row: 2 / 4;
-    width: calc((100dvh - 70px) * 1.6);
-    max-width: 70vw;
-    align-self: start;
-  }
-  .app.playing .tray {
-    grid-column: 2;
-    grid-row: 2;
-    grid-template-columns: 1fr;
-    align-content: start;
-    overflow: auto;
-  }
-  .app.playing .room-message {
-    grid-column: 2;
-    grid-row: 3;
-  }
-  .hud button {
-    min-height: 36px;
-    padding: 4px 10px;
-  }
-}
-
 .stage {
   width: 100%;
   height: 100%;
@@ -646,7 +608,7 @@ button.item.used {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  top: 0;
   margin: 0;
   padding: 0.4em 1em;
   background: rgba(31, 42, 44, 0.72);
@@ -667,7 +629,9 @@ button.item.used {
 }
 .lock-zoom .puzzle-svg {
   width: 86%;
-  height: 76%;
+  height: 70%;
+  /* Clear of the caption above and the carried things below. */
+  margin-bottom: 4%;
 }
 
 /* Home screen: one big picture tile per game, like a games portal. */
@@ -778,17 +742,185 @@ button.tile-restart:hover:not(:disabled) {
   transition: none;
 }
 
-/* A ticking clock's second hand goes round once a minute, in steps. */
-.clock-second {
-  animation: clock-tick 60s steps(60) infinite;
+/* Playing: the game is one frame filling the window, 16:10, with everything
+   inside it. No page scroll, no panels around it. */
+.app.playing {
+  max-width: none;
+  height: 100dvh;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
 }
 
-@keyframes clock-tick {
-  to {
-    transform: rotate(360deg);
+.game-frame {
+  position: relative;
+  width: min(100vw, 160dvh);
+  min-width: 0;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--wall);
+  container-type: inline-size;
+}
+
+/* Lines of text over the frame: a dark band along the top, like subtitles. */
+.frame-message,
+.closeup-caption {
+  padding: 0.45em 7.5em;
+  background: rgba(31, 42, 44, 0.72);
+  color: var(--light);
+  font-size: clamp(0.75rem, 1.9cqw, 1.1rem);
+  text-align: center;
+  pointer-events: none;
+}
+
+.frame-message {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: 0;
+  z-index: 3;
+  animation: message-fade 4s ease-in forwards;
+}
+
+@keyframes message-fade {
+  0%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }
 
-.reduced-motion .clock-second {
+.reduced-motion .frame-message {
   animation: none;
+}
+
+.frame-corner {
+  position: absolute;
+  top: 1.5%;
+  right: 1.2%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.frame-corner .timer {
+  color: var(--light);
+  background: rgba(31, 42, 44, 0.6);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: clamp(0.7rem, 1.6cqw, 0.95rem);
+}
+
+.frame-button,
+.closeup-back {
+  min-height: 34px;
+  padding: 2px 12px;
+  background: rgba(242, 239, 230, 0.92);
+  border: 2px solid var(--dark);
+  border-radius: 6px;
+  font-size: clamp(0.75rem, 1.7cqw, 1rem);
+}
+
+.frame-notice {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  margin: 0;
+  padding: 4px 12px;
+  background: var(--light);
+  border-left: 4px solid var(--dark);
+  font-size: clamp(0.7rem, 1.6cqw, 0.95rem);
+}
+
+/* What she carries: a strip of slots along the bottom of the frame. */
+.inventory {
+  position: absolute;
+  bottom: 1.2%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  gap: 0.8cqw;
+  margin: 0;
+  padding: 0.6cqw;
+  list-style: none;
+  background: rgba(31, 42, 44, 0.55);
+  border-radius: 1.2cqw;
+  max-width: 96%;
+}
+
+.inventory .slot {
+  display: block;
+  width: 7.5cqw;
+  height: 6cqw;
+  min-width: 44px;
+  min-height: 36px;
+  padding: 2px;
+  border: 2px solid rgba(242, 239, 230, 0.35);
+  border-radius: 0.8cqw;
+  background: rgba(242, 239, 230, 0.88);
+}
+
+.inventory .slot:hover:not(:disabled) {
+  background: var(--light);
+}
+
+.inventory .slot.held {
+  border-color: var(--accent);
+}
+
+.inventory .slot svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Holding something up close: large, over everything, until she clicks. */
+.examine {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(31, 42, 44, 0.7);
+  cursor: pointer;
+  animation: zoom-in 180ms ease-out;
+}
+
+.examine svg {
+  width: 70%;
+  height: 80%;
+}
+
+.reduced-motion .examine {
+  animation: crossfade 150ms linear;
+}
+
+/* Portrait phones get the whole room, small; a hint says sideways is bigger. */
+.turn-hint {
+  display: none;
+}
+
+@media (orientation: portrait) and (max-width: 700px) {
+  .app.playing {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .turn-hint {
+    display: block;
+    margin: 0;
+    color: var(--light);
+    opacity: 0.8;
+    font-size: 0.9rem;
+  }
 }

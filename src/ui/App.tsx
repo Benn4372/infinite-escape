@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import { emptyState, reduce, type GameAction, type GameState, type Mode, type Shelved } from '../core/state';
+import { emptyState, reduce, type Mode, type Shelved } from '../core/state';
 import type { Room } from '../core/types';
 import { generateRoom } from '../generator/generate';
 import { clockmakerHouse, HOUSE_TITLE } from '../levels/clockmaker';
 import { AreaPicture } from './AreaPicture';
 import { browserStorage, claimWriterLock, loadSave, SaveService } from '../save/saveService';
-import { ClueText, SlidePair } from './ClueView';
 import manifest from '../assets/manifest.json';
 import { CloseUp } from './CloseUp';
-import { ItemButtons } from './Items';
+import { Inventory } from './Inventory';
 import { RoomView } from './RoomView';
 import { STAGE_H, STAGE_W } from './theme';
 
@@ -62,33 +61,6 @@ function newSeed(): number {
   return (a[0] ?? 1) % 100000;
 }
 
-function Tray({ state, dispatch }: { state: GameState; dispatch: (a: GameAction) => void }) {
-  const { room, roomState: rs } = state;
-  if (!room || !rs) return null;
-  // Only notes she picked up. Things drawn in the room stay in the room: she has to go back and look.
-  const held = room.clues.filter((c) => rs.pickedUp.includes(c.id));
-  // Two glass slides held at once are laid one on the other.
-  const slides = held.filter((c) => c.kind === 'slide');
-  const pair = slides.length === 2 ? slides : null;
-  const notes = pair ? held.filter((c) => c.kind !== 'slide') : held;
-  return (
-    <section class="tray" aria-label="Inventory">
-      <div>
-        <h3>Items</h3>
-        <ItemButtons state={state} dispatch={dispatch} />
-      </div>
-      <div>
-        <h3>Notes</h3>
-        {held.length === 0 ? <p class="quiet">No notes picked up yet.</p> : (
-          <ul>
-            {pair?.[0] && pair[1] && <li key="pair"><SlidePair a={pair[0]} b={pair[1]} /></li>}
-            {notes.map((c) => <li key={c.id}><ClueText clue={c} room={room} /></li>)}
-          </ul>
-        )}
-      </div>
-    </section>
-  );
-}
 
 export function App() {
   const [state, dispatch] = useReducer(reduce, undefined, emptyState);
@@ -244,19 +216,26 @@ export function App() {
 
   return (
     <main class={`${rootClass} playing`} style={rootStyle}>
-      <header class="hud">
-        <button class="quiet-button" onClick={() => dispatch({ type: 'to-title' })}>Menu</button>
-        <span class="room-label">{house ? HOUSE_TITLE : `Room ${room.roomNumber}`}</span>
-        <span class="timer" aria-label="Time in this room">{formatTime(state.roomElapsedMs)}</span>
-      </header>
-      <div class="stage-wrap">
+      {/* The whole game is this one frame, as large as the window allows: nothing scrolls. */}
+      <div class="stage-wrap game-frame">
         <RoomView room={room} rs={rs} dispatch={dispatch} arrivedFrom={arrivedFrom} />
         {/* Looking closer happens in the same frame: the room zooms in on what she clicked. */}
         <CloseUp state={state} dispatch={dispatch} />
+        {!state.ui.overlay && state.ui.message && (
+          <p class="frame-message" aria-live="polite" key={state.ui.messageSeq}>
+            {state.ui.message}
+          </p>
+        )}
+        <div class="frame-corner">
+          <span class="timer" aria-label={`${house ? HOUSE_TITLE : `Room ${room.roomNumber}`}, time ${formatTime(state.roomElapsedMs)}`}>
+            {formatTime(state.roomElapsedMs)}
+          </span>
+          <button class="frame-button" onClick={() => dispatch({ type: 'to-title' })}>Menu</button>
+        </div>
+        <Inventory room={room} rs={rs} />
+        {notice && <p class="frame-notice">{notice}</p>}
       </div>
-      {!state.ui.overlay && <p class="message room-message" aria-live="polite">{state.ui.message}</p>}
-      <Tray state={state} dispatch={dispatch} />
-      {notice && <p class="notice">{notice}</p>}
+      <p class="turn-hint" aria-hidden="true">Turn your phone sideways for a bigger room.</p>
     </main>
   );
 }

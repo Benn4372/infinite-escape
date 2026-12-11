@@ -29,7 +29,8 @@ lines of clues meet at the front door, and none of them is arithmetic:
    padlocked cupboard (a screwdriver). A loose handle on the Parlour stove fits
    the bare spindle on the Workshop door.
 3. A second glass slide in the Parlour vase. One slide has pictures, the other
-   colored rings; held together they lie one on the other in the notes, and
+   colored rings; held together they lie one on the other in her carried
+   things, and
    each picture sits in a ring (the sun sits outside every ring). The front
    door's picture wheels are set in rings of the same colors. Red herring: three
    paintings in a row (boat, sun, bird).
@@ -89,9 +90,12 @@ Done:
 - Game reducer (`src/core/state.ts`) and autosave (`src/save/saveService.ts`):
   checksum, backup, one writing tab (Web Locks, with a grace period so a
   reload never blocks itself).
-- UI: room view (no map or area names), hands-on close-ups (`src/ui/CloseUp.tsx`), keypads,
-  item and notes tray, phone portrait and landscape layouts, reduced motion,
-  text size.
+- UI: the game is one 16:10 frame filling the window, with nothing around it
+  and nothing to scroll: room view (no map or area names), hands-on close-ups
+  (`src/ui/CloseUp.tsx`), and a slim strip of what she carries along the
+  bottom of the frame (`src/ui/Inventory.tsx`); clicking a slot holds that
+  thing up large. Captions and messages run along the top. Reduced motion and
+  text size on the home screen. Phones play best sideways.
 - Furniture art from the Glitch set by Tiny Speck (CC0): 18 hand-painted SVGs
   in `public/art/glitch/`, mapped to object kinds in `src/ui/glitchArt.ts`.
   Each piece's drawers, doors and lock spot are defined there once and used by

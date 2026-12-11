@@ -4,6 +4,7 @@
 // changes up close (a drawer pulled out, a door swung open, a painting lifted,
 // a cabinet slid aside) shows the same way from across the room.
 
+import { useEffect, useState } from 'preact/hooks';
 import { colorDef } from '../core/markers';
 import type { Emblem, Motif, ObjectKind, Scene } from '../core/types';
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
@@ -260,13 +261,39 @@ function lockArt(look: FixtureLook | null, x: number, y: number, s: number, embl
   return null;
 }
 
-/** Drag marks on the floor beside furniture that has been slid back and forth. */
+/**
+ * Drag marks: pale scratches gouged into the floor boards, sweeping out from
+ * under the furniture to the side it slides to. Drawn at the piece's own
+ * feet, so they show in the close-up as well as the room.
+ */
 function Scuffs({ b }: { b: Box }) {
-  const y = FLOOR_Y + 10;
+  const y = b.y + b.h;
+  const w = Math.max(3, b.w * 0.016);
+  const arcs = [0, 1, 2, 3].map((i) => {
+    const x0 = b.x + b.w * (0.12 + i * 0.08);
+    const y0 = y + w * (1.5 + i * 2.2);
+    return `M${x0} ${y0} q${b.w * 0.55} ${w * 2.5} ${b.w * (1.15 - i * 0.12)} ${-w * 0.5}`;
+  });
   return (
-    <g aria-hidden="true" fill="none" stroke="#2B2118" stroke-width="2.5" stroke-linecap="round" opacity="0.4">
-      <path d={`M${b.x + b.w * 0.15} ${y} q${b.w * 0.45} 14 ${b.w * 0.95} 2`} />
-      <path d={`M${b.x + b.w * 0.25} ${y + 9} q${b.w * 0.4} 12 ${b.w * 0.85} 1`} />
+    <g aria-hidden="true" fill="none" stroke-linecap="round">
+      {arcs.map((d) => <path key={`s${d}`} d={d} stroke="#2B1A0E" stroke-width={w * 1.6} opacity="0.35" transform={`translate(0 ${w * 0.6})`} />)}
+      {arcs.map((d) => <path key={d} d={d} stroke="#F1DDB4" stroke-width={w} opacity="0.85" />)}
+    </g>
+  );
+}
+
+/** A ticking clock's second hand, set by the real clock, so it is in the same place in every view. */
+function SecondHand({ cx, cy, r }: { cx: number; cy: number; r: number }) {
+  const [sec, setSec] = useState(() => new Date().getSeconds());
+  useEffect(() => {
+    const t = setInterval(() => setSec(new Date().getSeconds()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const a = ((sec * 6 - 90) * Math.PI) / 180;
+  return (
+    <g stroke="#A63A24" stroke-linecap="round">
+      <line x1={cx - Math.cos(a) * r * 0.15} y1={cy - Math.sin(a) * r * 0.15} x2={cx + Math.cos(a) * r * 0.82} y2={cy + Math.sin(a) * r * 0.82} stroke-width={Math.max(2, r * 0.05)} />
+      <circle cx={cx} cy={cy} r={r * 0.06} fill="#A63A24" />
     </g>
   );
 }
@@ -285,7 +312,7 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
       {scuff && <Scuffs b={b} />}
       {moved && scuff && <Cavity r={cubbyBox(kind, box, variant)} />}
       <g transform={`translate(${shift} 0)`}>
-        {!wall && <ellipse cx={b.x + b.w / 2} cy={FLOOR_Y + 4} rx={b.w * 0.5} ry="11" fill={LAB.dark} opacity="0.18" />}
+        {!wall && <ellipse cx={b.x + b.w / 2} cy={b.y + b.h + 4} rx={b.w * 0.5} ry={Math.max(6, b.w * 0.06)} fill={LAB.dark} opacity="0.18" />}
         <PieceImage piece={piece} r={b} />
         {/* Searched drawers are pulled out and shelves' books pulled forward, drawn from the art itself. */}
         {searched?.map((done, i) => {
@@ -294,7 +321,10 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
           const r = partBoxes(kind, box, searched.length, variant).at(i) as Box;
           if (kind === 'plant' || !f) return <Cavity key={i} r={r} round inside={insideOf(piece)} />;
           if (kind === 'specimen-tank') return <Cavity key={i} r={r} inside={{ tone: '#4A4542', metal: true }} />;
-          const drawer = kind === 'desk' || kind === 'workbench';
+          // A bookcase's shelves are already open: looking along them changes nothing. Only its drawer pulls out.
+          const shelf = kind === 'bookshelf' && i < searched.length - 1;
+          if (shelf) return null;
+          const drawer = kind === 'desk' || kind === 'workbench' || kind === 'bookshelf';
           const out = drawer ? 0.42 : 0.12;
           const grow = drawer ? 0.1 : 0.04;
           return (
@@ -408,9 +438,7 @@ function FlatArt({ kind, box: b, motif, tilt, moved, time, clockStyle, scene }: 
           return <line key={i} x1={b.x + b.w / 2 + Math.cos(a) * r1} y1={b.y + b.h / 2 + Math.sin(a) * r1} x2={b.x + b.w / 2 + Math.cos(a) * r2} y2={b.y + b.h / 2 + Math.sin(a) * r2} stroke="#4A3410" stroke-width={i % 3 ? 1.5 : 3} />;
         })}
         {time && <ClockHands b={b} time={time} />}
-        {clockStyle === 'ticking' && (
-          <line class="clock-second" x1={b.x + b.w / 2} y1={b.y + b.h / 2 + b.w * 0.08} x2={b.x + b.w / 2} y2={b.y + b.h / 2 - b.w * 0.4} stroke="#A63A24" stroke-width={Math.max(2, b.w * 0.03)} stroke-linecap="round" style={{ transformOrigin: `${b.x + b.w / 2}px ${b.y + b.h / 2}px` }} />
-        )}
+        {clockStyle === 'ticking' && <SecondHand cx={b.x + b.w / 2} cy={b.y + b.h / 2} r={b.w / 2 - 8} />}
         {clockStyle === 'cracked' && <Cracks cx={b.x + b.w / 2} cy={b.y + b.h / 2} r={b.w / 2 - 8} />}
       </g>
     );

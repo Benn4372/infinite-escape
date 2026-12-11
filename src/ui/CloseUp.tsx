@@ -22,7 +22,7 @@ import { ItemArt, NoteArt } from './Things';
 
 const W = 1000;
 const H = 625; // 16:10, the same shape as the room view
-const FLOOR = 560;
+const FLOOR = 530; // leaves the bottom strip for what she carries
 
 interface Props {
   state: GameState;
@@ -265,7 +265,7 @@ export function CloseUp({ state, dispatch }: Props) {
     const v = variantFor(room, o);
     // A painting of a room is shown big enough to make out what is in it.
     const b = o.scene
-      ? fitBox(o.kind, 840, 500, shapeOf(o))
+      ? fitBox(o.kind, 820, 470, shapeOf(o))
       : fitBox(o.kind, o.kind === 'wall-shelf' ? 700 : 560, o.kind === 'wall-shelf' ? 40 : o.kind === 'painting' ? 300 : 460);
     const moved = rs.moved.includes(o.id);
     const piece = pieceFor(o.kind, v);

@@ -28,7 +28,7 @@ export function pickupSpots(room: Room, rs: RoomState, o: RoomObject, box: Box):
     const parts = partBoxes(o.kind, box, o.parts, v);
     parts.forEach((r, p) => {
       if (!rs.searched.includes(partKey(o.id, p))) return;
-      const drawer = o.kind === 'desk' || o.kind === 'workbench';
+      const drawer = o.kind === 'desk' || o.kind === 'workbench' || (o.kind === 'bookshelf' && p === parts.length - 1);
       const pulled = drawer ? { ...r, y: r.y + r.h * 0.42 } : r;
       out.push(...row(o.hidden.filter((h) => h.part === p).map((h) => h.content.id).filter(here), pulled));
     });
