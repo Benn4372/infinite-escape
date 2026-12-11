@@ -2,6 +2,7 @@ import { exitsFrom, isConnectorOpen } from '../core/play';
 import type { GameAction } from '../core/state';
 import type { Room, RoomObject, RoomState } from '../core/types';
 import { artStateFor, doorFixture } from './artState';
+import { ScenePainting } from './AreaPicture';
 import { Backdrop, schemeFor } from './Backdrop';
 import { WALKWAY_DOOR } from './glitchArt';
 import { boxFor, Doorway, ObjectArt, plaqueFor, propLine, type Box } from './ObjectArt';
@@ -129,6 +130,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom }: Props) {
           >
             <FocusRing b={b} />
             <ObjectArt kind={o.kind} box={b} {...artStateFor(room, rs, o)} />
+            <ScenePainting room={room} o={o} b={b} />
             <SurfaceMarks o={o} b={b} rs={rs} />
             <RoomPickups room={room} rs={rs} o={o} b={b} />
             {props.map((p, i) => (

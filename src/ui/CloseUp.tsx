@@ -8,11 +8,12 @@ import { locksOn, objectById, partKey, type PlayAction } from '../core/play';
 import type { GameAction, GameState } from '../core/state';
 import type { CodeLock, Lock, ObjectKind, Room, RoomObject } from '../core/types';
 import { artStateFor, doorFixture, variantFor } from './artState';
+import { ScenePainting } from './AreaPicture';
 import { Backdrop, schemeFor } from './Backdrop';
 import { ClueSvg } from './ClueView';
 import { fitRect, pieceFor, WALKWAY_DOOR } from './glitchArt';
 import { PuzzlePanel } from './Puzzles';
-import { Doorway, lockPoint, loosePoint, ObjectArt, partBoxes, plaqueFor, SHAPES, type Box } from './ObjectArt';
+import { Doorway, lockPoint, loosePoint, ObjectArt, partBoxes, plaqueFor, shapeOf, SHAPES, type Box, type Shape } from './ObjectArt';
 import { pickupSpots } from './pickups';
 import { PropArt, PROP_W } from './Props';
 import { Keyhole, Padlock } from './Locks';
@@ -72,8 +73,8 @@ function hot(label: string, onClick: () => void) {
 }
 
 /** Fits an object's room proportions into the close-up frame. */
-function fitBox(kind: ObjectKind, maxW: number, maxH: number): Box {
-  const s = SHAPES[kind];
+function fitBox(kind: ObjectKind, maxW: number, maxH: number, shape: Shape = SHAPES[kind]): Box {
+  const s = shape;
   const k = Math.min(maxW / s.w, maxH / Math.max(s.h, 60));
   const w = s.w * k;
   const h = Math.max(s.h, kind === 'wall-shelf' ? 24 : s.h) * k;
@@ -111,7 +112,7 @@ function Pickups({ room, spots, play, shift }: { room: Room; spots: { id: string
         const clue = room.clues.find((c) => c.id === sp.id);
         const x = sp.x + shift;
         return (
-          <g key={sp.id} {...hot(item ? `Take the ${item.name}` : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
+          <g key={sp.id} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
             <rect x={x - 70} y={sp.y - 45} width="140" height="90" fill="transparent" />
             {item ? <ItemArt item={item} x={x} y={sp.y} s={1.2} /> : clue ? <NoteArt clue={clue} x={x} y={sp.y} s={1.2} /> : null}
           </g>
@@ -198,7 +199,9 @@ export function CloseUp({ state, dispatch }: Props) {
   if (!room || !rs || !ui.overlay || ui.overlay.kind === 'map') return null;
 
   const play = (action: PlayAction) => {
+    // A lock that has just been worked steps back to the object, so one Back returns to the room.
     setPicker(null);
+    setKeypad(null);
     dispatch({ type: 'play', action });
   };
 
@@ -255,12 +258,15 @@ export function CloseUp({ state, dispatch }: Props) {
     const o = objectById(room, ui.overlay.objectId);
     if (!o) return null;
     title = o.name.charAt(0).toUpperCase() + o.name.slice(1);
-    caption = DESCRIPTIONS[o.kind];
+    caption = o.caption ?? DESCRIPTIONS[o.kind];
     const locks = locksOn(room, o);
     hereLocks = locks;
     const art = artStateFor(room, rs, o);
     const v = variantFor(room, o);
-    const b = fitBox(o.kind, o.kind === 'wall-shelf' ? 700 : 560, o.kind === 'wall-shelf' ? 40 : o.kind === 'painting' ? 300 : 460);
+    // A painting of a room is shown big enough to make out what is in it.
+    const b = o.scene
+      ? fitBox(o.kind, 840, 500, shapeOf(o))
+      : fitBox(o.kind, o.kind === 'wall-shelf' ? 700 : 560, o.kind === 'wall-shelf' ? 40 : o.kind === 'painting' ? 300 : 460);
     const moved = rs.moved.includes(o.id);
     const piece = pieceFor(o.kind, v);
     const pr = piece ? fitRect(piece, b) : b;
@@ -268,6 +274,7 @@ export function CloseUp({ state, dispatch }: Props) {
     const shiftX = moved && o.scuff ? pr.w * 0.55 : 0;
 
     layers.push(<ObjectArt key="art" kind={o.kind} box={b} {...art} />);
+    if (o.scene) layers.push(<ScenePainting key="scene" room={room} o={o} b={b} />);
     layers.push(
       <g key="props" transform={`translate(${shiftX} 0)`}>
         <PropsOn room={room} o={o} b={b} line={o.kind === 'wall-shelf' ? b.y + b.h * 0.62 : b.y} />

@@ -669,3 +669,126 @@ button.item.used {
   width: 86%;
   height: 76%;
 }
+
+/* Home screen: one big picture tile per game, like a games portal. */
+.home {
+  color: var(--light);
+  gap: 18px;
+}
+
+.home-title {
+  font-size: 1.8rem;
+  text-align: center;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+  width: min(1000px, 100%);
+}
+
+.game-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+button.tile-face {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--light);
+  text-align: left;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+button.tile-face:hover:not(:disabled) {
+  background: var(--light);
+  transform: translateY(-4px) scale(1.015);
+  box-shadow: 0 12px 26px rgb(0 0 0 / 0.45);
+}
+
+.tile-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+}
+
+.tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 16px 14px;
+}
+
+.tile-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.tile-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--dark);
+  color: var(--light);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+button.tile-restart {
+  align-self: flex-end;
+  background: transparent;
+  color: var(--light);
+  border-color: transparent;
+  text-decoration: underline;
+}
+
+button.tile-restart:hover:not(:disabled) {
+  background: transparent;
+  opacity: 0.8;
+}
+
+.home-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  justify-content: center;
+}
+
+.home .credits {
+  max-width: 1000px;
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+.home .credits a {
+  color: var(--light);
+}
+
+.reduced-motion button.tile-face {
+  transition: none;
+}
+
+/* A ticking clock's second hand goes round once a minute, in steps. */
+.clock-second {
+  animation: clock-tick 60s steps(60) infinite;
+}
+
+@keyframes clock-tick {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.reduced-motion .clock-second {
+  animation: none;
+}

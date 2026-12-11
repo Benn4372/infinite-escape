@@ -4,7 +4,8 @@
 // changes up close (a drawer pulled out, a door swung open, a painting lifted,
 // a cabinet slid aside) shows the same way from across the room.
 
-import type { Emblem, Motif, ObjectKind } from '../core/types';
+import { colorDef } from '../core/markers';
+import type { Emblem, Motif, ObjectKind, Scene } from '../core/types';
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
 import { ClockLock, DialLock, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
 import { FLOOR_Y, LAB } from './theme';
@@ -39,6 +40,13 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   'wall-panel': { w: 111, h: 140, wall: true },
 };
 
+/** A painting of a whole room is larger than the small pictures. */
+export const SCENE_SHAPE: Shape = { w: 208, h: 150, wall: true };
+
+export function shapeOf(o: { kind: ObjectKind; scene?: Scene }): Shape {
+  return o.scene ? SCENE_SHAPE : SHAPES[o.kind];
+}
+
 const WALL_CENTER_Y = 330;
 const SHELF_Y = 470;
 
@@ -49,8 +57,8 @@ export interface Box {
   h: number;
 }
 
-export function boxFor(o: { kind: ObjectKind }, cx: number): Box {
-  const s = SHAPES[o.kind];
+export function boxFor(o: { kind: ObjectKind; scene?: Scene }, cx: number): Box {
+  const s = shapeOf(o);
   if (o.kind === 'wall-shelf') return { x: cx - s.w / 2, y: SHELF_Y, w: s.w, h: s.h };
   const y = s.wall ? WALL_CENTER_Y - s.h / 2 : FLOOR_Y - s.h;
   return { x: cx - s.w / 2, y, w: s.w, h: s.h };
@@ -234,12 +242,18 @@ export interface ArtProps {
   loose?: boolean;
   /** Clocks: the time they stopped at. */
   time?: { hour: number; minute: number };
+  /** Clocks: a moving second hand, or cracked glass. */
+  clockStyle?: 'ticking' | 'cracked';
+  /** Paintings of a room: the canvas is left plain, the room is drawn over it. */
+  scene?: boolean;
 }
 
+const markColors = (marks?: KeypadMark[]) => (marks ?? []).flatMap((m) => (m && 'color' in m ? [m.color] : []));
+
 function lockArt(look: FixtureLook | null, x: number, y: number, s: number, emblem?: Emblem, marks?: KeypadMark[]) {
-  if (look === 'dials') return <DialLock x={x} y={y} s={s * 1.2} colors={(marks ?? []).flatMap((m) => (m && 'color' in m ? [m.color] : []))} />;
+  if (look === 'dials') return <DialLock x={x} y={y} s={s * 1.2} colors={markColors(marks)} />;
   if (look === 'clockface') return <ClockLock x={x} y={y} s={s * 1.2} />;
-  if (look === 'wheels') return <WheelLock x={x} y={y} s={s * 1.2} n={marks?.length ?? 3} />;
+  if (look === 'wheels') return <WheelLock x={x} y={y} s={s * 1.2} n={marks?.length ?? 3} rings={markColors(marks)} />;
   if (look === 'keyhole') return <Keyhole x={x} y={y} s={s} emblem={emblem} />;
   if (look === 'padlock') return <Padlock x={x} y={y} s={s} emblem={emblem} />;
   if (look === 'socket') return <Socket x={x} y={y} s={s} />;
@@ -358,7 +372,28 @@ function ClockHands({ b, time }: { b: Box; time: { hour: number; minute: number 
 }
 
 /** Paintings, notices and the clock: drawn here, in warm painted tones. */
-function FlatArt({ kind, box: b, motif, tilt, moved, time }: ArtProps) {
+/** Cracks across a clock's glass, from a point near the rim. */
+function Cracks({ cx, cy, r }: { cx: number; cy: number; r: number }) {
+  const x = cx + r * 0.35;
+  const y = cy - r * 0.45;
+  const paths = [
+    `M${x} ${y} l${-r * 0.3} ${r * 0.28} l${-r * 0.12} ${r * 0.4} l${-r * 0.28} ${r * 0.2}`,
+    `M${x} ${y} l${r * 0.08} ${r * 0.42} l${r * 0.22} ${r * 0.2}`,
+    `M${x} ${y} l${-r * 0.45} ${-r * 0.06} l${-r * 0.2} ${-r * 0.16}`,
+    `M${x - r * 0.3} ${y + r * 0.28} l${-r * 0.32} ${-r * 0.04}`,
+  ];
+  // Dark lines with a pale edge read as cracks in glass on the cream face.
+  return (
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx={cx} cy={cy} r={r} fill="#9FB4B8" opacity="0.18" />
+      {paths.map((d) => <path key={d} d={d} stroke="#3A3530" stroke-width={Math.max(1.5, r * 0.05)} opacity="0.85" />)}
+      {paths.map((d) => <path key={`h${d}`} d={d} stroke="#FFFFFF" stroke-width={Math.max(0.6, r * 0.018)} transform={`translate(${r * 0.025} ${-r * 0.025})`} />)}
+      <circle cx={x} cy={y} r={r * 0.07} fill="#3A3530" opacity="0.85" />
+    </g>
+  );
+}
+
+function FlatArt({ kind, box: b, motif, tilt, moved, time, clockStyle, scene }: ArtProps) {
   const frame = { stroke: '#4A3410', 'stroke-width': 3 } as const;
   if (kind === 'clock') {
     return (
@@ -373,6 +408,10 @@ function FlatArt({ kind, box: b, motif, tilt, moved, time }: ArtProps) {
           return <line key={i} x1={b.x + b.w / 2 + Math.cos(a) * r1} y1={b.y + b.h / 2 + Math.sin(a) * r1} x2={b.x + b.w / 2 + Math.cos(a) * r2} y2={b.y + b.h / 2 + Math.sin(a) * r2} stroke="#4A3410" stroke-width={i % 3 ? 1.5 : 3} />;
         })}
         {time && <ClockHands b={b} time={time} />}
+        {clockStyle === 'ticking' && (
+          <line class="clock-second" x1={b.x + b.w / 2} y1={b.y + b.h / 2 + b.w * 0.08} x2={b.x + b.w / 2} y2={b.y + b.h / 2 - b.w * 0.4} stroke="#A63A24" stroke-width={Math.max(2, b.w * 0.03)} stroke-linecap="round" style={{ transformOrigin: `${b.x + b.w / 2}px ${b.y + b.h / 2}px` }} />
+        )}
+        {clockStyle === 'cracked' && <Cracks cx={b.x + b.w / 2} cy={b.y + b.h / 2} r={b.w / 2 - 8} />}
       </g>
     );
   }
@@ -388,7 +427,7 @@ function FlatArt({ kind, box: b, motif, tilt, moved, time }: ArtProps) {
           <rect x={b.x + 3} y={b.y + 4} width={b.w} height={b.h} fill="#000" opacity="0.15" />
           <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="url(#g-brass-dark)" {...frame} />
           <rect x={b.x + b.w * 0.07} y={b.y + b.h * 0.09} width={b.w * 0.86} height={b.h * 0.82} fill="#E9E2C8" />
-          {motif ? (
+          {scene ? null : motif ? (
             <MotifIcon motif={motif} x={cx} y={cy} r={Math.min(b.w, b.h) * 0.26} color="#5A4A33" />
           ) : (
             <path
@@ -407,6 +446,13 @@ function FlatArt({ kind, box: b, motif, tilt, moved, time }: ArtProps) {
       <rect x={b.x + 3} y={b.y + 4} width={b.w} height={b.h} fill="#000" opacity="0.15" />
       <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="3" fill={board ? '#33403A' : '#F3ECD6'} stroke={board ? '#5A3E1C' : '#B9A57A'} stroke-width={board ? 8 : 2} />
       {!board && <circle cx={b.x + b.w / 2} cy={b.y + 8} r="4" fill="url(#g-brass)" stroke="#4A3410" />}
+      {/* A child's drawing: a big crayon picture and a wobbly line of grass. */}
+      {!board && motif && (
+        <g>
+          <MotifIcon motif={motif} x={b.x + b.w / 2} y={b.y + b.h * 0.42} r={b.w * 0.26} color="#D9861C" />
+          <path d={`M${b.x + b.w * 0.1} ${b.y + b.h * 0.84} q${b.w * 0.1} -${b.h * 0.05} ${b.w * 0.2} 0 t${b.w * 0.2} 0 t${b.w * 0.2} 0 t${b.w * 0.2} 0`} fill="none" stroke={colorDef('green').hex} stroke-width={b.w * 0.03} stroke-linecap="round" />
+        </g>
+      )}
     </g>
   );
 }

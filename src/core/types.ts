@@ -73,7 +73,7 @@ export type PropColor = 'red' | 'blue' | 'green' | 'yellow';
 export type CodeScheme =
   | { type: 'count'; colors: PropColor[]; areaId: AreaId }
   /** Picture wheels: set them to the paintings hung in one area, left to right. Code digits are MOTIFS indices. */
-  | { type: 'picture'; motifs: Motif[]; areaId: AreaId }
+  | { type: 'picture'; motifs: Motif[]; areaId: AreaId; rings?: PropColor[] }
   | { type: 'clock'; clockId: ObjectId };
 
 export interface CodeLock {
@@ -103,7 +103,20 @@ export type Clue =
   /** The time a stopped clock shows. */
   | { id: ClueId; kind: 'time'; hour: number; minute: number }
   /** A number that feeds no lock. */
-  | { id: ClueId; kind: 'herring'; text: string };
+  | { id: ClueId; kind: 'herring'; text: string }
+  /**
+   * A glass slide. One carries pictures, the other colored rings at the same
+   * places: each alone says little, laid together each picture sits in a ring.
+   */
+  | { id: ClueId; kind: 'slide'; layer: 'pictures' | 'rings'; marks: SlideMark[] };
+
+/** One spot on a pair of glass slides: a picture, a ring, or both (when laid together). */
+export interface SlideMark {
+  x: number;
+  y: number;
+  motif?: Motif;
+  ring?: PropColor;
+}
 
 export type Content = { type: 'item'; id: ItemId } | { type: 'clue'; id: ClueId };
 
@@ -160,6 +173,19 @@ export interface RoomObject {
   secret?: Content[];
   /** A loose part sticking out (a handle that came off): visible, and picked up directly. */
   loose?: Content[];
+  /** Hand-made rooms: what the close-up says about it, in place of the kind's description. */
+  caption?: string;
+  /** Clocks: ticking (a moving second hand) or cracked glass and stopped. */
+  clockStyle?: 'ticking' | 'cracked';
+  /** Paintings of another area of the house, as it was at one moment. */
+  scene?: Scene;
+}
+
+/** A painting of an area: its own furniture, with some things open and every clock at one time. */
+export interface Scene {
+  areaId: AreaId;
+  open: ObjectId[];
+  time: { hour: number; minute: number };
 }
 
 /** A small colored item drawn on a holder object, for count puzzles. */

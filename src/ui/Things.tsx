@@ -1,7 +1,8 @@
 // Things she can pick up, drawn in the same painted style as the locks.
 // A key's bow is shaped like the emblem on the lock it opens: nothing is labelled.
 
-import type { Clue, ItemDef } from '../core/types';
+import { colorDef } from '../core/markers';
+import type { Clue, ItemDef, SlideMark } from '../core/types';
 import { EmblemShape, HandleArt, MotifIcon } from './Locks';
 
 const rim = '#4A3410';
@@ -38,8 +39,50 @@ export function ItemArt({ item, x, y, s = 1 }: { item: ItemDef; x: number; y: nu
   );
 }
 
+/**
+ * A glass slide, w by h, centred on (x, y). `layers` says what is etched on
+ * it: pictures, colored rings, or both when two slides are laid together.
+ * Each ring also carries its color's shape, so color is never the only cue.
+ */
+export function SlideArt({ marks, layers, x, y, w, h, top = false }: { marks: SlideMark[]; layers: ('pictures' | 'rings')[]; x: number; y: number; w: number; h: number; top?: boolean }) {
+  const x0 = x - w / 2;
+  const y0 = y - h / 2;
+  const r = h * 0.17;
+  return (
+    <g aria-hidden="true">
+      {/* A slide laid on top of another is clear glass: what is under it shows through. */}
+      {!top && <rect x={x0 + w * 0.02} y={y0 + h * 0.04} width={w} height={h} rx={h * 0.06} fill="#000" opacity="0.15" />}
+      <rect x={x0} y={y0} width={w} height={h} rx={h * 0.06} fill="#DDEEF0" fill-opacity={top ? 0.15 : 0.75} stroke="#7FA3A8" stroke-width={h * 0.025} />
+      <path d={`M${x0 + w * 0.06} ${y0 + h * 0.12} l${w * 0.18} 0 M${x0 + w * 0.06} ${y0 + h * 0.12} l0 ${h * 0.2}`} stroke="#FFFFFF" stroke-width={h * 0.025} stroke-linecap="round" opacity="0.9" />
+      {marks.map((m, i) => {
+        const cx = x0 + w * m.x;
+        const cy = y0 + h * m.y;
+        const ring = layers.includes('rings') && m.ring ? colorDef(m.ring) : null;
+        return (
+          <g key={i}>
+            {ring && <circle cx={cx} cy={cy} r={r * 1.25} fill="none" stroke={ring.hex} stroke-width={r * 0.22} />}
+            {ring && (
+              <text x={cx + r * 1.15} y={cy - r * 0.95} font-size={r * 0.7} text-anchor="middle" fill={ring.hex}>
+                {ring.glyph}
+              </text>
+            )}
+            {layers.includes('pictures') && m.motif && <MotifIcon motif={m.motif} x={cx} y={cy} r={r * 0.8} color="#2B3A3C" />}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
 /** A picture card or scrap of paper, lying where it was found. */
 export function NoteArt({ clue, x, y, s = 1 }: { clue: Clue; x: number; y: number; s?: number }) {
+  if (clue.kind === 'slide') {
+    return (
+      <g transform={`translate(${x} ${y}) scale(${s}) rotate(-4)`} aria-hidden="true">
+        <SlideArt marks={clue.marks} layers={[clue.layer]} x={0} y={0} w={78} h={50} />
+      </g>
+    );
+  }
   return (
     <g transform={`translate(${x} ${y}) scale(${s}) rotate(-4)`} aria-hidden="true">
       <rect x="-32" y="-23" width="64" height="46" rx="3" fill="#F6F0DE" stroke="#B9A57A" stroke-width="2" />

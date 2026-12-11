@@ -291,7 +291,7 @@ export function ClockLock({ x, y, s = 1 }: { x: number; y: number; s?: number })
 }
 
 /** A brass plate with a row of picture wheels: the painting lock. */
-export function WheelLock({ x, y, s = 1, n = 3 }: { x: number; y: number; s?: number; n?: number }) {
+export function WheelLock({ x, y, s = 1, n = 3, rings = [] }: { x: number; y: number; s?: number; n?: number; rings?: PropColor[] }) {
   const w = (n * 15 + 8) * s;
   return (
     <g aria-hidden="true">
@@ -301,7 +301,7 @@ export function WheelLock({ x, y, s = 1, n = 3 }: { x: number; y: number; s?: nu
         const wx = x - w / 2 + (4 + 15 * i) * s;
         return (
           <g key={i}>
-            <rect x={wx + 1 * s} y={y - 10 * s} width={13 * s} height={20 * s} rx={2 * s} fill="#E9E2C8" stroke={rim} stroke-width={0.8 * s} />
+            <rect x={wx + 1 * s} y={y - 10 * s} width={13 * s} height={20 * s} rx={2 * s} fill="#E9E2C8" stroke={rings[i] ? colorDef(rings[i]).hex : rim} stroke-width={(rings[i] ? 2.2 : 0.8) * s} />
             <MotifIcon motif={MOTIFS[(i * 3 + 1) % MOTIFS.length] ?? 'sun'} x={wx + 7.5 * s} y={y} r={4.5 * s} color="#5A4A33" />
           </g>
         );

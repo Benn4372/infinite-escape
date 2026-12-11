@@ -1,6 +1,7 @@
 // GameState and the single reducer: every change goes through `reduce`.
 
 import { generateRoom } from '../generator/generate';
+import { clockmakerHouse } from '../levels/clockmaker';
 import { applyAction, initialState, lockById, objectById, type PlayAction } from './play';
 import type { Content, RecentRoom, Room, RoomState } from './types';
 
@@ -18,8 +19,18 @@ export interface Stats {
   wrongAttempts: number;
 }
 
+/** The two games on the home screen: endless generated rooms, or the hand-made house. */
+export type Mode = 'infinite' | 'house';
+
+/** One game's progress, set aside while the other is played. */
+export type Shelved = Pick<GameState, 'screen' | 'runSeed' | 'roomNumber' | 'room' | 'roomState' | 'roomElapsedMs' | 'recentRooms' | 'stats'>;
+
 export interface GameState {
   screen: 'title' | 'room' | 'escaped';
+  /** Which game the fields below belong to. */
+  mode: Mode;
+  /** The other game's progress, so switching never loses it. */
+  shelf: Partial<Record<Mode, Shelved>>;
   runSeed: number | null;
   roomNumber: number;
   room: Room | null;
@@ -40,6 +51,10 @@ export interface GameState {
 
 export type GameAction =
   | { type: 'new-run'; runSeed: number }
+  /** From the home screen: resume that game where she left it, or start it. */
+  | { type: 'open-game'; mode: Mode; runSeed: number }
+  /** Start the house again from the front door. */
+  | { type: 'restart-house' }
   | { type: 'load'; state: GameState }
   | { type: 'to-title' }
   | { type: 'play'; action: PlayAction }
@@ -57,6 +72,8 @@ export const DEFAULT_SETTINGS: Settings = { sound: true, reducedMotion: false, t
 export function emptyState(): GameState {
   return {
     screen: 'title',
+    mode: 'infinite',
+    shelf: {},
     runSeed: null,
     roomNumber: 0,
     room: null,
@@ -70,7 +87,15 @@ export function emptyState(): GameState {
 }
 
 function enterRoom(state: GameState, runSeed: number, roomNumber: number, recent: RecentRoom[]): GameState {
-  const room = generateRoom(runSeed, roomNumber, recent);
+  return showRoom({ ...state, mode: 'infinite' }, generateRoom(runSeed, roomNumber, recent), runSeed, roomNumber, recent);
+}
+
+function enterHouse(state: GameState): GameState {
+  const room = clockmakerHouse();
+  return showRoom({ ...state, mode: 'house', stats: { roomsEscaped: 0, totalMs: 0, wrongAttempts: 0 } }, room, 0, room.roomNumber, []);
+}
+
+function showRoom(state: GameState, room: Room, runSeed: number, roomNumber: number, recent: RecentRoom[]): GameState {
   return {
     ...state,
     screen: 'room',
@@ -84,6 +109,22 @@ function enterRoom(state: GameState, runSeed: number, roomNumber: number, recent
   };
 }
 
+function shelve(state: GameState): Shelved {
+  const { screen, runSeed, roomNumber, room, roomState, roomElapsedMs, recentRooms, stats } = state;
+  return { screen, runSeed, roomNumber, room, roomState, roomElapsedMs, recentRooms, stats };
+}
+
+const NO_PROGRESS: Shelved = { screen: 'title', runSeed: null, roomNumber: 0, room: null, roomState: null, roomElapsedMs: 0, recentRooms: [], stats: { roomsEscaped: 0, totalMs: 0, wrongAttempts: 0 } };
+
+/** Puts the current game on the shelf and takes `mode`'s progress off it (or none). */
+function switchTo(state: GameState, mode: Mode): GameState {
+  if (state.mode === mode) return state;
+  const shelf = { ...state.shelf, [state.mode]: shelve(state) };
+  const saved = shelf[mode] ?? NO_PROGRESS;
+  delete shelf[mode];
+  return { ...state, ...saved, mode, shelf, ui: { ...state.ui, overlay: null } };
+}
+
 export function describeContent(room: Room, c: Content): string {
   if (c.type === 'item') {
     const name = room.items.find((i) => i.id === c.id)?.name;
@@ -94,6 +135,8 @@ export function describeContent(room: Room, c: Content): string {
   switch (clue?.kind) {
     case 'card':
       return 'a small picture card';
+    case 'slide':
+      return 'a glass slide';
     default:
       return 'a scrap of paper';
   }
@@ -152,8 +195,17 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
 
 export function reduce(state: GameState, action: GameAction): GameState {
   switch (action.type) {
-    case 'new-run':
-      return enterRoom({ ...emptyState(), settings: state.settings }, action.runSeed, 1, []);
+    case 'new-run': {
+      const s = switchTo(state, 'infinite');
+      return enterRoom({ ...emptyState(), settings: s.settings, shelf: s.shelf }, action.runSeed, 1, []);
+    }
+    case 'open-game': {
+      const s = switchTo(state, action.mode);
+      if (s.room && s.roomState) return { ...s, screen: s.roomState.escaped ? 'escaped' : 'room' };
+      return action.mode === 'house' ? enterHouse(s) : enterRoom({ ...s, stats: NO_PROGRESS.stats }, action.runSeed, 1, []);
+    }
+    case 'restart-house':
+      return enterHouse(switchTo(state, 'house'));
     case 'load':
       return action.state;
     case 'to-title':
@@ -201,10 +253,10 @@ export function reduce(state: GameState, action: GameAction): GameState {
     case 'select-item':
       return { ...state, ui: { ...state.ui, selectedItem: action.itemId === state.ui.selectedItem ? null : action.itemId } };
     case 'next-room':
-      if (state.runSeed === null) return state;
+      if (state.runSeed === null || state.mode !== 'infinite') return state;
       return enterRoom(state, state.runSeed, state.roomNumber + 1, state.recentRooms);
     case 'jump':
-      return enterRoom({ ...emptyState(), settings: state.settings }, action.runSeed, action.roomNumber, []);
+      return enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf }, action.runSeed, action.roomNumber, []);
     case 'tick':
       if (state.screen !== 'room') return state;
       return { ...state, roomElapsedMs: state.roomElapsedMs + action.ms };

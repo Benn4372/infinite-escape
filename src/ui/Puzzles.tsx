@@ -124,6 +124,8 @@ function WheelPanel({ lock, onSolved }: PanelProps) {
   const initial = Array.from({ length: n }, (_, i) => (i * 3 + 1) % MOTIFS.length);
   const { vals, turn } = useSettings(lock, initial, (v) => v.join(''), onSolved);
   const W = n * 120 + 40;
+  // Some wheel plates set each window in a colored ring, with the color's shape above it.
+  const rings = lock.scheme.type === 'picture' ? lock.scheme.rings : undefined;
   return (
     <svg class="puzzle-svg" viewBox={`0 0 ${W} 200`} role="group" aria-label="A brass plate with picture wheels">
       <rect x="4" y="4" width={W - 8} height="192" rx="12" fill="url(#g-brass)" stroke="#4A3410" stroke-width="3" />
@@ -133,12 +135,21 @@ function WheelPanel({ lock, onSolved }: PanelProps) {
         const above = MOTIFS[(v + MOTIFS.length - 1) % MOTIFS.length] ?? 'sun';
         const below = MOTIFS[(v + 1) % MOTIFS.length] ?? 'sun';
         return (
-          <g key={i} {...press(() => turn(i, MOTIFS.length))} aria-label={`Wheel ${i + 1}, showing a ${motif}. Roll it.`}>
+          <g key={i} {...press(() => turn(i, MOTIFS.length))} aria-label={`${rings?.[i] ? `Wheel in a ${rings[i]} ring` : `Wheel ${i + 1}`}, showing a ${motif}. Roll it.`}>
             <rect x={x} y="18" width="100" height="164" rx="10" fill="#C9BE9C" stroke="#4A3410" stroke-width="2" />
             <MotifIcon motif={above} x={x + 50} y={40} r={14} color="#8A7D5E" />
             <MotifIcon motif={below} x={x + 50} y={160} r={14} color="#8A7D5E" />
             <rect x={x + 4} y="58" width="92" height="84" rx="6" fill="#F6F0DE" stroke="#4A3410" stroke-width="2.5" />
             <MotifIcon motif={motif} x={x + 50} y={100} r={30} color="#3A2E1E" />
+            {rings?.[i] && (
+              <>
+                <circle cx={x + 50} cy={100} r={47} fill="none" stroke={colorDef(rings[i]).hex} stroke-width="9" />
+                <circle cx={x + 50} cy={100} r={52} fill="none" stroke="#4A3410" stroke-width="1.5" />
+                <text x={x + 88} y={66} text-anchor="middle" font-size="20" fill={colorDef(rings[i]).hex} stroke="#F6F0DE" stroke-width="3" paint-order="stroke">
+                  {colorDef(rings[i]).glyph}
+                </text>
+              </>
+            )}
             <rect x={x} y="18" width="100" height="40" rx="10" fill="#000" opacity="0.18" />
             <rect x={x} y="142" width="100" height="40" rx="10" fill="#000" opacity="0.18" />
           </g>

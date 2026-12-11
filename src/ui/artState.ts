@@ -10,7 +10,7 @@ export function keypadMarks(lock: Lock): KeypadMark[] {
   if (lock.kind !== 'code') return [];
   const s = lock.scheme;
   if (s.type === 'count') return s.colors.map((color) => ({ color }));
-  if (s.type === 'picture') return s.motifs.map((motif) => ({ motif }));
+  if (s.type === 'picture') return s.rings ? s.rings.map((color) => ({ color })) : s.motifs.map((motif) => ({ motif }));
   return [{ clock: true }];
 }
 
@@ -57,5 +57,7 @@ export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtP
     moved: rs.moved.includes(o.id),
     loose: !!o.loose?.some((c) => rs.revealed.includes(c.id)),
     time: timeClue?.kind === 'time' ? { hour: timeClue.hour, minute: timeClue.minute } : undefined,
+    clockStyle: o.clockStyle,
+    scene: !!o.scene,
   };
 }

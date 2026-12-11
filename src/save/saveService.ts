@@ -10,6 +10,7 @@ import { initialState } from '../core/play';
 import { hashString } from '../core/rng';
 import { emptyState, type GameState } from '../core/state';
 import { generateRoom } from '../generator/generate';
+import { clockmakerHouse } from '../levels/clockmaker';
 
 export const SAVE_KEY = 'infinite-escape.v1.save';
 export const BACKUP_KEY = 'infinite-escape.v1.backup';
@@ -43,11 +44,12 @@ export function encodeSave(state: GameState, now: number): string {
 function regenerate(save: SaveData, schema: number): SaveData {
   const s = save.state;
   if (s.runSeed === null || !s.room) return { ...save, schema };
-  const room = generateRoom(s.runSeed, s.roomNumber, s.recentRooms);
+  const room = s.mode === 'house' ? clockmakerHouse() : generateRoom(s.runSeed, s.roomNumber, s.recentRooms);
   return {
     ...save,
     schema,
-    state: { ...s, screen: s.screen === 'title' ? 'title' : 'room', room, roomState: initialState(room), roomElapsedMs: 0 },
+    // The other game's shelved room was built for the old model too: it starts fresh.
+    state: { ...s, shelf: {}, screen: s.screen === 'title' ? 'title' : 'room', room, roomState: initialState(room), roomElapsedMs: 0 },
   };
 }
 
@@ -141,7 +143,7 @@ export class SaveService {
   }
 
   schedule(state: GameState): void {
-    if (!this.storage || state.runSeed === null) return;
+    if (!this.storage || (state.runSeed === null && !Object.keys(state.shelf).length)) return;
     // Keep the latest state even while read-only, so it is written once the lock arrives.
     this.pending = state;
     if (!this.writable || this.timer) return;

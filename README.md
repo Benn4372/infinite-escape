@@ -1,12 +1,44 @@
 # Infinite Escape
 
-A browser point-and-click escape room that generates a new, fair room every
-time you escape. Built as a gift; runs entirely in the browser with no server.
+A browser point-and-click escape room game. Built as a gift; runs entirely in
+the browser with no server. The home screen offers two games as picture tiles,
+each showing its first screen:
+
+- **The Clockmaker's House**: one hand-made room in three parts, about ten
+  minutes.
+- **Infinite**: a new, fair, generated room every time you escape.
+
+Each game keeps its own progress in the one save, so switching between them
+loses nothing.
 
 Design docs (the source of truth for decisions):
 
 - Technical design doc: https://claude.ai/artifact/FBrcbsyabURQjpZn9dd2T6
 - Visual design doc: https://claude.ai/artifact/Pok1NZyUm5dft55JFvKecH
+
+## The Clockmaker's House
+
+`src/levels/clockmaker.ts`. Parlour (start, front door), Study, Workshop. Four
+lines of clues meet at the front door, and none of them is arithmetic:
+
+1. A painting in the Parlour shows the Study as it once was: strongbox open,
+   both clocks at 4:15. The Study's real clocks (one ticking at 10:05, one
+   cracked and stopped at 12:00) are red herrings. The strongbox's clock lock
+   opens at 4:15 and holds a glass slide.
+2. Drag marks beside the Study bookcase: behind it, an iron key for the
+   padlocked cupboard (a screwdriver). A loose handle on the Parlour stove fits
+   the bare spindle on the Workshop door.
+3. A second glass slide in the Parlour vase. One slide has pictures, the other
+   colored rings; held together they lie one on the other in the notes, and
+   each picture sits in a ring (the sun sits outside every ring). The front
+   door's picture wheels are set in rings of the same colors. Red herring: three
+   paintings in a row (boat, sun, bird).
+4. Screwdriver on the Workshop wall cabinet (a crowbar), crowbar on the nailed
+   barrel (the front door key).
+
+Other herrings: empty drawers and cupboards, a child's drawing of the sun.
+`tests/clockmaker.test.ts` plays the intended route through the game's own
+rules and checks that the herrings do not open anything.
 
 ## Status: milestone 1 (core loop)
 
@@ -66,7 +98,11 @@ Done:
   both the room view and the close-up. Locks (`src/ui/Locks.tsx`), paintings,
   notice boards and the counting props are drawn in code with matching brass
   and steel gradients. Credits: `src/assets/manifest.json`
-  (shown on the title screen).
+  (shown on the home screen).
+- Paintings of a room (`src/ui/AreaPicture.tsx`): a painting can show another
+  area of the house, drawn with the same art as the room view, with some
+  things open and every clock at one time. The same component draws the home
+  screen's tiles.
 - Dev-only page `artcheck.html` (with `npm run dev`) shows every piece closed
   and opened with its areas outlined, for lining them up with the art.
 
@@ -128,13 +164,14 @@ Pages to "GitHub Actions" as the source.
 ```
 src/core/       rng.ts (seeded PRNG), types.ts, play.ts (room rules), state.ts (reducer), markers.ts
 src/generator/  generate.ts, solver.ts, params.ts (difficulty table)
+src/levels/     hand-made rooms (clockmaker.ts)
 src/mechanics/  registry with the version each mechanic was introduced in
 src/save/       saveService.ts
-src/ui/         App, RoomView, Overlay, ObjectArt, ClueView, theme, styles.css
-tests/          fuzz, generator (determinism and mutation), state and save, theme contrast
+src/ui/         App (home screen), RoomView, CloseUp, Puzzles, AreaPicture, ObjectArt, ClueView, theme, styles.css
+tests/          fuzz, generator (determinism and mutation), state and save, clockmaker, theme contrast
 ```
 
-`core`, `generator` and `mechanics` import nothing from `ui`, so they run in
+`core`, `generator`, `levels` and `mechanics` import nothing from `ui`, so they run in
 Node for tests.
 
 ## Determinism rules
