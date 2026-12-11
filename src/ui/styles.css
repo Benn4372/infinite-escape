@@ -204,11 +204,11 @@ button:disabled {
 }
 
 .stage.from-right {
-  animation: from-right 250ms ease-out;
+  animation: from-right 450ms ease-out;
 }
 
 .stage.from-left {
-  animation: from-left 250ms ease-out;
+  animation: from-left 450ms ease-out;
 }
 
 @keyframes from-right {
@@ -226,11 +226,11 @@ button:disabled {
 }
 
 .stage.from-above {
-  animation: from-above 300ms ease-out;
+  animation: from-above 520ms ease-out;
 }
 
 .stage.from-below {
-  animation: from-below 300ms ease-out;
+  animation: from-below 520ms ease-out;
 }
 
 @keyframes from-above {
@@ -965,11 +965,11 @@ button.tile-restart:hover:not(:disabled) {
 /* Things opening: each starts where it was (closed, down, in) and moves to
    where it is drawn. The start is set per piece in --from. */
 .anim-swing {
-  animation: anim-from 560ms cubic-bezier(0.3, 0, 0.2, 1);
+  animation: anim-from 900ms cubic-bezier(0.3, 0, 0.2, 1);
 }
 
 .anim-slide {
-  animation: anim-from 520ms cubic-bezier(0.3, 0, 0.2, 1);
+  animation: anim-from 850ms cubic-bezier(0.3, 0, 0.2, 1);
 }
 
 @keyframes anim-from {
@@ -980,7 +980,7 @@ button.tile-restart:hover:not(:disabled) {
 
 /* A lock opening, before what it held moves. */
 .fx {
-  animation-duration: 750ms;
+  animation-duration: 1150ms;
   animation-fill-mode: forwards;
   animation-timing-function: ease-in-out;
   pointer-events: none;
@@ -988,6 +988,13 @@ button.tile-restart:hover:not(:disabled) {
 
 .fx-drop {
   animation-name: fx-drop;
+}
+
+/* Screws and nails go one after another, so each is quicker and the last
+   still finishes inside the lock's moment. */
+.fx-screw,
+.fx-nail {
+  animation-duration: 900ms;
 }
 
 @keyframes fx-drop {

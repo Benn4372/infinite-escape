@@ -84,7 +84,8 @@ Done:
   once their lock is open. At most two of any furniture per area (shelves for
   bottles aside), and repeats use a different painted variant.
 - Looking closer is a camera move into the room itself (`src/ui/motion.tsx`,
-  `src/ui/CloseUp.tsx`): the view glides onto what she clicked, so a painting's
+  `src/ui/CloseUp.tsx`): over about 0.85 s the view flies in a straight line
+  onto what she clicked, zooming evenly as it goes, so a painting's
   close-up is all wall, a trapdoor's is floor, and neighbours show at the
   edges. The close-up only adds targets on top of the room. Clicking a puzzle
   lock opens its panel over the view (dials, clock, picture wheels). Back,

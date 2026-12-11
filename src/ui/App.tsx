@@ -94,7 +94,7 @@ function Stage({ state, rs: real, room, dispatch, arrivedFrom, reduced }: { stat
 }
 
 /** How long the room stays on screen after the last lock, so she sees the door open. */
-const DOOR_OPEN_MS = 1900;
+const DOOR_OPEN_MS = 2700;
 
 export function App() {
   const [state, dispatch] = useReducer(reduce, undefined, emptyState);

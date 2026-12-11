@@ -16,9 +16,9 @@ import { slotCenter, STAGE_H, STAGE_W } from './theme';
 export const FULL: Box = { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
 
 /** How long a lock's own animation plays before what it held moves. */
-const UNLOCK_MS = 750;
+const UNLOCK_MS = 1150;
 /** How long newly opened things keep their opening animation class. */
-const FRESH_MS = 1100;
+const FRESH_MS = 1500;
 
 /**
  * Where the camera goes to look at a box: the box with some room around it,
@@ -44,51 +44,81 @@ export function cameraFor(b: Box, pad = 1.5): Box {
 
 const same = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
+/** How long the camera takes to fly in or out. */
+const CAMERA_MS = 850;
+
 /** The CSS transform that shows `cam` while the svg still shows the whole stage. */
 function transformFor(cam: Box): string {
   const k = STAGE_W / cam.w;
   return `scale(${k}) translate(${(-cam.x / STAGE_W) * 100}%, ${(-cam.y / STAGE_H) * 100}%)`;
 }
 
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+/**
+ * The camera part way from one view to another. The middle of the view runs
+ * along a straight line, and the zoom changes evenly (by ratio, not by size),
+ * so it reads as one smooth move straight in rather than a slide then a zoom.
+ */
+export function between(a: Box, b: Box, t: number): Box {
+  const cx = a.x + a.w / 2 + (b.x + b.w / 2 - a.x - a.w / 2) * t;
+  const cy = a.y + a.h / 2 + (b.y + b.h / 2 - a.y - a.h / 2) * t;
+  const w = a.w * Math.pow(b.w / a.w, t);
+  const h = w / 1.6;
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+
 /**
  * The camera. Settled, the svg's viewBox is the camera, so everything is drawn
- * crisp at that size. Moving, the svg shows the whole stage and a CSS transform
- * glides from one camera to the next; at the end the viewBox takes over.
+ * crisp at that size. Moving, the svg shows the whole stage and a CSS transform,
+ * set every frame, flies from one camera to the next; at the end the viewBox
+ * takes over.
  */
 export function useCamera(svg: RefObject<SVGSVGElement | null>, target: Box, reduced: boolean): Box {
   const [cam, setCam] = useState<Box>(target);
   const [move, setMove] = useState<{ from: Box; to: Box } | null>(null);
+  /** Where the camera is right now, so a new move can start from mid-flight. */
+  const now = useRef<Box>(target);
   useEffect(() => {
     if (same(target, move ? move.to : cam)) return;
     if (reduced) {
       setMove(null);
       setCam(target);
-    } else setMove({ from: move ? move.to : cam, to: target });
+      now.current = target;
+    } else setMove({ from: move ? now.current : cam, to: target });
   }, [target.x, target.y, target.w, target.h, reduced]);
   useLayoutEffect(() => {
     const el = svg.current;
     if (!move || !el) return;
     el.style.transformOrigin = '0 0';
-    el.style.transition = 'none';
-    el.style.transform = transformFor(move.from);
-    void el.getBoundingClientRect();
-    el.style.transition = 'transform 480ms cubic-bezier(0.45, 0, 0.2, 1)';
-    el.style.transform = transformFor(move.to);
+    el.style.willChange = 'transform';
+    const t0 = performance.now();
+    let frame = 0;
     let done = false;
     const finish = () => {
       if (done) return;
       done = true;
-      el.style.transition = 'none';
+      cancelAnimationFrame(frame);
       el.style.transform = '';
+      el.style.willChange = '';
+      now.current = move.to;
       setCam(move.to);
       setMove(null);
     };
-    // transitionend does not come if the page is hidden: a timer finishes the move anyway.
-    const t = setTimeout(finish, 560);
-    el.addEventListener('transitionend', finish, { once: true });
+    const step = () => {
+      const t = Math.min(1, (performance.now() - t0) / CAMERA_MS);
+      now.current = between(move.from, move.to, ease(t));
+      el.style.transform = transformFor(now.current);
+      if (t < 1) frame = requestAnimationFrame(step);
+      else finish();
+    };
+    step();
+    // Frames do not come while the page is hidden: a timer finishes the move anyway.
+    const timer = setTimeout(finish, CAMERA_MS + 150);
     return () => {
-      clearTimeout(t);
-      el.removeEventListener('transitionend', finish);
+      done = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
     };
   }, [move]);
   return move ? FULL : cam;
