@@ -22,7 +22,8 @@ export function doorFixture(room: Room, lockId: string | undefined): DoorFixture
 }
 
 export function lookOf(lock: Lock): FixtureLook {
-  return lock.kind === 'code' ? 'keypad' : lock.fixture;
+  if (lock.kind === 'item') return lock.fixture;
+  return lock.scheme.type === 'count' ? 'dials' : lock.scheme.type === 'clock' ? 'clockface' : 'wheels';
 }
 
 /**

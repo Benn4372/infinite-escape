@@ -3,7 +3,7 @@
 // in <PaintDefs/>, rendered once per page.
 
 import type { Emblem, Motif, PropColor } from '../core/types';
-import { colorDef } from '../core/markers';
+import { colorDef, MOTIFS } from '../core/markers';
 
 export function PaintDefs() {
   return (
@@ -28,6 +28,26 @@ export function PaintDefs() {
           <stop offset="0.5" stop-color="#C9CED0" />
           <stop offset="1" stop-color="#6E777A" />
         </radialGradient>
+        <linearGradient id="g-in-top" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#000" stop-opacity="0.6" />
+          <stop offset="0.3" stop-color="#000" stop-opacity="0.12" />
+          <stop offset="1" stop-color="#000" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="g-in-side" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#000" stop-opacity="0.45" />
+          <stop offset="0.14" stop-color="#000" stop-opacity="0" />
+          <stop offset="0.86" stop-color="#000" stop-opacity="0" />
+          <stop offset="1" stop-color="#000" stop-opacity="0.45" />
+        </linearGradient>
+        <linearGradient id="g-daylight" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#FFF6D8" />
+          <stop offset="0.6" stop-color="#F4D58A" />
+          <stop offset="1" stop-color="#C9A86A" />
+        </linearGradient>
+        <filter id="g-grain" x="0" y="0" width="1" height="1">
+          <feTurbulence type="fractalNoise" baseFrequency="0.35 0.015" numOctaves="2" seed="5" />
+          <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.1 0 0 0 -0.42" />
+        </filter>
         <radialGradient id="g-hole" cx="0.5" cy="0.4" r="0.6">
           <stop offset="0" stop-color="#3A2A17" />
           <stop offset="1" stop-color="#0E0904" />
@@ -79,7 +99,7 @@ export function MotifIcon({ motif, x, y, r, color = '#2B2118' }: { motif: Motif;
         </g>
       );
     case 'moon':
-      return <path d={`M${x + r * 0.3} ${y - r * 0.9} A${r * 0.9} ${r * 0.9} 0 1 0 ${x + r * 0.3} ${y + r * 0.9} A${r * 0.65} ${r * 0.65} 0 1 1 ${x + r * 0.3} ${y - r * 0.9}z`} fill={color} />;
+      return <path d={`M${x + r * 0.3} ${y - r * 0.9} A${r * 0.9} ${r * 0.9} 0 1 0 ${x + r * 0.3} ${y + r * 0.9} A${r * 1.1} ${r * 1.1} 0 0 1 ${x + r * 0.3} ${y - r * 0.9}z`} fill={color} />;
     case 'boat':
       return (
         <g {...s}>
@@ -214,6 +234,78 @@ export function HandleArt({ x, y, s = 1, angle = 0 }: { x: number; y: number; s?
       <path d={`M${x - 14 * s} ${y} q${14 * s} ${-14 * s} ${28 * s} 0`} fill="none" stroke="url(#g-brass)" stroke-width={4.5 * s} stroke-linecap="round" />
       <circle cx={x - 14 * s} cy={y} r={3.5 * s} fill="url(#g-brass)" stroke={rim} stroke-width={s} />
       <circle cx={x + 14 * s} cy={y} r={3.5 * s} fill="url(#g-brass)" stroke={rim} stroke-width={s} />
+    </g>
+  );
+}
+
+/** Dots in a 3 by 3 grid, as on dice: how a dial shows a number without digits. */
+const PIP_LAYOUT: number[][] = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8], [0, 2, 3, 4, 5, 6, 8], [0, 1, 2, 3, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 6, 7, 8]];
+
+export function Pips({ x, y, r, n, color = '#2B2118' }: { x: number; y: number; r: number; n: number; color?: string }) {
+  return (
+    <g aria-hidden="true">
+      {(PIP_LAYOUT[n] ?? []).map((i) => (
+        <circle key={i} cx={x + ((i % 3) - 1) * r * 0.62} cy={y + (Math.floor(i / 3) - 1) * r * 0.62} r={r * 0.2} fill={color} />
+      ))}
+    </g>
+  );
+}
+
+/** A brass plate with one dial per color: the bottle-counting lock. */
+export function DialLock({ x, y, s = 1, colors = [] }: { x: number; y: number; s?: number; colors?: PropColor[] }) {
+  const n = Math.max(1, colors.length);
+  const w = (n * 17 + 8) * s;
+  return (
+    <g aria-hidden="true">
+      <rect x={x - w / 2 + 2 * s} y={y - 13 * s + 3 * s} width={w} height={26 * s} rx={5 * s} fill="#000" opacity="0.18" />
+      <rect x={x - w / 2} y={y - 13 * s} width={w} height={26 * s} rx={5 * s} fill="url(#g-brass)" stroke={rim} stroke-width={1.4 * s} />
+      {colors.map((c, i) => {
+        const cx = x - w / 2 + (8 + 17 * i + 8.5) * s;
+        return (
+          <g key={i}>
+            <circle cx={cx} cy={y} r={7 * s} fill="url(#g-steel)" stroke={colorDef(c).hex} stroke-width={2.6 * s} />
+            <line x1={cx} y1={y - 6 * s} x2={cx} y2={y - 2 * s} stroke="#2B2118" stroke-width={1.2 * s} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** A small clock face set into a brass plate: the clock lock. */
+export function ClockLock({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g aria-hidden="true">
+      <circle cx={x + 2 * s} cy={y + 3 * s} r={17 * s} fill="#000" opacity="0.18" />
+      <circle cx={x} cy={y} r={17 * s} fill="url(#g-brass)" stroke={rim} stroke-width={1.4 * s} />
+      <circle cx={x} cy={y} r={12.5 * s} fill="#F6F0DE" stroke={rim} stroke-width={0.8 * s} />
+      {[0, 1, 2, 3].map((i) => {
+        const a = (i * Math.PI) / 2;
+        return <line key={i} x1={x + Math.cos(a) * 9.5 * s} y1={y + Math.sin(a) * 9.5 * s} x2={x + Math.cos(a) * 11.5 * s} y2={y + Math.sin(a) * 11.5 * s} stroke={rim} stroke-width={1.2 * s} />;
+      })}
+      <line x1={x} y1={y} x2={x - 5 * s} y2={y - 3 * s} stroke="#2B2118" stroke-width={1.6 * s} stroke-linecap="round" />
+      <line x1={x} y1={y} x2={x + 7 * s} y2={y - 5 * s} stroke="#2B2118" stroke-width={1.1 * s} stroke-linecap="round" />
+      <circle cx={x + 17 * s} cy={y} r={3 * s} fill="url(#g-brass-dark)" stroke={rim} stroke-width={0.6 * s} />
+    </g>
+  );
+}
+
+/** A brass plate with a row of picture wheels: the painting lock. */
+export function WheelLock({ x, y, s = 1, n = 3 }: { x: number; y: number; s?: number; n?: number }) {
+  const w = (n * 15 + 8) * s;
+  return (
+    <g aria-hidden="true">
+      <rect x={x - w / 2 + 2 * s} y={y - 14 * s + 3 * s} width={w} height={28 * s} rx={4 * s} fill="#000" opacity="0.18" />
+      <rect x={x - w / 2} y={y - 14 * s} width={w} height={28 * s} rx={4 * s} fill="url(#g-brass)" stroke={rim} stroke-width={1.4 * s} />
+      {Array.from({ length: n }, (_, i) => {
+        const wx = x - w / 2 + (4 + 15 * i) * s;
+        return (
+          <g key={i}>
+            <rect x={wx + 1 * s} y={y - 10 * s} width={13 * s} height={20 * s} rx={2 * s} fill="#E9E2C8" stroke={rim} stroke-width={0.8 * s} />
+            <MotifIcon motif={MOTIFS[(i * 3) % MOTIFS.length] ?? 'sun'} x={wx + 7.5 * s} y={y} r={4.5 * s} color="#5A4A33" />
+          </g>
+        );
+      })}
     </g>
   );
 }

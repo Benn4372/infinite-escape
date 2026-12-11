@@ -4,16 +4,15 @@
 // beside it, pull off a loose handle. Nothing is labelled with instructions.
 
 import { useEffect, useState } from 'preact/hooks';
-import { colorDef } from '../core/markers';
 import { locksOn, objectById, partKey, type PlayAction } from '../core/play';
 import type { GameAction, GameState } from '../core/state';
 import type { CodeLock, Lock, ObjectKind, Room, RoomObject } from '../core/types';
-import { artStateFor, doorFixture, lookOf, variantFor } from './artState';
+import { artStateFor, doorFixture, variantFor } from './artState';
 import { Backdrop, schemeFor } from './Backdrop';
 import { ClueSvg } from './ClueView';
 import { fitRect, pieceFor, WALKWAY_DOOR } from './glitchArt';
 import { ItemButtons } from './Items';
-import { ClockIcon, MotifIcon } from './Locks';
+import { PuzzlePanel } from './Puzzles';
 import { Doorway, lockPoint, loosePoint, ObjectArt, partBoxes, plaqueFor, SHAPES, type Box } from './ObjectArt';
 import { pickupSpots } from './pickups';
 import { PropArt, PROP_W } from './Props';
@@ -81,72 +80,6 @@ function fitBox(kind: ObjectKind, maxW: number, maxH: number): Box {
   return { x: (W - w) / 2, y, w, h };
 }
 
-function KeypadPanel({ lock, dispatch, seq, onClose }: { lock: CodeLock; dispatch: (a: GameAction) => void; seq: number; onClose: () => void }) {
-  const [digits, setDigits] = useState('');
-  useEffect(() => setDigits(''), [seq]);
-  const press = (d: string) => setDigits((cur) => (cur.length < lock.code.length ? cur + d : cur));
-  const submit = () => {
-    if (digits.length === lock.code.length) dispatch({ type: 'play', action: { type: 'enter-code', lockId: lock.id, code: digits } });
-  };
-  const s = lock.scheme;
-  return (
-    <div
-      class="keypad"
-      onKeyDown={(e) => {
-        if (/^[0-9]$/.test(e.key)) {
-          e.preventDefault();
-          press(e.key);
-        } else if (e.key === 'Backspace') {
-          e.preventDefault();
-          setDigits((c) => c.slice(0, -1));
-        } else if (e.key === 'Enter') {
-          e.preventDefault();
-          submit();
-        }
-      }}
-    >
-      <div class="slots" aria-label="Code entered so far">
-        {s.type === 'clock' && (
-          <svg width="34" height="34" viewBox="0 0 34 34" role="img" aria-label="A small clock is engraved on the keypad">
-            <ClockIcon x={17} y={17} r={14} />
-          </svg>
-        )}
-        {Array.from({ length: lock.code.length }, (_, slot) => (
-          <div class="slot" key={slot}>
-            {s.type === 'count' &&
-              (() => {
-                const c = colorDef(s.colors.at(slot) ?? 'red');
-                return (
-                  <span class="glyph" style={{ color: c.hex }} aria-label={c.name}>
-                    {c.glyph}
-                  </span>
-                );
-              })()}
-            {s.type === 'picture' && (
-              <svg width="26" height="26" viewBox="0 0 26 26" role="img" aria-label={s.motifs.at(slot)}>
-                <MotifIcon motif={s.motifs.at(slot) ?? 'sun'} x={13} y={13} r={10} />
-              </svg>
-            )}
-            {s.type === 'clock' && <span class="glyph">&nbsp;</span>}
-            <span class="slot-digit">{digits.charAt(slot) || '–'}</span>
-          </div>
-        ))}
-      </div>
-      <div class="keys">
-        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => (
-          <button key={d} onClick={() => press(d)}>
-            {d}
-          </button>
-        ))}
-        <button onClick={() => setDigits((c) => c.slice(0, -1))}>Delete</button>
-        <button onClick={onClose}>Step back</button>
-        <button class="wide primary" disabled={digits.length !== lock.code.length} onClick={submit}>
-          Enter
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /** Choosing which key to try: the keys are drawn, so their bows can be compared with the lock plate. */
 function KeyPicker({ room, state, lock, play, onClose }: { room: Room; state: GameState; lock: Lock; play: (a: PlayAction) => void; onClose: () => void }) {
@@ -358,7 +291,7 @@ export function CloseUp({ state, dispatch }: Props) {
         const x = pr.x + pr.w * (i % 2 ? 0.66 : 0.38);
         const y = pr.y + pr.h * (0.3 + Math.floor(i / 2) * 0.26);
         layers.push(
-          <g key={`x${l.id}`} {...hot(lookOf(l) === 'keypad' ? 'Keypad' : 'Lock', () => useLock(l))}>
+          <g key={`x${l.id}`} {...hot(l.kind === 'code' ? 'Puzzle lock' : 'Lock', () => useLock(l))}>
             <rect x={x - 55} y={y - 60} width="110" height="120" fill="transparent" />
           </g>,
         );
@@ -379,7 +312,7 @@ export function CloseUp({ state, dispatch }: Props) {
         });
       } else if (parts.some((_, p) => !rs.searched.includes(partKey(o.id, p)))) {
         layers.push(
-          <g key="search" {...hot(o.kind === 'bookshelf' ? 'Search the shelves' : 'Look in the vase', () => play({ type: 'search', objectId: o.id }))}>
+          <g key="search" {...hot(o.kind === 'bookshelf' ? 'Search the shelves' : o.kind === 'specimen-tank' ? 'Open the stove' : 'Look in the vase', () => play({ type: 'search', objectId: o.id }))}>
             <rect x={pr.x + shiftX + pr.w * 0.15} y={pr.y} width={pr.w * 0.7} height={pr.h} fill="transparent" />
           </g>,
         );
@@ -399,7 +332,7 @@ export function CloseUp({ state, dispatch }: Props) {
       const lock = locks[0];
       const p = lockPoint(o.kind, b, v);
       layers.push(
-        <g key="lock" {...hot(lookOf(lock) === 'keypad' ? 'Keypad' : 'Lock', () => useLock(lock))}>
+        <g key="lock" {...hot(lock.kind === 'code' ? 'Puzzle lock' : 'Lock', () => useLock(lock))}>
           <rect x={p.x - 60} y={p.y - 70} width="120" height="140" fill="transparent" />
         </g>,
       );
@@ -442,7 +375,7 @@ export function CloseUp({ state, dispatch }: Props) {
           <span class="quiet">Your items:</span>
           <ItemButtons state={state} dispatch={dispatch} />
         </div>
-        {keypadLock && <KeypadPanel lock={keypadLock} dispatch={dispatch} seq={ui.lastOutcome === 'wrong' ? ui.messageSeq : 0} onClose={() => setKeypad(null)} />}
+        {keypadLock && <PuzzlePanel key={keypadLock.id} lock={keypadLock} onSolved={(code) => play({ type: 'enter-code', lockId: keypadLock.id, code })} onClose={() => setKeypad(null)} />}
         {pickerLock && <KeyPicker room={room} state={state} lock={pickerLock} play={play} onClose={() => setPicker(null)} />}
         <p class="message" aria-live="polite">{hint ?? ui.message}</p>
       </div>

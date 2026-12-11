@@ -62,7 +62,7 @@ export const PIECES: Partial<Record<ObjectKind, Piece>> = {
   },
   plant: { file: 'furniture_roomdeco_vase_of_buttercup__roses.svg', size: [57, 153], crop: [0, 27.3, 57, 153], parts: [{ x0: 0.22, y0: 0.4, x1: 0.78, y1: 0.5 }] },
   'wall-shelf': { file: 'furniture_shelf_basic_wood_wall_shelf.svg', size: [224, 77], crop: [0, 3.8, 224, 33.5] },
-  'specimen-tank': { file: 'furniture_fireplace_wood_stove.svg', size: [143, 232], crop: [1, 34.8, 139.8, 232] },
+  'specimen-tank': { file: 'furniture_fireplace_wood_stove.svg', size: [143, 232], crop: [1, 34.8, 139.8, 232], parts: [{ x0: 0.22, y0: 0.71, x1: 0.78, y1: 0.96 }] },
   'exit-door': { file: 'furniture_door_basic_brown_door.svg', size: [130, 180], crop: [6, 24.8, 127.8, 180] },
 };
 
@@ -98,6 +98,37 @@ export const VARIANTS: Partial<Record<ObjectKind, Piece[]>> = {
 };
 
 /** The door between areas. */
+/** What the inside of each piece is made of, so opening it shows its own wood or steel. */
+export interface Inside {
+  tone: string;
+  shelves?: number;
+  metal?: boolean;
+}
+
+const INSIDE: Record<string, Inside> = {
+  'furniture_largecabinet_mahogany_wood_large_cabinet.svg': { tone: '#5C2C20', shelves: 1 },
+  'furniture_largecabinet_basic_white_large_cabinet.svg': { tone: '#D6CFBE', shelves: 1 },
+  'furniture_tallcabinet_mahogany_wood_tall_cabinet.svg': { tone: '#5C2C20', shelves: 2 },
+  'furniture_tallcabinet_basic_white_tall_cabinet.svg': { tone: '#D6CFBE', shelves: 2 },
+  'furniture_mediumcabinet_basic_white_medium_cabinet.svg': { tone: '#D6CFBE', shelves: 1 },
+  'furniture_sidetable_mahogany_museum_pedestal.svg': { tone: '#4E2418' },
+  'furniture_roomdeco_barrel.svg': { tone: '#6A4424' },
+  'furniture_wallcabinet_wallcabinet_stainlesssteel.svg': { tone: '#9AA3A6', metal: true, shelves: 1 },
+  'furniture_desk_rolltop_desk.svg': { tone: '#6B4426' },
+  'furniture_desk.svg': { tone: '#B89C62' },
+  'furniture_table_wood_end_table.svg': { tone: '#5E3A20' },
+  'furniture_bookcase_bookcase_warpedwood.svg': { tone: '#5A2E20' },
+  'furniture_bookcase.svg': { tone: '#5A3420' },
+  'furniture_roomdeco_vase_of_buttercup__roses.svg': { tone: '#8E9496' },
+};
+
+/** A wooden niche, for holes behind paintings and furniture. */
+export const NICHE: Inside = { tone: '#5A4030' };
+
+export function insideOf(p: Piece | undefined): Inside {
+  return (p && INSIDE[p.file]) ?? NICHE;
+}
+
 export const WALKWAY_DOOR: Piece = { file: 'furniture_door_black_polished_door.svg', size: [116, 175], crop: [4.3, 11.3, 111.8, 175] };
 
 /** The piece for a kind; `variant` (any whole number) picks among the alternatives. */

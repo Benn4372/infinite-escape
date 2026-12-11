@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 7;
+export const GENERATOR_VERSION = 8;
 
 export type AreaId = string;
 export type LockId = string;
@@ -72,7 +72,8 @@ export type PropColor = 'red' | 'blue' | 'green' | 'yellow';
  */
 export type CodeScheme =
   | { type: 'count'; colors: PropColor[]; areaId: AreaId }
-  | { type: 'picture'; motifs: Motif[]; cardIds: ClueId[] }
+  /** Picture wheels: set them to the paintings hung in one area, left to right. Code digits are MOTIFS indices. */
+  | { type: 'picture'; motifs: Motif[]; areaId: AreaId }
   | { type: 'clock'; clockId: ObjectId };
 
 export interface CodeLock {

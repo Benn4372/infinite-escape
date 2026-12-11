@@ -12,17 +12,21 @@ Design docs (the source of truth for decisions):
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v7): the exit door
+- Seeded generator (`src/generator/generate.ts`, generator v8): the exit door
   carries 3-4 locks, and each heads its own line of clues built by backward
   chaining, so several lines are open at once and converge at (or a few steps
   before) the door. Rooms have 3 to 5 areas joined by walkways, some locked,
   and take 30-50 actions to solve. Size by room number is in
   `src/generator/params.ts`.
-- Puzzles never state their method; they reward noticing small details:
-  - count: keypad slots are colored; count the bottles of each color in the area
-  - picture: keypad slots show small pictures (sun, boat, bird...); cards with
-    the same picture and a digit are hidden around the room, some as paintings
-  - clock: a keypad with a clock engraved on it; a stopped clock gives the time
+- Puzzles never state their method, and none has a number pad. Each lock is a
+  mechanism worked by hand (`src/ui/Puzzles.tsx`) that springs open when set
+  right:
+  - dials: one colored dial per bottle color, showing dots like dice; count
+    the bottles of each color in the area
+  - clock: a small clock face with winding crowns; set it to the time the
+    stopped wall clock shows
+  - picture wheels: roll each wheel to a picture; the paintings hung in one
+    area, read left to right, give the order (nothing else hangs there)
   - keys: each key's bow has a shape (star, heart, ring...) that matches the
     plate of exactly one lock; you pick which key to try
   - hidden spots: a crooked painting lifts off the wall; furniture with drag
@@ -30,12 +34,16 @@ Done:
     hidden without a tell
   - loose parts: an old handle sticking out of one piece of furniture fits the
     bare spindle of a locked cupboard elsewhere
+  Each room leaves out one of the three, most likely the one recent rooms
+  used, and the exit door mixes at most two puzzles with at most two keyholes,
+  so rooms do not repeat one recipe.
   Plus tool locks (screwdriver on a screwed panel, crowbar on a nailed barrel)
   and drawers searched one at a time. Used keys, tools and cards disappear
   once their lock is open. At most two of any furniture per area (shelves for
   bottles aside), and repeats use a different painted variant.
 - Close-ups are scenes, not menus: drawers pull out and doors swing open to
-  show what is inside, locks are painted to match the furniture, and clues are
+  show the inside painted in the piece's own wood or steel, with shelves.
+  Anything that looks like it opens does, even when empty, locks are painted to match the furniture, and clues are
   readable only up close. The room view always shows the same state as the
   close-up (open drawers, moved furniture, opened locks). No hover highlight.
 - Fairness validation (`src/generator/solver.ts`): a knowledge-aware solver
@@ -64,7 +72,7 @@ Done:
   with wood grain, all textured with SVG noise filters. Each area of a room
   gets its own scheme.
 
-Not yet (later milestones): stairs, ladders, trapdoors and elevators; story mode;
+Not yet (later milestones): gear-assembly locks (find gears, fit them); stairs, ladders, trapdoors and elevators; story mode;
 hints; the tutorial room; save codes; sound; themes; offline/Home Screen
 support; fonts.
 
@@ -95,10 +103,10 @@ rooms. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v7): 10,000 rooms, 0 unfair, 0 fallbacks, 1.28 attempts
-per room on average, slowest room 36 ms.
+Last run (generator v8): 10,000 rooms, 0 unfair, 0 fallbacks, 2.17 attempts
+per room on average, slowest room 7 ms.
 
-Older saves are migrated (schema 1 to 7): the run keeps its room number and
+Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.
 
 ## Build and deploy

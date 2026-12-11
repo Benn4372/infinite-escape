@@ -47,6 +47,8 @@ const LANDMARKS: ObjectKind[] = ['specimen-tank', 'workbench', 'bookshelf', 'spe
 /** Heavy furniture that can hide something behind it (with drag marks as the tell). */
 const SLIDING_KINDS: ObjectKind[] = ['bookshelf', 'desk', 'cabinet'];
 // No decor clocks: the one clock in a room is the stopped-clock puzzle.
+/** Pieces with doors or a lid: always openable, even when empty. */
+const OPENABLE: ObjectKind[] = ['cabinet', 'locker', 'filing-cabinet', 'toolbox', 'safe', 'crate', 'wall-panel'];
 const DECOR_WALL_KINDS: ObjectKind[] = ['poster', 'whiteboard', 'painting'];
 const SEARCH_KINDS: ObjectKind[] = ['desk', 'plant', 'bookshelf', 'workbench'];
 /** Container kinds by the lock they carry. */
@@ -123,6 +125,8 @@ class Builder {
   private usedTools: string[] = [];
   private usedNames: string[] = [];
   usedMotifs: string[] = [];
+  /** Areas whose paintings are a picture puzzle: no other painting may hang there. */
+  pictureAreas = new Set<AreaId>();
   usedEmblems: string[] = [];
   clockPlaced = false;
   countAreas = new Set<AreaId>();
@@ -136,7 +140,14 @@ class Builder {
     readonly names: Rng,
     readonly recent: RecentRoom[],
     readonly roomNumber: number,
-  ) {}
+  ) {
+    // Each room leaves out one kind of puzzle, most likely the one the last
+    // rooms leaned on, so no two rooms in a row feel like the same recipe.
+    const kinds: LockMechanic[] = ['count-code', 'picture-code', 'clock-code'];
+    this.skipped = rng.weighted(kinds, (k) => 1 + 3 * recent.filter((r) => r.mechanics.includes(k)).length);
+  }
+
+  readonly skipped: LockMechanic;
 
   id(prefix: string): string {
     this.n += 1;
@@ -151,7 +162,8 @@ class Builder {
     }
     // Paintings get ordinal names: "white painting" or "small painting" would mislead an order puzzle.
     const ordinals = ['second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
-    const qualifiers = kind === 'painting' ? ordinals : [...this.names.shuffle(QUALIFIERS), ...ordinals];
+    // No ordinals first for paintings: "fourth painting" would read as a hint about order.
+    const qualifiers = [...this.names.shuffle(QUALIFIERS), ...ordinals];
     for (const q of qualifiers) {
       const candidate = `${q} ${base}`;
       if (!this.usedNames.includes(candidate)) {
@@ -175,7 +187,7 @@ class Builder {
     // Variety: never more than two of the same kind of furniture in one area.
     const counts = new Map<ObjectKind, number>();
     for (const o of this.objectsIn(areaId)) counts.set(o.kind, (counts.get(o.kind) ?? 0) + 1);
-    return list.filter((k) => k !== landmark?.kind && (counts.get(k) ?? 0) < 2);
+    return list.filter((k) => k !== landmark?.kind && (counts.get(k) ?? 0) < 2 && !(k === 'painting' && this.pictureAreas.has(areaId)));
   }
 
   objectsIn(areaId: AreaId): RoomObject[] {
@@ -281,12 +293,13 @@ class Builder {
   /** Lock types usable on this guard, given what the room has left. */
   lockOptions(guard: Guard, lockId: LockId): LockMechanic[] {
     const opts: LockMechanic[] = [];
+    const ok = (k: LockMechanic) => k !== this.skipped;
     if (this.usedKeyNames.length < KEY_NAMES.length) opts.push('key-lock');
     if (guard.type === 'container' && this.usedTools.length < TOOLS.length) opts.push('tool-lock');
     // One count puzzle per room, so "count the reds" never means two different sets of reds.
-    if (this.countAreas.size === 0) opts.push('count-code');
-    if (MOTIFS.length - this.usedMotifs.length >= this.params.codeLength) opts.push('picture-code');
-    if (!this.clockPlaced && this.clockAreaFor(lockId)) opts.push('clock-code');
+    if (this.countAreas.size === 0 && ok('count-code')) opts.push('count-code');
+    if (ok('picture-code') && MOTIFS.length - this.usedMotifs.length >= this.params.codeLength && this.pictureAreaFor(lockId)) opts.push('picture-code');
+    if (ok('clock-code') && !this.clockPlaced && this.clockAreaFor(lockId)) opts.push('clock-code');
     return opts;
   }
 
@@ -344,13 +357,7 @@ class Builder {
       lock = { id, kind: 'code', guard, code: '', scheme: { type: 'count', colors: [], areaId: '' } };
       // Area is fixed once the guard's object exists; see finishCount.
     } else if (k === 'picture-code') {
-      const motifs = this.rng.shuffle(MOTIFS.filter((m) => !this.usedMotifs.includes(m))).slice(0, this.params.codeLength);
-      this.usedMotifs.push(...motifs);
-      const code = this.randomCode(0, 9);
-      // One card per picture: painted in a painting, tucked in a drawer, hidden behind something...
-      const cards = motifs.map((motif, i) => this.addClue({ kind: 'card', motif, digit: Number(code.charAt(i)) }));
-      for (const c of cards) this.queue.push({ content: { type: 'clue', id: c.id }, forLock: id, thread });
-      lock = { id, kind: 'code', guard, code, scheme: { type: 'picture', motifs, cardIds: cards.map((c) => c.id) } };
+      lock = this.newPictureLock(id, guard);
     } else {
       lock = this.newClockLock(id, guard);
     }
@@ -376,6 +383,27 @@ class Builder {
       if (slot === undefined) break;
       this.addObject('wall-shelf', areaId, slot);
     }
+  }
+
+  /** An area with an empty stretch of wall for a row of paintings. */
+  pictureAreaFor(lockId: LockId): AreaId | undefined {
+    const n = this.params.codeLength;
+    return this.candidateAreas(lockId).find((a) => !this.pictureAreas.has(a) && this.freeSlots(a, ['wall']).length >= n + 1 && !this.objectsIn(a).some((o) => o.kind === 'painting'));
+  }
+
+  /** A row of paintings in one area; the wheels on the lock are set to them, left to right. */
+  newPictureLock(id: LockId, guard: Guard): CodeLock {
+    const area = this.pictureAreaFor(id);
+    if (!area) throw new GenFail('no wall for the paintings');
+    const n = this.params.codeLength;
+    const motifs = this.rng.shuffle(MOTIFS.filter((m) => !this.usedMotifs.includes(m))).slice(0, n);
+    this.usedMotifs.push(...motifs);
+    const slots = this.rng.shuffle(this.freeSlots(area, ['wall'])).slice(0, n).sort((a, b) => a - b);
+    slots.forEach((slot, i) => this.addObject('painting', area, slot, { motif: motifs[i] }));
+    this.pictureAreas.add(area);
+    this.addDeps(id, this.areaGates(area));
+    const code = motifs.map((m) => String(MOTIFS.indexOf(m))).join('');
+    return { id, kind: 'code', guard, code, scheme: { type: 'picture', motifs, areaId: area } };
   }
 
   /** Areas where the stopped clock may hang for this lock. */
@@ -605,11 +633,17 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     // The exit door takes keys and codes, never tools.
     const lockId = `probe${t}`;
     const kinds = b.lockOptions({ type: 'exit', objectId: exitDoor.id }, lockId).filter((k) => k !== 'tool-lock');
-    // At most one keyhole on the door: the rest are codes, so the finale is a puzzle, not a key hunt.
-    const keyOnDoor = exitLocks.some((l) => l.kind === 'item');
-    const pick = kinds.filter((k) => !(keyOnDoor && k === 'key-lock'));
+    // A mix on the door: at most two keyholes and at most two puzzles, chosen
+    // against what the last few rooms used, so rooms do not repeat one recipe.
+    const keys = exitLocks.filter((l) => l.kind === 'item').length;
+    const codes = exitLocks.length - keys;
+    const pick = kinds.filter((k) => (k === 'key-lock' ? keys < 2 : codes < 2));
     if (!pick.length) throw new GenFail('no lock types for the exit');
-    const kind = puzzles.weighted(pick, (k) => (k === 'key-lock' ? 5 : 10));
+    const info = mechanicsFor(GENERATOR_VERSION, roomNumber);
+    const kind = puzzles.weighted(pick, (k) => {
+      const m = info.find((x) => x.id === k);
+      return m ? recentPenaltyWeight(m, recent) : 1;
+    });
     const lock = b.newLock({ type: 'exit', objectId: exitDoor.id }, exitGates, t, kind);
     b.finishCount(lock);
     exitLocks.push(lock);
@@ -666,6 +700,19 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
         herrings -= 1;
       }
     }
+  }
+
+  // Every room has at least two hands-on puzzles, not just keys.
+  if (b.locks.filter((l) => l.kind === 'code').length < 2) throw new GenFail('too few puzzles');
+
+  // 7. Anything that looks like it opens, opens: drawers pull out and doors
+  // swing open even when there is nothing inside.
+  for (const o of b.objects) {
+    if (!o.searchable && PARTS[o.kind]) {
+      o.searchable = true;
+      o.parts = PARTS[o.kind] ?? 1;
+    }
+    if (!o.container && OPENABLE.includes(o.kind)) o.container = { contents: [] };
   }
 
   return {

@@ -12,9 +12,9 @@ export interface Spot {
   y: number;
 }
 
-function row(ids: string[], r: Box, shift = 0): Spot[] {
+function row(ids: string[], r: Box, shift = 0, at = 0.5): Spot[] {
   const step = r.w / (ids.length + 1);
-  return ids.map((id, i) => ({ id, x: r.x + shift + step * (i + 1), y: r.y + r.h / 2 }));
+  return ids.map((id, i) => ({ id, x: r.x + shift + step * (i + 1), y: r.y + r.h * at }));
 }
 
 export function pickupSpots(room: Room, rs: RoomState, o: RoomObject, box: Box): Spot[] {
@@ -22,7 +22,7 @@ export function pickupSpots(room: Room, rs: RoomState, o: RoomObject, box: Box):
   const here = (id: string) => rs.revealed.includes(id);
   const out: Spot[] = [];
   if (o.container && rs.openedContainers.includes(o.id)) {
-    out.push(...row(o.container.contents.map((c) => c.id).filter(here), doorBox(o.kind, box, v)));
+    out.push(...row(o.container.contents.map((c) => c.id).filter(here), doorBox(o.kind, box, v), 0, 0.8));
   }
   if (o.searchable) {
     const parts = partBoxes(o.kind, box, o.parts, v);

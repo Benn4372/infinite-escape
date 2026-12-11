@@ -5,11 +5,11 @@
 // a cabinet slid aside) shows the same way from across the room.
 
 import type { Emblem, Motif, ObjectKind } from '../core/types';
-import { fitRect, fracRect, pieceFor, pieceUrl, type Frac, type Piece } from './glitchArt';
-import { HandleArt, Keyhole, Keypad, MotifIcon, Padlock, Screws, Socket, type KeypadMark } from './Locks';
+import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
+import { ClockLock, DialLock, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
 import { FLOOR_Y, LAB } from './theme';
 
-export { Keyhole, Keypad, Padlock };
+export { Keyhole, Padlock };
 
 export interface Shape {
   w: number;
@@ -134,18 +134,79 @@ export function ArtRegion({ piece, f, dest }: { piece: Piece; f: Frac; dest: Box
 }
 
 /** The dark inside of a drawer, cupboard or hiding place: shaded, never a flat black box. */
-export function Cavity({ r, round = false }: { r: Box; round?: boolean }) {
-  return round ? (
-    <ellipse cx={r.x + r.w / 2} cy={r.y + r.h / 2} rx={r.w / 2} ry={r.h / 2} fill="url(#g-hole)" opacity="0.92" />
-  ) : (
+/** Mixes a #RRGGBB color toward white (amt > 0) or black (amt < 0). */
+function shade(hex: string, amt: number): string {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const t = amt > 0 ? 255 : 0;
+  const a = Math.abs(amt);
+  return `#${c.map((v) => Math.round(v + (t - v) * a).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * The inside of something opened, painted in its own material: back boards
+ * with grain (or brushed steel), shelves, a floor, and shadow under the top
+ * and along the sides. Never a black hole.
+ */
+export function Cavity({ r, round = false, inside = NICHE }: { r: Box; round?: boolean; inside?: Inside }) {
+  const { tone, shelves = 0, metal = false } = inside;
+  const line = Math.max(1, r.w * 0.006);
+  if (round) {
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    return (
+      <g>
+        <ellipse cx={cx} cy={cy} rx={r.w / 2} ry={r.h / 2} fill={shade(tone, -0.25)} />
+        <ellipse cx={cx} cy={cy + r.h * 0.12} rx={r.w * 0.42} ry={r.h * 0.34} fill={shade(tone, -0.55)} />
+        <ellipse cx={cx} cy={cy} rx={r.w / 2} ry={r.h / 2} fill="none" stroke={shade(tone, 0.25)} stroke-width={line * 2} />
+      </g>
+    );
+  }
+  const boards = r.w > r.h ? 5 : 3;
+  const plank = Math.max(3, r.h * 0.035);
+  return (
     <g>
-      <rect x={r.x} y={r.y} width={r.w} height={r.h} rx="3" fill="url(#g-hole)" opacity="0.95" />
-      <rect x={r.x} y={r.y} width={r.w} height={Math.max(3, r.h * 0.12)} fill="#000" opacity="0.35" />
+      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={shade(tone, -0.18)} />
+      {metal ? (
+        <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="url(#g-steel)" opacity="0.35" />
+      ) : (
+        <>
+          <rect x={r.x} y={r.y} width={r.w} height={r.h} filter="url(#g-grain)" opacity="0.6" />
+          {Array.from({ length: boards - 1 }, (_, i) => (
+            <line key={i} x1={r.x + (r.w * (i + 1)) / boards} y1={r.y} x2={r.x + (r.w * (i + 1)) / boards} y2={r.y + r.h} stroke={shade(tone, -0.45)} stroke-width={line} opacity="0.7" />
+          ))}
+        </>
+      )}
+      {Array.from({ length: shelves }, (_, i) => {
+        const y = r.y + (r.h * (i + 1)) / (shelves + 1);
+        return (
+          <g key={`s${i}`}>
+            <rect x={r.x} y={y + plank} width={r.w} height={plank * 2.5} fill="#000" opacity="0.22" />
+            <rect x={r.x} y={y} width={r.w} height={plank} fill={shade(tone, 0.12)} />
+            <rect x={r.x} y={y} width={r.w} height={line} fill={shade(tone, 0.35)} />
+          </g>
+        );
+      })}
+      <rect x={r.x} y={r.y + r.h * 0.9} width={r.w} height={r.h * 0.1} fill={shade(tone, 0.06)} />
+      <rect x={r.x} y={r.y + r.h * 0.9} width={r.w} height={line} fill={shade(tone, 0.3)} />
+      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="url(#g-in-top)" />
+      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="url(#g-in-side)" />
+      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke={shade(tone, -0.55)} stroke-width={line * 1.5} />
     </g>
   );
 }
 
-export type FixtureLook = 'keypad' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket';
+/** Through the open exit door: daylight. */
+function Daylight({ r }: { r: Box }) {
+  return (
+    <g>
+      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="url(#g-daylight)" />
+      <path d={`M${r.x} ${r.y + r.h * 0.72} q${r.w * 0.3} ${-r.h * 0.08} ${r.w * 0.55} ${-r.h * 0.02} t${r.w * 0.45} ${-r.h * 0.03} V${r.y + r.h} H${r.x} Z`} fill="#8FA56A" />
+      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="#3A2810" stroke-width="3" />
+    </g>
+  );
+}
+
+export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket';
 
 export interface ArtProps {
   kind: ObjectKind;
@@ -176,7 +237,9 @@ export interface ArtProps {
 }
 
 function lockArt(look: FixtureLook | null, x: number, y: number, s: number, emblem?: Emblem, marks?: KeypadMark[]) {
-  if (look === 'keypad') return <Keypad x={x} y={y} s={s} marks={marks} />;
+  if (look === 'dials') return <DialLock x={x} y={y} s={s * 1.2} colors={(marks ?? []).flatMap((m) => (m && 'color' in m ? [m.color] : []))} />;
+  if (look === 'clockface') return <ClockLock x={x} y={y} s={s * 1.2} />;
+  if (look === 'wheels') return <WheelLock x={x} y={y} s={s * 1.2} n={marks?.length ?? 3} />;
   if (look === 'keyhole') return <Keyhole x={x} y={y} s={s} emblem={emblem} />;
   if (look === 'padlock') return <Padlock x={x} y={y} s={s} emblem={emblem} />;
   if (look === 'socket') return <Socket x={x} y={y} s={s} />;
@@ -215,13 +278,14 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
           if (!done) return null;
           const f = parts.at(Math.min(i, parts.length - 1));
           const r = partBoxes(kind, box, searched.length, variant).at(i) as Box;
-          if (kind === 'plant' || !f) return <Cavity key={i} r={r} round />;
+          if (kind === 'plant' || !f) return <Cavity key={i} r={r} round inside={insideOf(piece)} />;
+          if (kind === 'specimen-tank') return <Cavity key={i} r={r} inside={{ tone: '#4A4542', metal: true }} />;
           const drawer = kind === 'desk' || kind === 'workbench';
           const out = drawer ? 0.42 : 0.12;
           const grow = drawer ? 0.1 : 0.04;
           return (
             <g key={i}>
-              <Cavity r={r} />
+              <Cavity r={r} inside={{ tone: insideOf(piece).tone }} />
               <ArtRegion piece={piece} f={f} dest={{ x: r.x - r.w * grow, y: r.y + r.h * out, w: r.w * (1 + 2 * grow), h: r.h * (1 + grow) }} />
             </g>
           );
@@ -237,7 +301,7 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
             if (lid) {
               return (
                 <g>
-                  <Cavity r={d} round={kind === 'crate'} />
+                  <Cavity r={d} round={kind === 'crate'} inside={insideOf(piece)} />
                   <g transform={`rotate(-14 ${d.x} ${d.y})`}>
                     <ArtRegion piece={piece} f={f} dest={{ x: d.x, y: d.y - d.h * 1.1, w: d.w, h: d.h }} />
                   </g>
@@ -248,7 +312,7 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
             const leaf = d.w * 0.2;
             return (
               <g>
-                <Cavity r={d} />
+                <Cavity r={d} inside={insideOf(piece)} />
                 <ArtRegion piece={piece} f={{ ...f, x1: mid }} dest={{ x: d.x - leaf, y: d.y - 4, w: leaf, h: d.h + 8 }} />
                 <ArtRegion piece={piece} f={{ ...f, x0: mid }} dest={{ x: d.x + d.w, y: d.y - 4, w: leaf, h: d.h + 8 }} />
                 <rect x={d.x - leaf} y={d.y - 4} width={leaf} height={d.h + 8} fill="#000" opacity="0.18" />
@@ -256,8 +320,8 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
               </g>
             );
           })()}
-        {open && kind === 'exit-door' && <Cavity r={{ x: b.x + b.w * 0.12, y: b.y + b.h * 0.06, w: b.w * 0.76, h: b.h * 0.92 }} />}
-        {!open && (lock === 'keypad' || lock === 'keyhole' || lock === 'padlock' || lock === 'socket') && lockArt(lock, lp.x, lp.y, s, emblem, marks)}
+        {open && kind === 'exit-door' && <Daylight r={{ x: b.x + b.w * 0.12, y: b.y + b.h * 0.06, w: b.w * 0.76, h: b.h * 0.92 }} />}
+        {!open && lock !== null && lock !== 'screws' && lock !== 'nails' && lockArt(lock, lp.x, lp.y, s, emblem, marks)}
         {!open && lock === 'screws' && (() => { const d = doorBox(kind, box, variant); return <Screws x={d.x} y={d.y} w={d.w} h={d.h} s={s} />; })()}
         {!open && lock === 'nails' && [0.25, 0.5, 0.75].map((f) => <circle key={f} cx={b.x + b.w * f} cy={b.y + b.h * 0.08} r={4 * s} fill="url(#g-steel)" stroke="#3E4648" stroke-width="1" />)}
         {!open &&

@@ -1,3 +1,4 @@
+import { MOTIFS } from '../core/markers';
 // Fairness validation (technical design doc, "Fairness validation").
 //
 // 1. Knowledge-aware solver: plays the room through the same applyAction as
@@ -25,8 +26,9 @@ export interface SolveReport {
 }
 
 /** The card clue for a motif, wherever it is in the room. */
-function cardFor(room: Room, motif: string) {
-  return room.clues.filter((c) => c.kind === 'card' && c.motif === motif);
+/** The paintings in an area, left to right. */
+function paintingsIn(room: Room, areaId: string) {
+  return room.objects.filter((o) => o.kind === 'painting' && o.areaId === areaId).sort((a, b) => a.slot - b.slot);
 }
 
 /**
@@ -40,13 +42,10 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     return s.colors.map((c) => String(room.props.filter((p) => p.areaId === s.areaId && p.color === c).length)).join('');
   }
   if (s.type === 'picture') {
-    let code = '';
-    for (const m of s.motifs) {
-      const card = cardFor(room, m).find((c) => state.knownClues.includes(c.id));
-      if (card?.kind !== 'card') return null;
-      code += String(card.digit);
-    }
-    return code;
+    if (!state.visitedAreas.includes(s.areaId)) return null;
+    return paintingsIn(room, s.areaId)
+      .map((o) => String(o.motif ? MOTIFS.indexOf(o.motif) : '?'))
+      .join('');
   }
   const clock = room.objects.find((o) => o.id === s.clockId);
   const time = clock?.surface.map((id) => room.clues.find((c) => c.id === id)).find((c) => c?.kind === 'time');
@@ -74,13 +73,10 @@ export function uniquenessProblems(room: Room): string[] {
         if (here !== Number(lock.code.charAt(i))) problems.push(`lock ${lock.id}: ${c} count is ${here}`);
       });
     } else if (s.type === 'picture') {
-      for (const m of s.motifs) {
-        if (cardFor(room, m).length !== 1) problems.push(`lock ${lock.id}: picture ${m} appears ${cardFor(room, m).length} times`);
-        // A painting that shows a motif must be that motif's card.
-        for (const o of room.objects) {
-          if (o.motif === m && !o.surface.some((id) => cardFor(room, m).some((c) => c.id === id))) problems.push(`lock ${lock.id}: stray ${m} painting`);
-        }
-      }
+      // Exactly the puzzle's paintings hang in its area, and its pictures hang nowhere else.
+      const row = paintingsIn(room, s.areaId);
+      if (row.length !== s.motifs.length || row.some((o, i) => o.motif !== s.motifs[i])) problems.push(`lock ${lock.id}: the paintings in ${s.areaId} do not spell the code`);
+      for (const o of room.objects) if (o.motif && s.motifs.includes(o.motif) && o.areaId !== s.areaId) problems.push(`lock ${lock.id}: stray ${o.motif} painting`);
     }
     const all: RoomState = { ...initialState(room), visitedAreas: room.areas.map((a) => a.id), knownClues: room.clues.map((c) => c.id) };
     const d = deduceCode(room, all, lock);
@@ -155,7 +151,8 @@ export function solve(room: Room): SolveReport {
   const heldClues = () =>
     room.locks.reduce((n, l) => {
       if (l.kind !== 'code' || state.openedLocks.includes(l.id) || l.scheme.type !== 'picture') return n;
-      return n + l.scheme.cardIds.filter((id) => state.knownClues.includes(id)).length;
+      // Picture puzzles: she carries the paintings in her head once she has seen their area.
+      return n + (state.visitedAreas.includes(l.scheme.areaId) ? 1 : 0);
     }, 0);
 
   for (let round = 0; round < 100 && !state.escaped; round++) {

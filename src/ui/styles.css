@@ -582,3 +582,20 @@ button.item.used {
 .key-picker .key-choice:focus-visible {
   border-color: #2b2118;
 }
+
+/* Hands-on locks in the close-up. */
+.puzzle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+.puzzle-svg {
+  max-width: 100%;
+  height: auto;
+}
+.puzzle-svg .hotspot {
+  cursor: pointer;
+}

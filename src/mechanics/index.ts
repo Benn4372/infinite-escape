@@ -21,7 +21,7 @@ export interface MechanicInfo {
 
 export const MECHANICS: MechanicInfo[] = [
   { id: 'count-code', introducedIn: 2, minRoom: 1, weight: 10, cost: 3 },
-  { id: 'picture-code', introducedIn: 7, minRoom: 1, weight: 10, cost: 4 },
+  { id: 'picture-code', introducedIn: 8, minRoom: 1, weight: 10, cost: 4 },
   { id: 'clock-code', introducedIn: 7, minRoom: 1, weight: 8, cost: 3 },
   { id: 'key-lock', introducedIn: 1, minRoom: 1, weight: 9, cost: 1 },
   { id: 'tool-lock', introducedIn: 3, minRoom: 1, weight: 7, cost: 1 },

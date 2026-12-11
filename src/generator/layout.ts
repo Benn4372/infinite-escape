@@ -28,4 +28,6 @@ export const PARTS: Partial<Record<ObjectKind, number>> = {
   workbench: 1,
   bookshelf: 4,
   plant: 1,
+  // The stove's firebox.
+  'specimen-tank': 1,
 };

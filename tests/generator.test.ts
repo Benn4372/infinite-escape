@@ -61,14 +61,15 @@ describe('generator', () => {
     }
   });
 
-  it('opens 3+ lines at once: the exit has 3 or more locks, at most one of them a keyhole', () => {
+  it('opens 3+ lines at once: the exit has 3 or more locks, a mix of at most two keyholes and at most two puzzles', () => {
     for (let seed = 1; seed <= 60; seed++) {
       for (const n of [1, 8, 20, 40]) {
         const room = generateRoom(seed, n);
         if (room.fallback) continue;
         const locks = room.exitLockIds.map((id) => room.locks.find((l) => l.id === id));
         expect(locks.length).toBeGreaterThanOrEqual(3);
-        expect(locks.filter((l) => l?.kind === 'item').length).toBeLessThanOrEqual(1);
+        expect(locks.filter((l) => l?.kind === 'item').length).toBeLessThanOrEqual(2);
+        expect(locks.filter((l) => l?.kind === 'code').length).toBeLessThanOrEqual(2);
         expect(room.areas.length).toBeGreaterThanOrEqual(3);
       }
     }
@@ -133,16 +134,15 @@ describe('observation puzzles', () => {
     expect(keys).toBeGreaterThan(50);
   });
 
-  it('picture codes have one painting per motif and one card per motif', () => {
+  it('picture wheels match the paintings of one area, left to right, and nothing else hangs there', () => {
     let tested = 0;
     for (const room of rooms) {
       const lock = codeLock(room, 'picture');
       if (lock?.scheme.type !== 'picture') continue;
-      expect(lock.scheme.cardIds).toHaveLength(lock.scheme.motifs.length);
-      for (const m of lock.scheme.motifs) {
-        expect(room.clues.filter((c) => c.kind === 'card' && c.motif === m)).toHaveLength(1);
-        expect(room.objects.filter((o) => o.kind === 'painting' && o.motif === m).length).toBeLessThanOrEqual(1);
-      }
+      const s = lock.scheme;
+      const row = room.objects.filter((o) => o.kind === 'painting' && o.areaId === s.areaId).sort((a, b) => a.slot - b.slot);
+      expect(row.map((o) => o.motif)).toEqual(s.motifs);
+      for (const m of s.motifs) expect(room.objects.filter((o) => o.motif === m)).toHaveLength(1);
       tested++;
     }
     expect(tested).toBeGreaterThan(20);
@@ -175,11 +175,11 @@ describe('observation puzzles', () => {
     expect(handles).toBeGreaterThan(5);
   });
 
-  it('never puts more than two of the same furniture in one area (bottle shelves aside)', () => {
+  it('never puts more than two of the same furniture in one area (bottle shelves and picture rows aside)', () => {
     for (const room of rooms) {
       for (const area of room.areas) {
         const counts = new Map<string, number>();
-        for (const o of room.objects) if (o.areaId === area.id && o.kind !== 'exit-door' && o.kind !== 'wall-shelf') counts.set(o.kind, (counts.get(o.kind) ?? 0) + 1);
+        for (const o of room.objects) if (o.areaId === area.id && o.kind !== 'exit-door' && o.kind !== 'wall-shelf' && o.kind !== 'painting') counts.set(o.kind, (counts.get(o.kind) ?? 0) + 1);
         for (const n of counts.values()) expect(n).toBeLessThanOrEqual(2);
       }
     }
@@ -191,14 +191,18 @@ describe('fairness checks reject broken rooms (mutation tests)', () => {
     for (const r of rooms) expect(solve(r).fair).toBe(true);
   });
 
-  it('rejects a picture puzzle whose card is missing', () => {
+  it('rejects a picture puzzle whose paintings are hung in the wrong order', () => {
     let tested = 0;
     for (const r of rooms) {
       const room = clone(r);
       const lock = codeLock(room, 'picture');
       if (lock?.scheme.type !== 'picture') continue;
-      removeContent(room, lock.scheme.cardIds[0]!);
-      expect(solve(room).solved).toBe(false);
+      const s = lock.scheme;
+      const row = room.objects.filter((o) => o.kind === 'painting' && o.areaId === s.areaId).sort((a, b) => a.slot - b.slot);
+      const [a, b] = row;
+      if (!a || !b) continue;
+      [a.motif, b.motif] = [b.motif, a.motif];
+      expect(solve(room).fair).toBe(false);
       tested++;
     }
     expect(tested).toBeGreaterThan(10);

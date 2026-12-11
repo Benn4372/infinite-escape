@@ -12,10 +12,10 @@ import { PaintDefs } from '../ui/Locks';
 
 const LOOK: Partial<Record<ObjectKind, FixtureLook>> = {
   cabinet: 'keyhole',
-  locker: 'keypad',
+  locker: 'dials',
   'filing-cabinet': 'keyhole',
   toolbox: 'padlock',
-  safe: 'keypad',
+  safe: 'clockface',
   crate: 'nails',
   'wall-panel': 'screws',
 };
@@ -35,7 +35,7 @@ function Cell({ kind, state }: { kind: ObjectKind; state: 'closed' | 'open' }) {
         open={open && !!PIECES[kind]?.door}
         lock={open ? null : (LOOK[kind] ?? null)}
         searched={parts ? Array.from({ length: parts }, () => open) : undefined}
-        fixtures={kind === 'exit-door' ? [{ look: 'keypad', open: false }, { look: 'keyhole', open: open }, { look: 'keypad', open: false }] : undefined}
+        fixtures={kind === 'exit-door' ? [{ look: 'wheels', open: false }, { look: 'keyhole', open: open }, { look: 'wheels', open: false }] : undefined}
       />
       {!open && PIECES[kind]?.door && (() => { const d = doorBox(kind, b); return <rect x={d.x} y={d.y} width={d.w} height={d.h} {...outline} />; })()}
       {!open && parts > 0 && partBoxes(kind, b, parts).map((r, i) => <rect key={i} x={r.x} y={r.y} width={r.w} height={r.h} {...outline} />)}
