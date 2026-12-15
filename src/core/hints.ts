@@ -1,0 +1,202 @@
+// Hints: at any moment, the next thing worth doing, in three steps from a
+// nudge to the answer. They come from the fairness solver playing on from
+// exactly where she is, so a hint never points at something she cannot do yet.
+
+import { solve } from '../generator/solver';
+import { colorDef, MOTIFS } from './markers';
+import { applyAction, holderOf, lockById, objectById, type PlayAction } from './play';
+import type { AreaId, Clue, Dir, Lock, Room, RoomObject, RoomState } from './types';
+
+export interface Hint {
+  /** Changes when the advice is about something new, so the steps start again from the nudge. */
+  key: string;
+  /** From a gentle nudge to exactly what to do. */
+  steps: string[];
+}
+
+const the = (room: Room, areaId: AreaId) => {
+  const name = room.areas.find((a) => a.id === areaId)?.name ?? 'next room';
+  return `the ${name.toLowerCase()}`;
+};
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Where something is in its room, so two things that look alike are never confused. */
+function place(o: RoomObject): string {
+  const side = o.slot <= 1 ? 'on the left' : o.slot >= 5 ? 'on the right' : 'in the middle';
+  if (o.kind === 'rug' || o.kind === 'floorboard' || o.kind === 'footprints') return `on the floor ${side}`;
+  return side;
+}
+
+/** "the white cabinet on the left": its name and where it stands. */
+function ref(o: RoomObject): string {
+  return `the ${o.name} ${place(o)}`;
+}
+
+/** Where a lock is, in plain words. */
+function lockName(room: Room, lock: Lock): string {
+  const g = lock.guard;
+  if (g.type === 'exit') return 'the way out';
+  if (g.type === 'container') {
+    const o = objectById(room, g.objectId);
+    return o ? ref(o) : 'the cupboard';
+  }
+  const c = room.connectors.find((x) => x.id === g.connectorId);
+  if (!c) return 'a door';
+  if (c.kind === 'hatch') return lock.kind === 'item' && lock.fixture === 'ladder' ? 'the hatch in the ceiling' : 'the trapdoor';
+  return `the door between ${the(room, c.from)} and ${the(room, c.to)}`;
+}
+
+/** Where the lock's own area is, from the lock. */
+function lockArea(room: Room, lock: Lock, fallback: AreaId): AreaId {
+  const g = lock.guard;
+  if (g.type === 'container' || g.type === 'exit') return objectById(room, g.objectId)?.areaId ?? fallback;
+  return fallback;
+}
+
+function partName(o: RoomObject, part: number): string {
+  if (o.kind === 'desk') return o.parts > 1 ? (part === 0 ? 'the top drawer' : 'the bottom drawer') : 'the drawer';
+  if (o.kind === 'workbench') return 'the drawer';
+  if (o.kind === 'bookshelf') return part === o.parts - 1 ? 'the drawer at the bottom' : 'the shelves';
+  if (o.kind === 'plant') return 'the vase';
+  if (o.kind === 'specimen-tank') return 'the firebox';
+  return 'it';
+}
+
+function contentName(room: Room, id: string): string {
+  const item = room.items.find((i) => i.id === id);
+  if (item) return `the ${item.name}`;
+  const clue = room.clues.find((c) => c.id === id);
+  switch (clue?.kind) {
+    case 'photo':
+      return 'the torn piece of a photo';
+    case 'map':
+      return 'the plan of the house';
+    case 'slide':
+      return 'the glass slide';
+    case 'card':
+      return 'the picture card';
+    default:
+      return 'the note';
+  }
+}
+
+const DIR_WORDS: Record<Dir, string> = { U: 'up', D: 'down', L: 'left', R: 'right' };
+
+/** The answer to a puzzle lock, said the way the lock is worked. */
+function answer(lock: Lock): string {
+  if (lock.kind !== 'code') return '';
+  const s = lock.scheme;
+  if (s.type === 'count') return `Turn the dials to ${s.colors.map((c, i) => `${lock.code.charAt(i)} on the ${colorDef(c).name}`).join(', ')}.`;
+  if (s.type === 'picture') return `Roll the wheels to ${lock.code.split('').map((d) => `the ${MOTIFS[Number(d)]}`).join(', ')}.`;
+  if (s.type === 'trail') return `Press ${lock.code.split('').map((d) => DIR_WORDS[d as Dir]).join(', ')}.`;
+  const h = lock.code.slice(0, -2);
+  return `Set the hands to ${h}:${lock.code.slice(-2)}.`;
+}
+
+/** The three steps for working a puzzle lock. */
+function codeSteps(room: Room, lock: Lock): string[] {
+  if (lock.kind !== 'code') return [];
+  const s = lock.scheme;
+  const at = lockName(room, lock);
+  if (s.type === 'count') {
+    return [`The dials on ${at} are coloured. What else in ${the(room, s.areaId)} comes in those colours?`, `Count the bottles and jars of each colour in ${the(room, s.areaId)}, and set each dial to its count.`, answer(lock)];
+  }
+  if (s.type === 'picture' && s.rings) {
+    return [`The wheels on ${at} sit in coloured rings. Something you carry has rings on it too.`, 'Hold the two glass slides together: each picture lands in a coloured ring. Set each wheel to the picture in its ring.', answer(lock)];
+  }
+  if (s.type === 'picture') {
+    return [`The wheels on ${at} have pictures. Where have you seen those pictures hanging?`, `Look at the paintings in ${the(room, s.areaId)} and read them from left to right.`, answer(lock)];
+  }
+  if (s.type === 'trail') {
+    const o = objectById(room, s.objectId);
+    const where = o ? the(room, o.areaId) : 'the house';
+    return [`The arrow lock on ${at} wants a route. Has anyone walked through the dust lately?`, `Follow the footprints on the floor of ${where} from where they start. Up means towards the back wall.`, answer(lock)];
+  }
+  const clock = objectById(room, s.clockId);
+  const where = clock ? the(room, clock.areaId) : 'the house';
+  return [`${cap(at)} has a clock face. Is there a clock that has stopped?`, `${clock ? cap(ref(clock)) : 'The clock'} of ${where} shows the time you need.`, answer(lock)];
+}
+
+/** Why she should look at something that hides a thing, from its tell. */
+function revealSteps(room: Room, o: RoomObject): string[] {
+  const where = the(room, o.areaId);
+  const marks = (o.markedBy ?? []).map((id) => room.clues.find((c) => c.id === id)).filter((c): c is Clue => !!c);
+  const how = o.kind === 'painting' ? `Lift ${ref(o)} off the wall.` : o.kind === 'rug' ? `Lift ${ref(o)}.` : o.kind === 'floorboard' ? `Pry up the loose floorboard ${place(o)} of ${where}.` : `Push ${ref(o)} aside.`;
+  if (marks.some((c) => c.kind === 'photo')) return ['Put the torn pieces of the photo together. What is circled?', `The photo is of ${where}, with ${ref(o)} circled.`, how];
+  if (marks.some((c) => c.kind === 'map')) return ['The plan of the house has an X on it. Which room, and where in it?', `The X is in ${where}, on the floor ${place(o).replace('on the floor ', '')}.`, how];
+  if (marks.some((c) => c.kind === 'scene')) return [`One of the paintings shows a room in this house. Is anything different in the real room?`, `In the painting, ${ref(o)} of ${where} has been moved.`, how];
+  if (o.kind === 'rug') return [`Something on the floor of ${where} is not lying flat.`, `One corner of ${ref(o)} is turned up.`, how];
+  if (o.tilt) return [`One of the paintings in ${where} hangs a little crooked.`, `Look at how ${ref(o)} hangs.`, how];
+  return [`Look at the floor around the furniture in ${where}.`, `There are scrape marks on the floor beside ${ref(o)}.`, how];
+}
+
+/** The three steps for one useful action. */
+function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId; steps: string[] } | null {
+  switch (a.type) {
+    case 'take': {
+      const h = holderOf(room, a.contentId);
+      if (!h) return null;
+      return { area: h.areaId, steps: ['You have found something but not picked it up yet.', `Look at ${ref(h)} again.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
+    }
+    case 'search': {
+      const o = objectById(room, a.objectId);
+      if (!o) return null;
+      const found = o.hidden.find((x) => !before.searched.includes(`${o.id}:${x.part}`) && (a.part === undefined || x.part === a.part));
+      return { area: o.areaId, steps: [`Have a closer look at the furniture in ${the(room, o.areaId)}.`, `Search ${ref(o)}.`, `Look in ${found ? partName(o, found.part) : 'it'} of ${ref(o)}.`] };
+    }
+    case 'open': {
+      const o = objectById(room, a.objectId);
+      if (!o) return null;
+      return { area: o.areaId, steps: [`Something in ${the(room, o.areaId)} opens without a key.`, `Try ${ref(o)}.`, `Open ${ref(o)}.`] };
+    }
+    case 'reveal': {
+      const o = objectById(room, a.objectId);
+      return o ? { area: o.areaId, steps: revealSteps(room, o) } : null;
+    }
+    case 'use-item': {
+      const lock = lockById(room, a.lockId);
+      const item = room.items.find((i) => i.id === a.itemId);
+      if (!lock || !item) return null;
+      const at = lockName(room, lock);
+      const area = lockArea(room, lock, before.currentArea);
+      if (item.kind === 'gear') return { area, steps: ['You are carrying a gear. Where would a gear go?', `The ${objectById(room, lock.guard.type === 'container' ? lock.guard.objectId : '')?.name ?? 'gear box'} has empty pegs.`, `Tap the ${item.name}, then tap ${at} to fit it.`] };
+      return { area, steps: [`Something you are carrying opens a lock nearby.`, `Try the ${item.name} on ${at}.`, `Tap the ${item.name} below the room, then tap ${at}.`] };
+    }
+    case 'enter-code': {
+      const lock = lockById(room, a.lockId);
+      if (!lock) return null;
+      return { area: lockArea(room, lock, before.currentArea), steps: codeSteps(room, lock) };
+    }
+    default:
+      return null;
+  }
+}
+
+/** The next thing worth doing from here, or null once she is out. */
+export function hintFor(room: Room, rs: RoomState): Hint | null {
+  if (rs.escaped) return null;
+  const report = solve(room, rs);
+  let state = rs;
+  for (const a of report.walkthrough) {
+    const res = applyAction(room, state, a);
+    // The first action that finds, opens or uses something is the one worth saying.
+    const useful =
+      a.type === 'take' ||
+      a.type === 'reveal' ||
+      a.type === 'use-item' ||
+      a.type === 'enter-code' ||
+      ((a.type === 'search' || a.type === 'open') && res.revealed.length > 0);
+    if (useful) {
+      const s = stepsFor(room, state, a);
+      if (s) {
+        const area = a.type === 'use-item' || a.type === 'enter-code' ? state.currentArea : s.area;
+        const here = area === rs.currentArea;
+        const steps = here ? s.steps : [`There is something to do in ${the(room, area)}.`, `In ${the(room, area)}: ${s.steps[1] ?? ''}`, s.steps[2] ?? ''];
+        return { key: JSON.stringify(a), steps };
+      }
+    }
+    state = res.state;
+  }
+  return { key: 'stuck', steps: ['Look at everything closely: open drawers, lift paintings, and check the floor.'] };
+}

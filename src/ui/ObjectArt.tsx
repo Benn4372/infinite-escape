@@ -6,9 +6,9 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { colorDef } from '../core/markers';
-import type { Emblem, Motif, ObjectKind, Scene } from '../core/types';
+import type { Dir, Emblem, Motif, ObjectKind, Scene } from '../core/types';
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
-import { ClockLock, DialLock, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
+import { ArrowLock, ClockLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
 import { FLOOR_Y, LAB } from './theme';
 
 export { Keyhole, Padlock };
@@ -18,6 +18,8 @@ export interface Shape {
   h: number;
   /** Wall objects hang; floor objects stand on the floor line. */
   wall: boolean;
+  /** Lies on the open floor in front: rugs, footprints, a floorboard. */
+  ground?: boolean;
 }
 
 export const SHAPES: Record<ObjectKind, Shape> = {
@@ -40,6 +42,10 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   'wall-shelf': { w: 180, h: 24, wall: true },
   'wall-panel': { w: 111, h: 140, wall: true },
   dumbwaiter: { w: 170, h: 170, wall: true },
+  'gear-box': { w: 160, h: 170, wall: true },
+  rug: { w: 300, h: 100, wall: false, ground: true },
+  footprints: { w: 350, h: 128, wall: false, ground: true },
+  floorboard: { w: 150, h: 30, wall: false, ground: true },
 };
 
 /** A painting of a whole room is larger than the small pictures. */
@@ -62,6 +68,12 @@ export interface Box {
 export function boxFor(o: { kind: ObjectKind; scene?: Scene }, cx: number): Box {
   const s = shapeOf(o);
   if (o.kind === 'wall-shelf') return { x: cx - s.w / 2, y: SHELF_Y, w: s.w, h: s.h };
+  if (s.ground) {
+    // Footprints and rugs lie across two slots; a floorboard nearer the front. Each stays clear of a trapdoor beside it.
+    const x = o.kind === 'footprints' || o.kind === 'rug' ? cx + 96 : cx;
+    const y = o.kind === 'floorboard' ? FLOOR_Y + 88 : FLOOR_Y + 36;
+    return { x: x - s.w / 2, y, w: s.w, h: s.h };
+  }
   const y = s.wall ? WALL_CENTER_Y - s.h / 2 : FLOOR_Y - s.h;
   return { x: cx - s.w / 2, y, w: s.w, h: s.h };
 }
@@ -95,9 +107,15 @@ function hatchOf(b: Box): Box {
   return { x: b.x + 14, y: b.y + 14, w: b.w - 84, h: b.h - 28 };
 }
 
+/** The little compartment under a gear box's gear train. */
+function gearDoor(b: Box): Box {
+  return { x: b.x + b.w * 0.14, y: b.y + b.h * 0.68, w: b.w * 0.72, h: b.h * 0.22 };
+}
+
 /** Where a container's door is, in a given box. */
 export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
   if (kind === 'dumbwaiter') return hatchOf(box);
+  if (kind === 'gear-box') return gearDoor(box);
   const piece = pieceFor(kind, variant);
   const d = piece?.door;
   const b = piece ? fitRect(piece, box) : box;
@@ -106,6 +124,7 @@ export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
 
 /** Where a lock fixture sits, in a given box. */
 export function lockPoint(kind: ObjectKind, box: Box, variant = 0): { x: number; y: number } {
+  if (kind === 'gear-box') return { x: box.x + box.w / 2, y: box.y + box.h * 0.36 };
   const piece = pieceFor(kind, variant);
   const l = piece?.lock;
   const b = piece ? fitRect(piece, box) : box;
@@ -117,6 +136,8 @@ export function cubbyBox(kind: ObjectKind, box: Box, variant = 0): Box {
   const piece = pieceFor(kind, variant);
   const b = piece ? fitRect(piece, box) : box;
   if (kind === 'painting') return { x: b.x + b.w * 0.2, y: b.y + b.h * 0.2, w: b.w * 0.6, h: b.h * 0.6 };
+  if (kind === 'rug') return { x: b.x + b.w * 0.3, y: b.y + b.h * 0.35, w: b.w * 0.4, h: b.h * 0.5 };
+  if (kind === 'floorboard') return { x: b.x + b.w * 0.08, y: b.y, w: b.w * 0.84, h: b.h };
   return { x: b.x + b.w * 0.15, y: b.y + b.h * 0.45, w: b.w * 0.7, h: b.h * 0.45 };
 }
 
@@ -222,7 +243,7 @@ function Daylight({ r }: { r: Box }) {
   );
 }
 
-export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder';
+export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'arrows' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears';
 
 export interface ArtProps {
   kind: ObjectKind;
@@ -256,6 +277,10 @@ export interface ArtProps {
   scene?: boolean;
   /** The bottom of a dumbwaiter's shaft: with its car still down here, or empty. */
   shaft?: 'car' | 'empty';
+  /** Footprints: the way they go. */
+  trail?: Dir[];
+  /** Gear boxes: each peg, the gear that goes on it, and whether it is on. */
+  gears?: { name: string; fitted: boolean }[];
   /** What has only just happened, so it moves into place instead of appearing. */
   fresh?: { open?: boolean; moved?: boolean; parts?: boolean[] };
 }
@@ -279,6 +304,7 @@ const markColors = (marks?: KeypadMark[]) => (marks ?? []).flatMap((m) => (m && 
 function lockArt(look: FixtureLook | null, x: number, y: number, s: number, emblem?: Emblem, marks?: KeypadMark[]) {
   if (look === 'dials') return <DialLock x={x} y={y} s={s * 1.2} colors={markColors(marks)} />;
   if (look === 'clockface') return <ClockLock x={x} y={y} s={s * 1.2} />;
+  if (look === 'arrows') return <ArrowLock x={x} y={y} s={s * 1.2} />;
   if (look === 'wheels') return <WheelLock x={x} y={y} s={s * 1.2} n={marks?.length ?? 3} rings={markColors(marks)} />;
   if (look === 'keyhole') return <Keyhole x={x} y={y} s={s} emblem={emblem} />;
   if (look === 'padlock') return <Padlock x={x} y={y} s={s} emblem={emblem} />;
@@ -339,12 +365,12 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
   const s = Math.max(0.6, Math.min(1.6, b.h / 220));
   const lp = lockPoint(kind, box, variant);
   // Furniture slid aside sits to the right of where it stood, showing what it hid.
-  const shift = moved && scuff ? b.w * 0.55 : 0;
+  const shift = moved && !wall ? b.w * 0.55 : 0;
   const parts = piece.parts ?? [];
   return (
     <g>
       {scuff && <Scuffs b={b} />}
-      {moved && scuff && <Cavity r={cubbyBox(kind, box, variant)} />}
+      {moved && !wall && <Cavity r={cubbyBox(kind, box, variant)} />}
       <g transform={`translate(${shift} 0)`}>
       <Move on={fresh?.moved && shift > 0} kind="slide" from={`translateX(${-shift}px)`}>
         {!wall && <ellipse cx={b.x + b.w / 2} cy={b.y + b.h + 4} rx={b.w * 0.5} ry={Math.max(6, b.w * 0.06)} fill={LAB.dark} opacity="0.18" />}
@@ -545,8 +571,217 @@ function Dumbwaiter({ b, open, shaft, lock, fresh }: { b: Box; open: boolean; sh
   );
 }
 
+/** How big a gear is, from its name. */
+export function gearRadius(name: string, w: number): number {
+  return w * (name.includes('large') ? 0.17 : name.includes('small') ? 0.1 : 0.135);
+}
+
+/** Where a gear box's pegs are, left to right between the driving wheel and the last one. */
+export function gearPegs(b: Box, n: number): { x: number; y: number }[] {
+  return Array.from({ length: n }, (_, i) => ({ x: b.x + b.w * (0.3 + (0.4 * (i + 0.5)) / n), y: b.y + b.h * (i % 2 ? 0.3 : 0.42) }));
+}
+
+/**
+ * A wooden case on the wall: a brass plate with a gear train, a crank wheel on
+ * the left and a wheel on the right that works the latch of a little drawer
+ * below. Pegs between them stand empty until gears are fitted.
+ */
+function GearBox({ b, open, gears = [], fresh }: { b: Box; open: boolean; gears?: { name: string; fitted: boolean }[]; fresh?: boolean }) {
+  const plate = { x: b.x + b.w * 0.08, y: b.y + b.h * 0.08, w: b.w * 0.84, h: b.h * 0.54 };
+  const d = gearDoor(b);
+  const pegs = gearPegs(b, gears.length);
+  const turning = gears.length > 0 && gears.every((g) => g.fitted);
+  return (
+    <g>
+      <rect x={b.x + 4} y={b.y + 5} width={b.w} height={b.h} rx="6" fill="#000" opacity="0.18" />
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="6" fill="#6B4426" stroke="#3A2414" stroke-width="3" />
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="6" fill="url(#g-grain)" opacity="0.35" />
+      <rect x={plate.x} y={plate.y} width={plate.w} height={plate.h} rx="4" fill="url(#g-brass-dark)" stroke="#4A3410" stroke-width="2" />
+      <g class={turning ? 'gear-turn' : undefined} style={{ transformOrigin: `${b.x + b.w * 0.17}px ${b.y + b.h * 0.36}px` }}>
+        <GearShape x={b.x + b.w * 0.17} y={b.y + b.h * 0.36} r={b.w * 0.13} teeth={10} />
+      </g>
+      <circle cx={b.x + b.w * 0.17} cy={b.y + b.h * 0.36} r={b.w * 0.035} fill="#3A2414" />
+      <g class={turning ? 'gear-turn-back' : undefined} style={{ transformOrigin: `${b.x + b.w * 0.84}px ${b.y + b.h * 0.36}px` }}>
+        <GearShape x={b.x + b.w * 0.84} y={b.y + b.h * 0.36} r={b.w * 0.11} teeth={9} />
+      </g>
+      {pegs.map((p, i) => {
+        const g = gears[i];
+        return (
+          <g key={i}>
+            <circle cx={p.x} cy={p.y} r={b.w * 0.025} fill="url(#g-steel)" stroke="#3E4648" stroke-width="1" />
+            {g?.fitted && <GearShape x={p.x} y={p.y} r={gearRadius(g.name, b.w)} teeth={g.name.includes('large') ? 12 : g.name.includes('small') ? 7 : 9} angle={i * 9} />}
+          </g>
+        );
+      })}
+      {open ? (
+        <g>
+          <Cavity r={d} inside={{ tone: '#4E3420' }} />
+          <Move on={fresh} kind="swing" from="scaleY(-1)" origin={`0 ${d.y + d.h}px`}>
+            <rect x={d.x} y={d.y + d.h} width={d.w} height={d.h * 0.8} fill="#7A5230" stroke="#3A2414" stroke-width="2" />
+          </Move>
+        </g>
+      ) : (
+        <g>
+          <rect x={d.x} y={d.y} width={d.w} height={d.h} rx="3" fill="#7A5230" stroke="#3A2414" stroke-width="2" />
+          <circle cx={d.x + d.w / 2} cy={d.y + d.h / 2} r={b.w * 0.03} fill="url(#g-brass)" stroke="#4A3410" />
+        </g>
+      )}
+    </g>
+  );
+}
+
+/**
+ * A rug on the floor in front, seen at a slant: a border, a field with a
+ * diamond, fringes. Hiding something, one front corner is turned up. Lifted,
+ * it is rolled back and the boards show a dark gap.
+ */
+function Rug({ b, variant = 0, tilt, moved, fresh }: { b: Box; variant?: number; tilt?: boolean; moved?: boolean; fresh?: boolean }) {
+  const colors = [
+    { field: '#7A2E2A', border: '#C49A52', motif: '#E2C58A' },
+    { field: '#2E4A6B', border: '#B88A4A', motif: '#D9C49A' },
+    { field: '#4E5A2E', border: '#A0623A', motif: '#E0C890' },
+  ][variant % 3] as { field: string; border: string; motif: string };
+  const inset = b.w * 0.08;
+  const quad = (x0: number, y0: number, x1: number, y1: number) => {
+    // A rectangle on the floor, in the rug's own 0..1 coordinates, drawn in perspective.
+    const at = (u: number, v: number) => `${b.x + inset * (1 - v) + (b.w - 2 * inset * (1 - v)) * u} ${b.y + b.h * v}`;
+    return `M${at(x0, y0)} L${at(x1, y0)} L${at(x1, y1)} L${at(x0, y1)} Z`;
+  };
+  if (moved) {
+    return (
+      <g>
+        <Cavity r={cubbyBox('rug', b)} inside={{ tone: '#3A2818' }} />
+        <Move on={fresh} kind="slide" from={`translateY(${b.h * 0.6}px)`}>
+          <rect x={b.x + inset * 0.6} y={b.y - b.h * 0.22} width={b.w - inset * 1.2} height={b.h * 0.3} rx={b.h * 0.15} fill={colors.field} stroke="#2B1A0E" stroke-width="2" />
+          <rect x={b.x + inset * 0.6} y={b.y - b.h * 0.22} width={b.w - inset * 1.2} height={b.h * 0.1} rx={b.h * 0.05} fill={colors.border} opacity="0.8" />
+        </Move>
+      </g>
+    );
+  }
+  const cx = 0.5;
+  return (
+    <g>
+      <path d={quad(0, 0, 1, 1)} fill="#000" opacity="0.18" transform="translate(0 4)" />
+      <path d={quad(0, 0, 1, 1)} fill={colors.border} stroke="#3A2414" stroke-width="2" />
+      <path d={quad(0.06, 0.14, 0.94, 0.86)} fill={colors.field} />
+      <path d={`M${b.x + b.w * cx} ${b.y + b.h * 0.24} L${b.x + b.w * 0.62} ${b.y + b.h * 0.5} L${b.x + b.w * cx} ${b.y + b.h * 0.76} L${b.x + b.w * 0.38} ${b.y + b.h * 0.5} Z`} fill="none" stroke={colors.motif} stroke-width="4" />
+      <circle cx={b.x + b.w * cx} cy={b.y + b.h * 0.5} r={b.h * 0.07} fill={colors.motif} />
+      {[0.22, 0.78].map((u) => (
+        <path key={u} d={`M${b.x + b.w * u - 10} ${b.y + b.h * 0.5} l10 -${b.h * 0.12} l10 ${b.h * 0.12} l-10 ${b.h * 0.12} z`} fill={colors.motif} opacity="0.7" />
+      ))}
+      {/* Fringes along the front edge. */}
+      {Array.from({ length: 14 }, (_, i) => {
+        const x = b.x + b.w * (0.04 + (0.92 * i) / 13);
+        return <line key={i} x1={x} y1={b.y + b.h} x2={x + 1} y2={b.y + b.h + 9} stroke={colors.border} stroke-width="2.5" />;
+      })}
+      {/* A front corner turned up, showing the rug's pale back. */}
+      {tilt && (
+        <g>
+          <path d={`M${b.x + b.w * 0.8} ${b.y + b.h} L${b.x + b.w} ${b.y + b.h} L${b.x + b.w * 0.985} ${b.y + b.h * 0.62} Z`} fill="#5B4632" />
+          <path d={`M${b.x + b.w * 0.8} ${b.y + b.h} L${b.x + b.w * 0.985} ${b.y + b.h * 0.62} L${b.x + b.w * 0.86} ${b.y + b.h * 0.5} Z`} fill="#D9C7A4" stroke="#8A7656" stroke-width="1.5" />
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** Where each print of a trail goes, fitted into the box: steps along each leg, alternating left and right foot. */
+export function trailPrints(b: Box, trail: Dir[]): { x: number; y: number; angle: number }[] {
+  const step: Record<Dir, [number, number]> = { R: [1, 0], L: [-1, 0], U: [0, -1], D: [0, 1] };
+  // Walk it in abstract units first: a leg across is longer than one going back, as the floor is seen at a slant.
+  const pts: [number, number][] = [[0, 0]];
+  for (const d of trail) {
+    const [dx, dy] = step[d];
+    const last = pts.at(-1) as [number, number];
+    pts.push([last[0] + dx * 1, last[1] + dy * 1]);
+  }
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const spanX = Math.max(1, Math.max(...xs) - minX);
+  const spanY = Math.max(1, Math.max(...ys) - minY);
+  const map = (p: [number, number]) => ({ x: b.x + b.w * (0.1 + (0.8 * (p[0] - minX)) / spanX), y: b.y + b.h * (0.15 + (0.7 * (p[1] - minY)) / spanY) });
+  const out: { x: number; y: number; angle: number }[] = [];
+  let foot = 0;
+  trail.forEach((_d, i) => {
+    const a = map(pts[i] as [number, number]);
+    const z = map(pts[i + 1] as [number, number]);
+    const len = Math.hypot(z.x - a.x, z.y - a.y);
+    const n = Math.max(2, Math.round(len / 44));
+    const ux = (z.x - a.x) / len;
+    const uy = (z.y - a.y) / len;
+    for (let k = i === 0 ? 0 : 1; k <= n; k++) {
+      const t = k / n;
+      const side = foot++ % 2 ? 1 : -1;
+      out.push({ x: a.x + (z.x - a.x) * t - uy * side * 9, y: a.y + (z.y - a.y) * t + ux * side * 6, angle: (Math.atan2(uy, ux) * 180) / Math.PI });
+    }
+  });
+  return out;
+}
+
+/**
+ * Shoe prints in a pale film of dust, toes pointing the way the walker went.
+ * The first print is a scuffed half-step where they came in. Faint from across
+ * the room; plain up close.
+ */
+function Footprints({ b, trail = [] }: { b: Box; trail?: Dir[] }) {
+  const prints = trailPrints(b, trail);
+  // Dust lies in soft drifts, not a neat oval.
+  const drifts = [
+    [0.3, 0.45, 0.32, 0.5],
+    [0.62, 0.55, 0.36, 0.48],
+    [0.48, 0.3, 0.3, 0.3],
+    [0.8, 0.35, 0.2, 0.35],
+    [0.15, 0.7, 0.18, 0.3],
+  ];
+  return (
+    <g>
+      {drifts.map(([cx = 0, cy = 0, rx = 0, ry = 0], i) => (
+        <ellipse key={i} cx={b.x + b.w * cx} cy={b.y + b.h * cy} rx={b.w * rx} ry={b.h * ry} fill="#CFC6B4" opacity="0.16" />
+      ))}
+      {prints.map((p, i) => (
+        <g key={i} transform={`translate(${p.x} ${p.y}) rotate(${p.angle}) scale(1 0.6)`} opacity={i === 0 ? 0.35 : 0.62}>
+          {/* The sole forward, a gap, the heel behind: the toe shows the way. */}
+          <path d="M-2 -6 C6 -8 15 -6 16 0 C15 6 6 8 -2 6 C-5 3 -5 -3 -2 -6 Z" fill="#3A2C1E" />
+          <ellipse cx="-11" cy="0" rx="4.6" ry="5" fill="#3A2C1E" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** One board of the floor, a shade different from its neighbours. Pried up, it leans aside over a dark gap. */
+function Floorboard({ b, moved, fresh }: { b: Box; moved?: boolean; fresh?: boolean }) {
+  if (moved) {
+    return (
+      <g>
+        <Cavity r={cubbyBox('floorboard', b)} inside={{ tone: '#2B1A0E' }} />
+        <Move on={fresh} kind="slide" from={`translateY(${b.h * 1.6}px)`}>
+          <g transform={`rotate(-6 ${b.x} ${b.y})`}>
+            <rect x={b.x + b.w * 0.05} y={b.y - b.h * 1.6} width={b.w * 0.9} height={b.h} fill="#8A6238" stroke="#4E3420" stroke-width="2" />
+          </g>
+        </Move>
+      </g>
+    );
+  }
+  return (
+    <g>
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="#000" opacity="0.06" />
+      <line x1={b.x} y1={b.y} x2={b.x + b.w} y2={b.y} stroke="#3A2414" stroke-width="2" opacity="0.55" />
+      <line x1={b.x} y1={b.y + b.h} x2={b.x + b.w} y2={b.y + b.h} stroke="#3A2414" stroke-width="2" opacity="0.55" />
+      <line x1={b.x + b.w * 0.92} y1={b.y} x2={b.x + b.w * 0.92} y2={b.y + b.h} stroke="#3A2414" stroke-width="1.5" opacity="0.4" />
+      <circle cx={b.x + b.w * 0.04} cy={b.y + b.h / 2} r="2.2" fill="#3E4648" opacity="0.6" />
+    </g>
+  );
+}
+
 function FlatArt(props: ArtProps) {
   const { kind, box: b, motif, tilt, moved, time, clockStyle, scene } = props;
+  if (kind === 'gear-box') return <GearBox b={b} open={props.open} gears={props.gears} fresh={props.fresh?.open} />;
+  if (kind === 'rug') return <Rug b={b} variant={props.variant} tilt={tilt} moved={moved} fresh={props.fresh?.moved} />;
+  if (kind === 'footprints') return <Footprints b={b} trail={props.trail} />;
+  if (kind === 'floorboard') return <Floorboard b={b} moved={moved} fresh={props.fresh?.moved} />;
   if (kind === 'dumbwaiter') return <Dumbwaiter b={b} open={props.open} shaft={props.shaft} lock={props.lock} fresh={props.fresh?.open} />;
   const frame = { stroke: '#4A3410', 'stroke-width': 3 } as const;
   if (kind === 'clock') {

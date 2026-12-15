@@ -7,6 +7,7 @@ import { AreaPicture } from './AreaPicture';
 import { browserStorage, claimWriterLock, loadSave, SaveService } from '../save/saveService';
 import { useCloseUp } from './CloseUp';
 import { useMotion } from './motion';
+import { HintButton } from './HintButton';
 import { Inventory } from './Inventory';
 import { RoomView, type Arrival } from './RoomView';
 import type { GameAction, GameState } from '../core/state';
@@ -135,13 +136,13 @@ export function App() {
 
   useEffect(() => save.schedule(state), [state, save]);
 
-  // Dev builds only: ?seed=123&room=12 jumps straight to a room for puzzle testing.
+  // Dev builds only: ?seed=123&room=12 jumps straight to a room for puzzle testing (&area=a3 starts in that area, &carry gives her every paper clue).
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const p = new URLSearchParams(location.search);
     const seed = Number(p.get('seed'));
     const room = Number(p.get('room'));
-    if (seed > 0 && room > 0) dispatch({ type: 'jump', runSeed: seed, roomNumber: room });
+    if (seed > 0 && room > 0) dispatch({ type: 'jump', runSeed: seed, roomNumber: room, areaId: p.get('area') ?? undefined, carry: p.has('carry') });
   }, []);
 
   useEffect(() => {
@@ -252,6 +253,7 @@ export function App() {
           <span class="timer" aria-label={`${house ? HOUSE_TITLE : `Room ${room.roomNumber}`}, time ${formatTime(state.roomElapsedMs)}`}>
             {formatTime(state.roomElapsedMs)}
           </span>
+          <HintButton room={room} rs={rs} />
           <button class="frame-button" onClick={() => dispatch({ type: 'to-title' })}>Menu</button>
         </div>
         {notice && <p class="frame-notice">{notice}</p>}

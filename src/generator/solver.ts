@@ -7,8 +7,8 @@ import { MOTIFS } from '../core/markers';
 // 2. Uniqueness check: every code has exactly one reading, every key fits
 //    exactly one lock.
 
-import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, lockIsHere, partKey, type PlayAction } from '../core/play';
-import type { AreaId, CodeLock, Lock, Room, RoomState } from '../core/types';
+import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, itemsFor, lockIsHere, partKey, type PlayAction } from '../core/play';
+import type { AreaId, CodeLock, Lock, Room, RoomObject, RoomState } from '../core/types';
 import { mechanicCost } from '../mechanics';
 
 export interface SolveReport {
@@ -41,6 +41,19 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     if (!state.visitedAreas.includes(s.areaId)) return null;
     return s.colors.map((c) => String(room.props.filter((p) => p.areaId === s.areaId && p.color === c).length)).join('');
   }
+  if (s.type === 'trail') {
+    const o = room.objects.find((x) => x.id === s.objectId);
+    if (!o?.trail || !state.visitedAreas.includes(o.areaId)) return null;
+    return o.trail.join('');
+  }
+  if (s.type === 'picture' && s.rings) {
+    // Two glass slides laid together: each ring holds a picture.
+    const slides = room.clues.filter((c) => c.kind === 'slide');
+    if (slides.length < 2 || !slides.every((c) => state.knownClues.includes(c.id))) return null;
+    const marks = slides.flatMap((c) => (c.kind === 'slide' ? c.marks : []));
+    const digits = s.rings.map((ring) => marks.find((m) => m.ring === ring && m.motif)?.motif);
+    return digits.every((m) => m) ? digits.map((m) => String(MOTIFS.indexOf(m as (typeof MOTIFS)[number]))).join('') : null;
+  }
   if (s.type === 'picture') {
     if (!state.visitedAreas.includes(s.areaId)) return null;
     return paintingsIn(room, s.areaId)
@@ -48,6 +61,11 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
       .join('');
   }
   const clock = room.objects.find((o) => o.id === s.clockId);
+  // A painting of a room: every clock in it shows the time it was painted.
+  if (clock?.scene?.time) {
+    if (!state.visitedAreas.includes(clock.areaId)) return null;
+    return `${clock.scene.time.hour}${String(clock.scene.time.minute).padStart(2, '0')}`;
+  }
   const time = clock?.surface.map((id) => room.clues.find((c) => c.id === id)).find((c) => c?.kind === 'time');
   if (!time || time.kind !== 'time' || !state.knownClues.includes(time.id)) return null;
   return `${time.hour}${String(time.minute).padStart(2, '0')}`;
@@ -59,13 +77,22 @@ export function uniquenessProblems(room: Room): string[] {
   const codeLocks = room.locks.filter((l): l is CodeLock => l.kind === 'code');
   const countAreas = codeLocks.flatMap((l) => (l.scheme.type === 'count' ? [l.scheme.areaId] : []));
   if (countAreas.length > 1) problems.push('more than one count puzzle in the room');
-  if (codeLocks.filter((l) => l.scheme.type === 'clock').length > 1) problems.push('more than one clock puzzle');
+  for (const t of ['clock', 'picture', 'trail'] as const) if (codeLocks.filter((l) => l.scheme.type === t).length > 1) problems.push(`more than one ${t} puzzle`);
+  if (room.locks.filter((l) => l.kind === 'item' && l.fixture === 'gears').length > 1) problems.push('more than one gear train');
   if (room.objects.filter((o) => o.kind === 'clock').length > codeLocks.filter((l) => l.scheme.type === 'clock').length) problems.push('a clock that is not a puzzle');
   const motifsUsed = codeLocks.flatMap((l) => (l.scheme.type === 'picture' ? l.scheme.motifs : []));
   if (new Set(motifsUsed).size !== motifsUsed.length) problems.push('two picture codes share a picture');
 
   for (const lock of codeLocks) {
     const s = lock.scheme;
+    if (s.type === 'trail') {
+      const o = room.objects.find((x) => x.id === s.objectId);
+      const t = o?.trail ?? [];
+      // Each step turns: two steps the same way would read as one, and going back would walk over its own prints.
+      const back: Record<string, string> = { U: 'D', D: 'U', L: 'R', R: 'L' };
+      if (t.some((d, i) => i > 0 && (d === t[i - 1] || back[d] === t[i - 1]))) problems.push(`lock ${lock.id}: the trail doubles back or runs straight on`);
+      if (room.objects.filter((x) => x.kind === 'footprints').length > 1) problems.push('two trails of footprints');
+    }
     if (s.type === 'count') {
       if (new Set(s.colors).size !== s.colors.length) problems.push(`lock ${lock.id}: repeated color`);
       s.colors.forEach((c, i) => {
@@ -84,22 +111,39 @@ export function uniquenessProblems(room: Room): string[] {
   }
 
   for (const item of room.items) {
-    const fits = room.locks.filter((l) => l.kind === 'item' && l.itemId === item.id);
+    const fits = room.locks.filter((l) => itemsFor(l).includes(item.id));
     if (fits.length !== 1) problems.push(`item ${item.id} fits ${fits.length} locks`);
-    if (item.kind === 'key') {
-      const lock = fits[0];
-      if (!item.emblem || lock?.kind !== 'item' || lock.emblem !== item.emblem) problems.push(`key ${item.id} does not match its lock's emblem`);
-    }
   }
-  const emblems = room.items.flatMap((i) => (i.emblem ? [i.emblem] : []));
-  if (new Set(emblems).size !== emblems.length) problems.push('two keys share an emblem');
   if (new Set(room.items.map((i) => i.name)).size !== room.items.length) problems.push('two keys look the same');
   // A tell must always mean something, and something hidden must always have a tell.
   for (const o of room.objects) {
-    if ((o.tilt || o.scuff) && !o.secret?.length) problems.push(`object ${o.id} has a tell but hides nothing`);
-    if (o.secret?.length && !o.tilt && !o.scuff) problems.push(`object ${o.id} hides something with no tell`);
+    if ((o.tilt || o.scuff || o.markedBy?.length) && !o.secret?.length) problems.push(`object ${o.id} has a tell but hides nothing`);
+    if (o.secret?.length && !o.tilt && !o.scuff && !o.markedBy?.length) problems.push(`object ${o.id} hides something with no tell`);
+    for (const id of o.markedBy ?? []) if (!room.clues.some((c) => c.id === id)) problems.push(`object ${o.id} is marked by a missing clue`);
   }
   return problems;
+}
+
+/** Does she know this hides something? A crooked frame or drag marks show it; otherwise the clues that mark it must all be in hand. */
+export function tellKnown(state: RoomState, o: RoomObject): boolean {
+  if (!o.secret?.length || state.moved.includes(o.id)) return false;
+  if (o.tilt || o.scuff) return true;
+  return !!o.markedBy?.length && o.markedBy.every((id) => state.knownClues.includes(id));
+}
+
+/** Steps from the current area to each area she can walk to now. */
+function distances(room: Room, state: RoomState): Map<AreaId, number> {
+  const d = new Map<AreaId, number>([[state.currentArea, 0]]);
+  const queue = [state.currentArea];
+  while (queue.length) {
+    const a = queue.shift() as AreaId;
+    for (const e of exitsFrom(room, a)) {
+      if (!isConnectorOpen(state, e.connector) || d.has(e.to)) continue;
+      d.set(e.to, (d.get(a) ?? 0) + 1);
+      queue.push(e.to);
+    }
+  }
+  return d;
 }
 
 function pathTo(room: Room, state: RoomState, target: AreaId): AreaId[] | null {
@@ -120,10 +164,11 @@ function pathTo(room: Room, state: RoomState, target: AreaId): AreaId[] | null {
   return path;
 }
 
-export function solve(room: Room): SolveReport {
+/** Plays the room to the end by reasoning, from the start or from where she is now. */
+export function solve(room: Room, from?: RoomState): SolveReport {
   const problems: string[] = [];
   const walkthrough: PlayAction[] = [];
-  let state = initialState(room);
+  let state = from ?? initialState(room);
   let usefulSearches = 0;
   let deadEnds = 0;
   let areaMoves = 0;
@@ -137,7 +182,7 @@ export function solve(room: Room): SolveReport {
     return res;
   };
 
-  const canOpen = (l: Lock) => (l.kind === 'item' ? state.inventory.includes(l.itemId) : deduceCode(room, state, l) !== null);
+  const canOpen = (l: Lock) => (l.kind === 'item' ? itemsFor(l).some((id) => state.inventory.includes(id)) : deduceCode(room, state, l) !== null);
 
   // Pick up everything uncovered in the current area.
   const takeAll = () => {
@@ -157,7 +202,9 @@ export function solve(room: Room): SolveReport {
 
   for (let round = 0; round < 100 && !state.escaped; round++) {
     let progress = false;
-    const areas = [...room.areas].sort((x, y) => x.column - y.column);
+    // Nearest first, so the walkthrough (and a hint) starts with what is close by.
+    const dist = distances(room, state);
+    const areas = [...room.areas].sort((x, y) => (dist.get(x.id) ?? 99) - (dist.get(y.id) ?? 99) || x.floor - y.floor || x.column - y.column);
     for (const area of areas) {
       const path = pathTo(room, state, area.id);
       if (!path) continue;
@@ -171,7 +218,7 @@ export function solve(room: Room): SolveReport {
               (o.container && !state.openedContainers.includes(o.id) && (!o.container.lockId || state.openedLocks.includes(o.container.lockId)))),
         ) ||
         state.revealed.some((id) => holderOf(room, id)?.areaId === area.id) ||
-        room.objects.some((o) => o.areaId === area.id && o.secret?.length && !state.moved.includes(o.id)) ||
+        room.objects.some((o) => o.areaId === area.id && tellKnown(state, o)) ||
         room.locks.some((l) => !state.openedLocks.includes(l.id) && lockIsHere(room, l, area.id) && canOpen(l));
       if (!hasWork) continue;
       for (const step of path) {
@@ -190,7 +237,7 @@ export function solve(room: Room): SolveReport {
           const lockId = o.container.lockId;
           if (!lockId || state.openedLocks.includes(lockId)) act({ type: 'open', objectId: o.id });
         }
-        if (o.secret?.length && !state.moved.includes(o.id)) {
+        if (tellKnown(state, o)) {
           act({ type: 'reveal', objectId: o.id });
           usefulSearches++;
         }
@@ -201,8 +248,8 @@ export function solve(room: Room): SolveReport {
       for (const lock of room.locks) {
         if (state.openedLocks.includes(lock.id) || !lockIsHere(room, lock, area.id)) continue;
         if (lock.kind === 'item') {
-          if (state.inventory.includes(lock.itemId)) {
-            act({ type: 'use-item', lockId: lock.id, itemId: lock.itemId });
+          for (const id of itemsFor(lock).filter((x) => state.inventory.includes(x))) {
+            act({ type: 'use-item', lockId: lock.id, itemId: id });
             takeAll();
           }
         } else {
@@ -224,6 +271,8 @@ export function solve(room: Room): SolveReport {
   problems.push(...uniquenessProblems(room));
   const solved = state.escaped;
   if (!solved) problems.push('exit cannot be reached by reasoning from discovered clues');
+  // Every lock is on the way out: a lock she could skip would make its whole chain busywork.
+  if (solved && !from) for (const l of room.locks) if (!state.openedLocks.includes(l.id)) problems.push(`lock ${l.id} is never needed`);
 
   const locksOpened = state.openedLocks.length;
   const mechanics = room.mechanics.reduce((n, m) => n + mechanicCost(m), 0);
@@ -242,13 +291,56 @@ export function solve(room: Room): SolveReport {
 /** Most return trips to one area a room may demand (walking back and forth is part of a real room, up to a point). */
 export const MAX_AREA_VISITS = 7;
 
-export function validateRoom(room: Room): SolveReport {
+/** The room with one lock made impossible to open: its item gone, or its code unreachable. */
+function without(room: Room, lock: Lock): Room {
+  if (lock.kind === 'code') return { ...room, locks: room.locks.map((l) => (l.id === lock.id ? { ...lock, code: 'x' } : l)) };
+  const gone = new Set(itemsFor(lock));
+  const keep = (c: { id: string }) => !gone.has(c.id);
+  return {
+    ...room,
+    objects: room.objects.map((o) => ({
+      ...o,
+      hidden: o.hidden.filter((h) => keep(h.content)),
+      secret: o.secret?.filter(keep),
+      loose: o.loose?.filter(keep),
+      container: o.container ? { ...o.container, contents: o.container.contents.filter(keep) } : undefined,
+    })),
+  };
+}
+
+/**
+ * A locked door or hatch must stand between her and the way out; otherwise
+ * its whole chain of clues would be for nothing. Costs a solve per locked
+ * door, so it runs last.
+ */
+export function lockedDoorProblems(room: Room): string[] {
+  for (const lock of room.locks) {
+    if (lock.guard.type !== 'connector') continue;
+    if (solve(without(room, lock)).solved) return [`lock ${lock.id} guards nothing she needs`];
+  }
+  return [];
+}
+
+/** The cheap checks: the solve, uniqueness, and how much walking back and forth it takes. */
+export function quickValidate(room: Room): SolveReport {
   const report = solve(room);
   const visits = new Map<string, number>();
   for (const a of report.walkthrough) if (a.type === 'move') visits.set(a.areaId, (visits.get(a.areaId) ?? 0) + 1);
   for (const [area, n] of visits) {
     if (n > MAX_AREA_VISITS) {
       report.problems.push(`area ${area} needs ${n - 1} return trips`);
+      report.fair = false;
+    }
+  }
+  return report;
+}
+
+export function validateRoom(room: Room): SolveReport {
+  const report = quickValidate(room);
+  if (report.fair) {
+    const more = lockedDoorProblems(room);
+    if (more.length) {
+      report.problems.push(...more);
       report.fair = false;
     }
   }

@@ -809,7 +809,7 @@ button.tile-restart:hover:not(:disabled) {
 /* Lines of text over the frame: a dark band along the top, like subtitles. */
 .frame-message,
 .closeup-caption {
-  padding: 0.45em 7.5em;
+  padding: 0.45em 11em;
   background: rgba(31, 42, 44, 0.72);
   color: var(--light);
   font-size: clamp(0.75rem, 1.9cqw, 1.1rem);
@@ -1112,5 +1112,56 @@ button.tile-restart:hover:not(:disabled) {
 .reduced-motion .anim-swing,
 .reduced-motion .anim-slide,
 .reduced-motion .fx {
+  animation: none;
+}
+
+/* A hint: a small card under the corner buttons, from a nudge to the answer. */
+.hint-card {
+  position: absolute;
+  top: 120%;
+  right: 0;
+  width: min(26em, 70cqw);
+  padding: 10px 12px;
+  background: rgba(246, 240, 222, 0.97);
+  color: var(--dark);
+  border: 2px solid var(--dark);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  font-size: clamp(0.8rem, 1.8cqw, 1.05rem);
+}
+
+.hint-card p {
+  margin: 0 0 8px;
+}
+
+.hint-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* A gear train that has just been completed turns. */
+.gear-turn {
+  animation: gear-turn 2.4s linear 2;
+}
+
+.gear-turn-back {
+  animation: gear-turn 2.4s linear 2 reverse;
+}
+
+@keyframes gear-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A wrong route: the arrows drop out of their windows. */
+.arrow-miss {
+  animation: shake-a 120ms linear 2;
+}
+
+.reduced-motion .gear-turn,
+.reduced-motion .gear-turn-back,
+.reduced-motion .arrow-miss {
   animation: none;
 }

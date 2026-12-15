@@ -55,9 +55,11 @@ describe('generator', () => {
 
   it('follows the difficulty table for areas', () => {
     for (let seed = 1; seed <= 30; seed++) {
-      expect(generateRoom(seed, 2).areas).toHaveLength(3);
-      expect(generateRoom(seed, 7).areas.length).toBeGreaterThanOrEqual(3);
-      expect(generateRoom(seed, 40).areas).toHaveLength(5);
+      const sizes = [generateRoom(seed, 2), generateRoom(seed, 7), generateRoom(seed, 40)].map((r) => (r.fallback ? -1 : r.areas.length));
+      expect(sizes[0]).toBeGreaterThanOrEqual(4);
+      expect(sizes[0]).toBeLessThanOrEqual(5);
+      expect(sizes[1]).toBeGreaterThanOrEqual(5);
+      expect(sizes[2]).toBeGreaterThanOrEqual(6);
     }
   });
 
@@ -116,20 +118,17 @@ describe('used things go away', () => {
 const rooms = Array.from({ length: 120 }, (_, i) => generateRoom(1000 + i, 6 + (i % 30)));
 
 describe('observation puzzles', () => {
-  it('every key looks like exactly one lock: same emblem, all emblems different', () => {
+  it('keys carry no shapes to match: each fits one lock, and no two look the same', () => {
     let keys = 0;
     for (const room of rooms) {
-      const emblems = new Set<string>();
-      for (const l of room.locks) {
-        if (l.kind !== 'item') continue;
-        const item = room.items.find((i) => i.id === l.itemId);
-        if (item?.kind !== 'key') continue;
-        expect(l.emblem).toBeDefined();
-        expect(item.emblem).toBe(l.emblem);
-        expect(emblems.has(l.emblem!)).toBe(false);
-        emblems.add(l.emblem!);
-        keys++;
+      expect(new Set(room.items.map((i) => i.name)).size).toBe(room.items.length);
+      for (const item of room.items) {
+        expect(item.emblem).toBeUndefined();
+        const fits = room.locks.filter((l) => l.kind === 'item' && (l.itemIds ?? [l.itemId]).includes(item.id));
+        expect(fits).toHaveLength(1);
+        if (item.kind === 'key') keys++;
       }
+      for (const l of room.locks) if (l.kind === 'item') expect(l.emblem).toBeUndefined();
     }
     expect(keys).toBeGreaterThan(50);
   });
@@ -148,11 +147,11 @@ describe('observation puzzles', () => {
     expect(tested).toBeGreaterThan(20);
   });
 
-  it('every hiding place has a tell (crooked painting or drag marks), and every tell hides something', () => {
+  it('every hiding place has a tell (crooked painting, drag marks, turned-up rug, or a clue marking it), and every tell hides something', () => {
     let secrets = 0;
     for (const room of rooms) {
       for (const o of room.objects) {
-        const tell = !!o.tilt || !!o.scuff;
+        const tell = !!o.tilt || !!o.scuff || !!o.markedBy?.length;
         expect(tell).toBe(!!o.secret?.length);
         if (o.secret?.length) secrets++;
       }
@@ -242,13 +241,9 @@ describe('fairness checks reject broken rooms (mutation tests)', () => {
     let tested = 0;
     for (const r of rooms) {
       const room = clone(r);
-      const keyed = room.locks.filter((l) => l.kind === 'item' && l.emblem);
-      const [a, b] = keyed;
-      if (!a || !b || a.kind !== 'item' || b.kind !== 'item') continue;
-      const kb = room.items.find((i) => i.id === b.itemId);
-      if (!kb) continue;
-      kb.emblem = a.emblem;
-      b.emblem = a.emblem;
+      const [ka, kb] = room.items.filter((i) => i.kind === 'key');
+      if (!ka || !kb) continue;
+      kb.name = ka.name;
       expect(solve(room).fair).toBe(false);
       tested++;
     }
@@ -259,7 +254,7 @@ describe('fairness checks reject broken rooms (mutation tests)', () => {
     let tested = 0;
     for (const r of rooms) {
       const room = clone(r);
-      const plain = room.objects.find((o) => o.kind === 'painting' && !o.tilt);
+      const plain = room.objects.find((o) => o.kind === 'painting' && !o.tilt && !o.secret);
       if (!plain) continue;
       plain.tilt = true;
       expect(solve(room).fair).toBe(false);

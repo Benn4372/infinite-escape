@@ -3,7 +3,7 @@
 //
 // Rooms are sized like a real escape room: several areas, 3 or more lines of
 // clues open at once that converge on the exit door's locks, and chains long
-// enough for 15+ minutes. Milestone 1 joins areas with walkways only.
+// enough for 15+ minutes. Areas sit side by side and on floors above and below (v9).
 
 export interface GenParams {
   areasLo: number;
@@ -27,13 +27,13 @@ export interface GenParams {
 
 export function paramsFor(roomNumber: number): GenParams {
   if (roomNumber <= 3) {
-    return { areasLo: 3, areasHi: 3, threadsLo: 3, threadsHi: 3, stepsLo: 10, stepsHi: 13, codeLength: 3, herrings: 1, lockedWalkwayOutOf4: 2, minLocks: 5, scoreLo: 30, scoreHi: 80 };
+    return { areasLo: 4, areasHi: 5, threadsLo: 3, threadsHi: 3, stepsLo: 16, stepsHi: 20, codeLength: 3, herrings: 1, lockedWalkwayOutOf4: 2, minLocks: 5, scoreLo: 35, scoreHi: 75 };
   }
   if (roomNumber <= 10) {
-    return { areasLo: 3, areasHi: 4, threadsLo: 3, threadsHi: 3, stepsLo: 13, stepsHi: 17, codeLength: 3, herrings: 2, lockedWalkwayOutOf4: 2, minLocks: 6, scoreLo: 38, scoreHi: 100 };
+    return { areasLo: 5, areasHi: 6, threadsLo: 3, threadsHi: 4, stepsLo: 20, stepsHi: 25, codeLength: 3, herrings: 2, lockedWalkwayOutOf4: 2, minLocks: 6, scoreLo: 42, scoreHi: 95 };
   }
   if (roomNumber <= 25) {
-    return { areasLo: 4, areasHi: 5, threadsLo: 3, threadsHi: 4, stepsLo: 16, stepsHi: 22, codeLength: 4, herrings: 2, lockedWalkwayOutOf4: 3, minLocks: 7, scoreLo: 46, scoreHi: 130 };
+    return { areasLo: 6, areasHi: 7, threadsLo: 4, threadsHi: 4, stepsLo: 24, stepsHi: 30, codeLength: 4, herrings: 2, lockedWalkwayOutOf4: 3, minLocks: 8, scoreLo: 60, scoreHi: 125 };
   }
-  return { areasLo: 5, areasHi: 5, threadsLo: 4, threadsHi: 4, stepsLo: 20, stepsHi: 26, codeLength: 4, herrings: 3, lockedWalkwayOutOf4: 3, minLocks: 9, scoreLo: 56, scoreHi: 160 };
+  return { areasLo: 7, areasHi: 8, threadsLo: 4, threadsHi: 4, stepsLo: 28, stepsHi: 34, codeLength: 4, herrings: 3, lockedWalkwayOutOf4: 3, minLocks: 9, scoreLo: 68, scoreHi: 135 };
 }

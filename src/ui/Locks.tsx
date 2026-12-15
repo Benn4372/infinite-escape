@@ -309,3 +309,49 @@ export function WheelLock({ x, y, s = 1, n = 3, rings = [] }: { x: number; y: nu
     </g>
   );
 }
+
+/** A brass plate with four arrow buttons, up, down, left and right: the route lock. */
+export function ArrowLock({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  const tri = (dx: number, dy: number) => {
+    const cx = x + dx * 8.5 * s;
+    const cy = y + dy * 8.5 * s;
+    const r = 4.2 * s;
+    // A small triangle pointing (dx, dy).
+    const px = -dy;
+    const py = dx;
+    return `M${cx + dx * r} ${cy + dy * r} L${cx - dx * r * 0.7 + px * r} ${cy - dy * r * 0.7 + py * r} L${cx - dx * r * 0.7 - px * r} ${cy - dy * r * 0.7 - py * r} Z`;
+  };
+  return (
+    <g aria-hidden="true">
+      <rect x={x - 18 * s + 2 * s} y={y - 18 * s + 3 * s} width={36 * s} height={36 * s} rx={6 * s} fill="#000" opacity="0.18" />
+      <rect x={x - 18 * s} y={y - 18 * s} width={36 * s} height={36 * s} rx={6 * s} fill="url(#g-brass)" stroke={rim} stroke-width={1.4 * s} />
+      {[
+        [0, -1],
+        [0, 1],
+        [-1, 0],
+        [1, 0],
+      ].map(([dx = 0, dy = 0]) => (
+        <path key={`${dx}${dy}`} d={tri(dx, dy)} fill="url(#g-steel)" stroke="#3E4648" stroke-width={0.8 * s} />
+      ))}
+      <circle cx={x} cy={y} r={2.5 * s} fill="url(#g-brass-dark)" />
+    </g>
+  );
+}
+
+/** A toothed gear wheel, centred on (x, y), with a hole for its peg. */
+export function GearShape({ x, y, r, teeth, fill = 'url(#g-brass)', stroke = rim, angle = 0 }: { x: number; y: number; r: number; teeth: number; fill?: string; stroke?: string; angle?: number }) {
+  const pts: string[] = [];
+  const depth = r * 0.18;
+  for (let i = 0; i < teeth * 4; i++) {
+    const a = ((angle + (i / (teeth * 4)) * 360) * Math.PI) / 180;
+    const rr = i % 4 < 2 ? r : r - depth;
+    pts.push(`${(x + Math.cos(a) * rr).toFixed(1)},${(y + Math.sin(a) * rr).toFixed(1)}`);
+  }
+  return (
+    <g aria-hidden="true">
+      <polygon points={pts.join(' ')} fill={fill} stroke={stroke} stroke-width={Math.max(0.8, r * 0.05)} stroke-linejoin="round" />
+      <circle cx={x} cy={y} r={r * 0.55} fill="none" stroke={stroke} stroke-width={Math.max(0.6, r * 0.04)} opacity="0.5" />
+      <circle cx={x} cy={y} r={r * 0.16} fill="url(#g-hole)" />
+    </g>
+  );
+}

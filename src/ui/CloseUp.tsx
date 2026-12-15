@@ -41,6 +41,10 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
   'wall-shelf': 'A wooden shelf on the wall.',
   'wall-panel': 'A steel cabinet fixed to the wall.',
   dumbwaiter: 'A little lift for carrying dishes between floors, set into the wall.',
+  'gear-box': 'A wooden case on the wall. Behind a brass plate, a train of gears, with a little drawer underneath.',
+  rug: 'A worn rug on the floorboards.',
+  footprints: 'The dust on the floor here has not been swept for years. Someone has walked through it.',
+  floorboard: 'Old floorboards, worn smooth.',
 };
 
 /** Heavy furniture can be pushed; only pieces with drag marks actually move. */
@@ -78,6 +82,8 @@ function lockHint(fixture: Fixture, on: ObjectKind | undefined): string {
       return 'The lid is nailed down.';
     case 'ladder':
       return 'A hatch in the ceiling, far out of reach.';
+    case 'gears':
+      return 'The gears stand still. Some of the pegs are empty.';
     case 'socket':
       return on === 'dumbwaiter' ? 'A winch with a bare spindle. Its rope runs down the shaft.' : 'The latch has no handle. A bare spindle sticks out where one should turn it.';
   }
@@ -245,7 +251,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
     const piece = pieceFor(o.kind, v);
     const pr = piece ? fitRect(piece, b) : b;
     // Furniture slid aside: the hiding place is where it stood; the furniture sits to the right.
-    const shiftX = moved && o.scuff ? pr.w * 0.55 : 0;
+    const shiftX = moved && PUSHABLE.includes(o.kind) ? pr.w * 0.55 : 0;
     focus = { x: b.x, y: b.y, w: b.w + shiftX, h: b.h };
     // Sizes for targets, in the units the close-up used to have (1000 across the view).
     const u = cameraFor(focus).w / 1000;
@@ -259,6 +265,15 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
           </g>,
         );
       }
+    } else if (o.kind === 'rug' || o.kind === 'floorboard') {
+      if (!moved) {
+        layers.push(
+          <g key="lift" {...hot(o.kind === 'rug' ? 'Lift the rug' : 'Pry at the boards', () => play({ type: 'reveal', objectId: o.id }))}>
+            <rect x={b.x - 10 * u} y={b.y - 10 * u} width={b.w + 20 * u} height={b.h + 20 * u} fill="transparent" />
+          </g>,
+        );
+      }
+      if (o.kind === 'rug' && o.tilt && !moved) caption = 'A worn rug on the floorboards. One corner is turned up.';
     } else if (o.kind === 'poster' || o.kind === 'whiteboard') {
       layers.push(<Notice key="notice" room={room} o={o} b={b} u={u} />);
     }
@@ -340,12 +355,13 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
       const item = room.items.find((i) => i.id === sp.id);
       const clue = room.clues.find((c) => c.id === sp.id);
       layers.push(
-        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
+        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : clue?.kind === 'photo' ? 'Take the torn photo' : clue?.kind === 'map' ? 'Take the folded paper' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
           <rect x={sp.x - 70 * u} y={sp.y - 45 * u} width={140 * u} height={90 * u} fill="transparent" />
         </g>,
       );
     }
-    if (o.tilt && !moved) caption = 'A small framed painting. It hangs a little crooked.';
+    if (o.kind === 'painting' && o.tilt && !moved) caption = 'A small framed painting. It hangs a little crooked.';
+    if (o.kind === 'painting' && o.scene) caption = 'An oil painting of a room in this house.';
     // The bottom of a dumbwaiter's shaft: the car can be seen, not reached.
     if (o.shaftOf) {
       caption = art.shaft === 'car' ? 'The bottom of a narrow shaft, behind an iron grille. A little lift car sits down here.' : 'The bottom of the shaft, empty now. Two ropes run up into the dark.';

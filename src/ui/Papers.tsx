@@ -1,0 +1,126 @@
+// Papers she carries that show the house itself: an old photograph torn in
+// pieces, and a folded plan with an X on it. Drawn from the room's own data,
+// so the photo shows the real room and the plan the real layout.
+
+import type { Clue, Room } from '../core/types';
+import { AreaPicture } from './AreaPicture';
+import { boxFor } from './ObjectArt';
+import { slotCenter, STAGE_H, STAGE_W } from './theme';
+
+type PhotoClue = Extract<Clue, { kind: 'photo' }>;
+type MapClue = Extract<Clue, { kind: 'map' }>;
+
+/** The x of a torn edge at height y: a ragged line, the same every time for edge k. */
+function edgeX(k: number, of: number, y: number): number {
+  if (k <= 0) return 0;
+  if (k >= of) return STAGE_W;
+  const base = (STAGE_W * k) / of;
+  return base + Math.sin(y / 60 + k * 2.1) * 26 + Math.sin(y / 23 + k) * 10;
+}
+
+function piecePath(i: number, of: number): string {
+  const ys = Array.from({ length: 21 }, (_, j) => (STAGE_H * j) / 20);
+  const left = ys.map((y) => `${edgeX(i, of, y).toFixed(1)} ${y.toFixed(1)}`);
+  const right = [...ys].reverse().map((y) => `${(edgeX(i + 1, of, y) - (i + 1 < of ? 8 : 0)).toFixed(1)} ${y.toFixed(1)}`);
+  return `M${left.join(' L')} L${right.join(' L')} Z`;
+}
+
+/**
+ * The pieces she has, laid side by side where they belong: an old sepia
+ * photograph of one room, with one thing in it circled in ink. Missing
+ * pieces leave gaps.
+ */
+export function PhotoView({ room, pieces, x, y, w }: { room: Room; pieces: PhotoClue[]; x: number; y: number; w: number }) {
+  const first = pieces[0];
+  if (!first) return null;
+  const h = (w * STAGE_H) / STAGE_W;
+  const mark = room.objects.find((o) => o.id === first.markId);
+  const mb = mark ? boxFor(mark, slotCenter(mark.slot)) : null;
+  const id = `photo-${first.areaId}`;
+  return (
+    <svg x={x} y={y} width={w} height={h} viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} aria-hidden="true">
+      <defs>
+        <clipPath id={`${id}-clip`}>
+          {pieces.map((p) => (
+            <path key={p.piece} d={piecePath(p.piece, p.of)} />
+          ))}
+        </clipPath>
+      </defs>
+      <g clip-path={`url(#${id}-clip)`}>
+        <AreaPicture room={room} areaId={first.areaId} id={id} depth={1} />
+        {/* Old print: faded to brown, darker at the corners. */}
+        <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="#8A6A3A" opacity="0.45" style={{ mixBlendMode: 'color' }} />
+        <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="#C9A66B" opacity="0.25" />
+        <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="url(#g-in-side)" opacity="0.4" />
+        {mb && <ellipse cx={mb.x + mb.w / 2} cy={mb.y + mb.h / 2} rx={mb.w * 0.72} ry={mb.h * 0.72} fill="none" stroke="#9E1F18" stroke-width="16" stroke-dasharray="80 10" opacity="0.85" />}
+      </g>
+      {pieces.map((p) => (
+        <path key={p.piece} d={piecePath(p.piece, p.of)} fill="none" stroke="#F3EAD2" stroke-width="10" />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * A plan of the whole house, floor by floor: each room a box where it sits,
+ * doors as gaps, hatches as small squares, the front door drawn as a swing.
+ * No names: she has to work out which room is which. One X marks a spot.
+ */
+export function MapView({ room, clue, x, y, w }: { room: Room; clue: MapClue; x: number; y: number; w: number }) {
+  const h = w * 0.7;
+  const cols = Math.max(...room.areas.map((a) => a.column)) + 1;
+  const top = Math.max(...room.areas.map((a) => a.floor));
+  const bottom = Math.min(...room.areas.map((a) => a.floor));
+  const floors = top - bottom + 1;
+  const cw = Math.min(260, 900 / cols);
+  const ch = Math.min(190, 580 / floors);
+  const ox = 500 - (cw * cols) / 2;
+  const oy = 350 - (ch * floors) / 2;
+  const cell = (id: string) => {
+    const a = room.areas.find((x) => x.id === id);
+    return a ? { x: ox + a.column * cw, y: oy + (top - a.floor) * ch } : { x: 0, y: 0 };
+  };
+  const ink = '#2E4A6B';
+  const exit = room.objects.find((o) => o.id === room.exitObjectId);
+  const target = cell(clue.areaId);
+  const tx = target.x + (slotCenter(clue.slot) / STAGE_W) * cw;
+  const ty = target.y + ch * 0.8;
+  return (
+    <svg x={x} y={y} width={w} height={h} viewBox="0 0 1000 700" aria-hidden="true">
+      <rect x="0" y="0" width="1000" height="700" fill="#EFE6CC" stroke="#9C8A62" stroke-width="6" />
+      <line x1="500" y1="0" x2="500" y2="700" stroke="#9C8A62" stroke-width="3" opacity="0.5" />
+      <line x1="0" y1="350" x2="1000" y2="350" stroke="#9C8A62" stroke-width="2" opacity="0.35" />
+      {room.areas.map((a) => {
+        const c = cell(a.id);
+        return <rect key={a.id} x={c.x + 6} y={c.y + 6} width={cw - 12} height={ch - 12} fill="none" stroke={ink} stroke-width="6" />;
+      })}
+      {room.connectors.map((c) => {
+        const A = cell(c.from);
+        const B = cell(c.to);
+        if (c.kind === 'walkway') {
+          // A gap in the shared wall, low down where the door is.
+          const wx = Math.max(A.x, B.x);
+          return <rect key={c.id} x={wx - 10} y={A.y + ch * 0.45} width="20" height={ch * 0.4} fill="#EFE6CC" />;
+        }
+        const hx = A.x + (slotCenter(c.slot ?? 3) / STAGE_W) * cw;
+        const hy = A.y + ch;
+        return (
+          <g key={c.id}>
+            <rect x={hx - 16} y={hy - 12} width="32" height="24" fill="#EFE6CC" stroke={ink} stroke-width="4" />
+            <line x1={hx - 16} y1={hy} x2={hx + 16} y2={hy} stroke={ink} stroke-width="3" />
+          </g>
+        );
+      })}
+      {exit && (() => {
+        const c = cell(exit.areaId);
+        const dx = c.x + cw - 6;
+        const dy = c.y + ch - 6;
+        return <path d={`M${dx} ${dy} v${-ch * 0.35} a${ch * 0.35} ${ch * 0.35} 0 0 1 ${ch * 0.35} ${ch * 0.35}`} fill="none" stroke={ink} stroke-width="4" />;
+      })()}
+      <g stroke="#9E1F18" stroke-width="9" stroke-linecap="round">
+        <line x1={tx - 16} y1={ty - 16} x2={tx + 16} y2={ty + 16} />
+        <line x1={tx + 16} y1={ty - 16} x2={tx - 16} y2={ty + 16} />
+      </g>
+    </svg>
+  );
+}

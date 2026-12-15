@@ -1,17 +1,20 @@
 // Where objects can go. Each area has a row of slots, and each slot has a
-// wall layer (paintings, shelves, panels) and a floor layer (furniture).
-// Tall furniture fills both layers of its slot.
+// wall layer (paintings, shelves, panels), a floor layer (furniture standing
+// against the wall) and a ground layer (the open floor in front: rugs,
+// footprints, a loose board). Tall furniture fills wall and floor.
 
 import type { ObjectKind } from '../core/types';
 
 export const SLOTS_PER_AREA = 7;
 
-export type Layer = 'wall' | 'floor';
+export type Layer = 'wall' | 'floor' | 'ground';
 
-export const WALL_KINDS_ALL: ObjectKind[] = ['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel', 'dumbwaiter'];
+export const WALL_KINDS_ALL: ObjectKind[] = ['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel', 'dumbwaiter', 'gear-box'];
+export const GROUND_KINDS: ObjectKind[] = ['rug', 'footprints', 'floorboard'];
 const TALL: ObjectKind[] = ['locker', 'bookshelf', 'specimen-tank', 'exit-door'];
 
 export function layerOf(kind: ObjectKind): Layer {
+  if (GROUND_KINDS.includes(kind)) return 'ground';
   return WALL_KINDS_ALL.includes(kind) ? 'wall' : 'floor';
 }
 
@@ -19,6 +22,18 @@ export function layerOf(kind: ObjectKind): Layer {
 export function layersUsed(kind: ObjectKind): Layer[] {
   if (TALL.includes(kind)) return ['wall', 'floor'];
   return [layerOf(kind)];
+}
+
+/** How many slots it spans, from its own slot rightwards. A trail of footprints and a rug lie across two. */
+export function slotSpan(kind: ObjectKind): number {
+  return kind === 'footprints' || kind === 'rug' ? 2 : 1;
+}
+
+/** Every slot:layer an object takes. */
+export function cellsOf(kind: ObjectKind, slot: number): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < slotSpan(kind); i++) for (const l of layersUsed(kind)) out.push(`${slot + i}:${l}`);
+  return out;
 }
 
 /** Searchable parts: drawers, shelves, the pot. */

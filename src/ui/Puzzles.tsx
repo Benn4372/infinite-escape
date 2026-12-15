@@ -188,7 +188,72 @@ function WheelPanel({ lock, onSolved }: PanelProps) {
   );
 }
 
+/**
+ * Four arrow buttons and a row of little windows. Each press shows its arrow
+ * in the next window; when the row is full the lock either springs open or
+ * lets the arrows drop back out, ready to try again.
+ */
+function ArrowPanel({ lock, onSolved }: PanelProps) {
+  const n = lock.code.length;
+  const [seq, setSeq] = useState<string[]>([]);
+  const [miss, setMiss] = useState(0);
+  useEffect(() => {
+    if (seq.length < n) return;
+    if (seq.join('') === lock.code) {
+      onSolved(lock.code);
+      return;
+    }
+    const t = setTimeout(() => {
+      setSeq([]);
+      setMiss((m) => m + 1);
+    }, 450);
+    return () => clearTimeout(t);
+  }, [seq]);
+  const push = (d: string) => setSeq((s) => (s.length >= n ? s : [...s, d]));
+  const W = Math.max(360, n * 70 + 60);
+  const arrow = (d: string, cx: number, cy: number, r: number) => {
+    const v: Record<string, [number, number]> = { U: [0, -1], D: [0, 1], L: [-1, 0], R: [1, 0] };
+    const [dx, dy] = v[d] ?? [0, 0];
+    const px = -dy;
+    const py = dx;
+    return `M${cx + dx * r} ${cy + dy * r} L${cx - dx * r * 0.6 + px * r * 0.9} ${cy - dy * r * 0.6 + py * r * 0.9} L${cx - dx * r * 0.6 - px * r * 0.9} ${cy - dy * r * 0.6 - py * r * 0.9} Z`;
+  };
+  const names: Record<string, string> = { U: 'up', D: 'down', L: 'left', R: 'right' };
+  const pad = { x: W / 2, y: 190 };
+  return (
+    <svg class="puzzle-svg" viewBox={`0 0 ${W} 330`} role="group" aria-label={`A brass plate with four arrow buttons and ${n} little windows`}>
+      <rect x="4" y="4" width={W - 8} height="322" rx="14" fill="url(#g-brass)" stroke="#4A3410" stroke-width="3" />
+      <g key={miss} class={miss ? 'arrow-miss' : undefined}>
+        {Array.from({ length: n }, (_, i) => {
+          const x = W / 2 - (n * 70) / 2 + i * 70 + 8;
+          const d = seq[i];
+          return (
+            <g key={i}>
+              <rect x={x} y="22" width="54" height="54" rx="6" fill="#F6F0DE" stroke="#4A3410" stroke-width="2.5" />
+              {d && <path d={arrow(d, x + 27, 49, 16)} fill="#3A2E1E" />}
+            </g>
+          );
+        })}
+      </g>
+      {(['U', 'L', 'R', 'D'] as const).map((d) => {
+        const off: Record<string, [number, number]> = { U: [0, -68], D: [0, 68], L: [-80, 0], R: [80, 0] };
+        const [ox, oy] = off[d] as [number, number];
+        const cx = pad.x + ox;
+        const cy = pad.y + oy;
+        return (
+          <g key={d} {...press(() => push(d))} aria-label={`Press ${names[d]}`}>
+            <circle cx={cx} cy={cy + 3} r="32" fill="#000" opacity="0.2" />
+            <circle cx={cx} cy={cy} r="32" fill="url(#g-steel)" stroke="#3E4648" stroke-width="2" />
+            <path d={arrow(d, cx, cy, 16)} fill="#2B2118" />
+          </g>
+        );
+      })}
+      <circle cx={pad.x} cy={pad.y} r="14" fill="url(#g-brass-dark)" stroke="#4A3410" stroke-width="2" />
+    </svg>
+  );
+}
+
 export function PuzzlePanel(props: PanelProps) {
   const t = props.lock.scheme.type;
-  return t === 'count' ? <DialPanel {...props} /> : t === 'clock' ? <ClockPanel {...props} /> : <WheelPanel {...props} />;
+  return t === 'count' ? <DialPanel {...props} /> : t === 'clock' ? <ClockPanel {...props} /> : t === 'trail' ? <ArrowPanel {...props} /> : <WheelPanel {...props} />;
 }

@@ -63,7 +63,7 @@ export type GameAction =
   | { type: 'select-item'; itemId: string | null }
   | { type: 'next-room' }
   /** Dev-only: start a run at a given room. */
-  | { type: 'jump'; runSeed: number; roomNumber: number }
+  | { type: 'jump'; runSeed: number; roomNumber: number; areaId?: string; carry?: boolean }
   | { type: 'tick'; ms: number }
   | { type: 'settings'; settings: Partial<Settings> };
 
@@ -137,6 +137,10 @@ export function describeContent(room: Room, c: Content): string {
       return 'a small picture card';
     case 'slide':
       return 'a glass slide';
+    case 'photo':
+      return 'a torn piece of an old photograph';
+    case 'map':
+      return 'a folded plan of the house';
     default:
       return 'a scrap of paper';
   }
@@ -160,6 +164,8 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       return revealed.length ? null : `The ${name(action.objectId)} is empty.`;
     case 'reveal': {
       const o = objectById(room, action.objectId);
+      if (o?.kind === 'rug') return outcome === 'nothing' ? 'Only floorboards under it.' : 'You roll the rug back. Something was lying underneath.';
+      if (o?.kind === 'floorboard') return outcome === 'nothing' ? 'The boards are nailed down tight.' : 'One board comes up. Something is hidden underneath.';
       if (outcome === 'nothing') return o?.kind === 'painting' ? 'Nothing behind it.' : "It won't budge.";
       return o?.kind === 'painting' ? 'You lift the painting. Something is behind it.' : 'It slides aside. Something was hidden behind it.';
     }
@@ -174,6 +180,9 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       if (outcome !== 'ok') return null;
       if (state.escaped) return 'The last lock gives. The door swings open.';
       const guard = lock?.guard.type === 'container' ? objectById(room, lock.guard.objectId) : undefined;
+      if (lock?.kind === 'item' && lock.fixture === 'gears') {
+        return state.openedLocks.includes(lock.id) ? 'The last gear meshes. The whole train turns, and the little drawer springs open.' : `The ${item?.name ?? 'gear'} fits onto a peg. Nothing turns yet.`;
+      }
       const done =
         lock?.kind === 'item' && lock.fixture === 'ladder'
           ? 'You unfold the ladder under the hatch and push the hatch open.'
@@ -260,8 +269,16 @@ export function reduce(state: GameState, action: GameAction): GameState {
     case 'next-room':
       if (state.runSeed === null || state.mode !== 'infinite') return state;
       return enterRoom(state, state.runSeed, state.roomNumber + 1, state.recentRooms);
-    case 'jump':
-      return enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf }, action.runSeed, action.roomNumber, []);
+    case 'jump': {
+      const s = enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf }, action.runSeed, action.roomNumber, []);
+      const papers = action.carry ? (s.room?.clues ?? []).filter((c) => c.kind === 'photo' || c.kind === 'map').map((c) => c.id) : [];
+      if (s.roomState && papers.length) s.roomState = { ...s.roomState, pickedUp: papers, knownClues: [...s.roomState.knownClues, ...papers] };
+      const area = s.room?.areas.find((a) => a.id === action.areaId);
+      if (!area || !s.room || !s.roomState) return s;
+      // Dev only: start somewhere else in the house, as if she had walked there.
+      const surface = s.room.objects.filter((o) => o.areaId === area.id).flatMap((o) => o.surface);
+      return { ...s, roomState: { ...s.roomState, currentArea: area.id, visitedAreas: [...s.roomState.visitedAreas, area.id], knownClues: [...s.roomState.knownClues, ...surface] } };
+    }
     case 'tick':
       if (state.screen !== 'room') return state;
       return { ...state, roomElapsedMs: state.roomElapsedMs + action.ms };

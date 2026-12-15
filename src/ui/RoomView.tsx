@@ -5,7 +5,7 @@ import type { Lock, Room, RoomObject, RoomState } from '../core/types';
 import { lockSpot, UnlockEffect, useCamera } from './motion';
 import { artStateFor } from './artState';
 import { ladderUp, passagesIn } from './Passages';
-import { ScenePainting } from './AreaPicture';
+import { groundFirst, ScenePainting } from './AreaPicture';
 import { Backdrop, schemeFor } from './Backdrop';
 import { boxFor, ObjectArt, plaqueFor, propLine, type Box } from './ObjectArt';
 import { pickupSpots } from './pickups';
@@ -64,7 +64,7 @@ function FocusRing({ b }: { b: Box }) {
  * what. Clues are read in the close-up.
  */
 function SurfaceMarks({ o, b, rs }: { o: RoomObject; b: Box; rs: RoomState }) {
-  if (!o.surface.length || o.kind === 'clock') return null;
+  if (!o.surface.length || o.kind === 'clock' || o.scene) return null;
   if (o.kind === 'painting') {
     if (rs.moved.includes(o.id)) return null;
     const p = plaqueFor(o.kind, b);
@@ -105,7 +105,8 @@ export function RoomView({ room, rs, dispatch, arrivedFrom, camera, focusLayers,
   const view = useCamera(svg, camera, reduced);
   const area = room.areas.find((a) => a.id === rs.currentArea);
   if (!area) return null;
-  const objects = room.objects.filter((o) => o.areaId === area.id).sort((a, b) => a.slot - b.slot);
+  // Things on the open floor first: furniture is drawn (and clicked) over them.
+  const objects = room.objects.filter((o) => o.areaId === area.id).sort((a, b) => groundFirst(a) - groundFirst(b) || a.slot - b.slot);
   const passages = passagesIn(room, rs, area.id, fresh);
   const anim = arrivedFrom === 'none' ? 'enter' : `from-${arrivedFrom}`;
   // Looking closer, the room is only scenery: the close-up's targets take the clicks.

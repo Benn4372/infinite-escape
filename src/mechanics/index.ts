@@ -3,11 +3,27 @@
 // Each mechanic records the generator version that introduced it, so adding
 // one later never reshuffles the picks made by an older generator version.
 // v2 replaced direct clues with deductions; v3 added tool locks; v7 replaced
-// instruction-giving puzzles with observation (pictures, clock, secret spots, key emblems).
+// instruction-giving puzzles with observation (pictures, clock, secret spots);
+// v9 added floors, footprints, gears, rugs, torn photos, paintings of rooms
+// and the house plan, and dropped matching key shapes.
 
-export type MechanicId = 'count-code' | 'picture-code' | 'clock-code' | 'key-lock' | 'tool-lock' | 'hidden-object' | 'secret-spot';
+export type MechanicId =
+  | 'count-code'
+  | 'picture-code'
+  | 'clock-code'
+  | 'trail-code'
+  | 'key-lock'
+  | 'tool-lock'
+  | 'gear-lock'
+  | 'ladder-lock'
+  | 'hidden-object'
+  | 'secret-spot'
+  | 'rug-spot'
+  | 'photo-spot'
+  | 'scene-spot'
+  | 'map-spot';
 
-export type LockMechanic = Exclude<MechanicId, 'hidden-object' | 'secret-spot'>;
+export type LockMechanic = 'count-code' | 'picture-code' | 'clock-code' | 'trail-code' | 'key-lock' | 'tool-lock' | 'gear-lock' | 'ladder-lock';
 
 export interface MechanicInfo {
   id: MechanicId;
@@ -23,10 +39,17 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'count-code', introducedIn: 2, minRoom: 1, weight: 10, cost: 3 },
   { id: 'picture-code', introducedIn: 8, minRoom: 1, weight: 10, cost: 4 },
   { id: 'clock-code', introducedIn: 7, minRoom: 1, weight: 8, cost: 3 },
+  { id: 'trail-code', introducedIn: 9, minRoom: 1, weight: 10, cost: 4 },
   { id: 'key-lock', introducedIn: 1, minRoom: 1, weight: 9, cost: 1 },
-  { id: 'tool-lock', introducedIn: 3, minRoom: 1, weight: 7, cost: 1 },
+  { id: 'tool-lock', introducedIn: 3, minRoom: 1, weight: 8, cost: 1 },
+  { id: 'gear-lock', introducedIn: 9, minRoom: 1, weight: 14, cost: 4 },
+  { id: 'ladder-lock', introducedIn: 9, minRoom: 1, weight: 0, cost: 2 },
   { id: 'hidden-object', introducedIn: 1, minRoom: 1, weight: 10, cost: 1 },
   { id: 'secret-spot', introducedIn: 7, minRoom: 1, weight: 10, cost: 2 },
+  { id: 'rug-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 2 },
+  { id: 'photo-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
+  { id: 'scene-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
+  { id: 'map-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
 ];
 
 export function mechanicsFor(generatorVersion: number, roomNumber: number): MechanicInfo[] {

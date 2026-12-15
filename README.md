@@ -6,7 +6,8 @@ each showing its first screen:
 
 - **The Clockmaker's House**: one hand-made room in three parts, about ten
   minutes.
-- **Infinite**: a new, fair, generated room every time you escape.
+- **Infinite**: a new, fair, generated house every time you escape, spread
+  over two to four floors.
 
 Each game keeps its own progress in the one save, so switching between them
 loses nothing.
@@ -49,19 +50,25 @@ game's rules, checks no kind of puzzle repeats and the keys come by different
 routes, and that the locked floors stay shut until opened. Changing the house
 means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
-## Status: milestone 1 (core loop)
+## Status
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v8): the exit door
-  carries 3-4 locks, and each heads its own line of clues built by backward
-  chaining, so several lines are open at once and converge at (or a few steps
-  before) the door. Rooms have 3 to 5 areas joined by walkways, some locked,
-  and take 30-50 actions to solve. Size by room number is in
-  `src/generator/params.ts`.
-- Puzzles never state their method, and none has a number pad. Each lock is a
-  mechanism worked by hand (`src/ui/Puzzles.tsx`) that springs open when set
-  right:
+- Seeded generator (`src/generator/generate.ts`, generator v9): each room is a
+  whole house. Areas grow off one another side by side (doors) and above and
+  below (hatches: a trapdoor in the floor above, a hatch in the ceiling
+  below), from a cellar one floor down to an attic two floors up. Houses come
+  out as long corridors, towers, or spread both ways, and from room 2 on some
+  loop back on themselves. Rooms 1-3 have 4-5 areas, rising to 7-8 from room
+  26 (`src/generator/params.ts`). The exit door carries 3-4 locks, and each
+  heads its own line of clues built by backward chaining, so several lines are
+  open at once and converge at (or a few steps before) the door. A trapdoor
+  is padlocked from above; a hatch in a ceiling needs the house's one folding
+  ladder brought to it. Only doors that are the sole way through get locks,
+  and every locked door must have something she needs behind it.
+- Puzzles never state their method, and none has a number pad or arithmetic.
+  No room has two puzzles of the same kind. Each lock is a mechanism worked by
+  hand (`src/ui/Puzzles.tsx`) that springs open when set right:
   - dials: one colored dial per bottle color, showing dots like dice; count
     the bottles of each color in the area
   - clock: a clock face; tap or drag on it to point a hand (near the rim the
@@ -69,26 +76,44 @@ Done:
     crowns; set it to the time the stopped wall clock shows
   - picture wheels: roll each wheel to a picture; the paintings hung in one
     area, read left to right, give the order (nothing else hangs there)
-  - keys: each key's bow has a shape (star, heart, ring...) that matches the
-    plate of exactly one lock; you pick which key to try
-  - hidden spots: a crooked painting lifts off the wall; furniture with drag
-    marks beside it slides aside. Every tell hides something, and nothing is
-    hidden without a tell
-  - loose parts: an old handle sticking out of one piece of furniture fits the
-    bare spindle of a locked cupboard elsewhere
-  Each room leaves out one of the three, most likely the one recent rooms
-  used, and the exit door mixes at most two puzzles with at most two keyholes,
-  so rooms do not repeat one recipe.
-  Plus tool locks (screwdriver on a screwed panel, crowbar on a nailed barrel)
-  and drawers searched one at a time. Used keys, tools and cards disappear
-  once their lock is open. At most two of any furniture per area (shelves for
-  bottles aside), and repeats use a different painted variant.
+  - arrow lock: four arrow buttons; press the route a trail of footprints
+    takes through the dust on some floor. Every step of the trail turns, and
+    up means towards the back wall
+  - gear box: a gear train on the wall with empty pegs; its gears are hidden
+    in different places around the house, and the little drawer under it
+    springs open once the last one is fitted
+  - keys: keys differ only in look (long, small, bent...); she tries them,
+    and each fits exactly one lock. No shapes to match
+- Hiding places, each kind at most once per house except the first:
+  - a crooked painting lifts off the wall; furniture with drag marks slides
+    aside
+  - a rug with one corner turned up rolls back (plain rugs lie flat and hide
+    nothing)
+  - a torn photograph in three pieces, found in different places: together
+    they show one room with one thing circled
+  - a painting of a room in the house that differs from the real room in one
+    thing: a piece of furniture slid aside, or a painting lifted
+  - a folded plan of the whole house, every room in place but none named,
+    with an X over one loose floorboard
+  Every tell hides something, and nothing is hidden without one.
+- Plus loose parts (an old handle that fits a bare spindle), tool locks
+  (screwdriver on a screwed panel, crowbar on a nailed barrel) and drawers
+  searched one at a time. Used keys, tools and gears disappear once their lock
+  is open. At most two of any furniture per area (shelves for bottles aside),
+  and repeats use a different painted variant.
+- Hints (`src/core/hints.ts`, the Hint button by the timer): at any moment,
+  the next useful thing to do, in three taps: a nudge, then where, then
+  exactly what (for a puzzle lock, the answer). The hint comes from the
+  fairness solver playing on from exactly where she is, so it never points at
+  something she cannot do yet, and it says where things stand ("the white
+  cabinet on the left") so two alike are never confused. Works in the house
+  too.
 - Looking closer is a camera move into the room itself (`src/ui/motion.tsx`,
   `src/ui/CloseUp.tsx`): over about 0.85 s the view flies in a straight line
   onto what she clicked, zooming evenly as it goes, so a painting's
   close-up is all wall, a trapdoor's is floor, and neighbours show at the
   edges. The close-up only adds targets on top of the room. Clicking a puzzle
-  lock opens its panel over the view (dials, clock, picture wheels). Back,
+  lock opens its panel over the view (dials, clock, picture wheels, arrows). Back,
   Esc or clicking elsewhere glides back out one level. Nothing scrolls.
 - Locks show themselves opening, then what they held moves: a padlock drops
   away, a key slides in and turns, screws spin out, nails pop, a handle winds,
@@ -102,16 +127,19 @@ Done:
   readable only up close. The room view always shows the same state as the
   close-up (open drawers, moved furniture, opened locks). No hover highlight.
 - Fairness validation (`src/generator/solver.ts`): a knowledge-aware solver
-  that plays through the same `applyAction` as the game, a uniqueness check
-  per lock, and a backtracking limit. Failed rooms retry deterministically;
-  after 20 failures a simple guaranteed room is used.
+  that plays through the same `applyAction` as the game (it only looks under
+  a hiding place once it knows of it), a uniqueness check per lock, a limit
+  on walking back and forth, and a check that blocking any locked door makes
+  the house impossible. Failed rooms retry deterministically; after 20
+  failures a simple guaranteed room is used.
 - Game reducer (`src/core/state.ts`) and autosave (`src/save/saveService.ts`):
   checksum, backup, one writing tab (Web Locks, with a grace period so a
   reload never blocks itself).
 - UI: the game is one frame filling the window, with nothing around it and
   nothing to scroll: the room (16:10) on top and, under it, a band of what she
   carries (`src/ui/Inventory.tsx`). Tap an item to take it in hand, then tap a
-  lock to try it; nothing applies itself. Notes and slides are held up large.
+  lock to try it; nothing applies itself. Notes, slides, the torn photo
+  (pieces laid where they belong) and the house plan are held up large.
   Captions run along the top of the room. The home screen is just the two game
   tiles. Phones play best sideways.
 - Between floors (`src/ui/Passages.tsx`): hatches are a connector kind, drawn
@@ -119,7 +147,8 @@ Done:
   ladder (fixed, or one she brings: a `ladder` lock). The room slides up or
   down when she climbs. A dumbwaiter is a container opened by its winch, with
   the bottom of its shaft (`shaftOf`) showing the car until it is wound up.
-  The generator does not use these yet.
+  The generator uses both kinds of hatch; the dumbwaiter is only in the house
+  so far.
 - Furniture art from the Glitch set by Tiny Speck (CC0): 18 hand-painted SVGs
   in `public/art/glitch/`, mapped to object kinds in `src/ui/glitchArt.ts`.
   Each piece's drawers, doors and lock spot are defined there once and used by
@@ -140,9 +169,10 @@ Done:
   with wood grain, all textured with SVG noise filters. Each area of a room
   gets its own scheme.
 
-Not yet (later milestones): gear-assembly locks (find gears, fit them); stairs, ladders, trapdoors and elevators; story mode;
-hints; the tutorial room; save codes; sound; themes; offline/Home Screen
-support; fonts.
+Not yet (later milestones): the dumbwaiter and loose-handle winch in generated
+houses; puzzles themed on each house's name; the house's own systems (fuse box
+and power, valves and water, lights); story mode; the tutorial room; save
+codes; sound; offline/Home Screen support; fonts.
 
 ## Run it
 
@@ -154,8 +184,9 @@ npm run dev
 Then open http://localhost:5173.
 
 For puzzle testing, the dev server can jump straight to any room:
-`http://localhost:5173/?seed=4242&room=14`. This only works in `npm run dev`,
-never in the published build.
+`http://localhost:5173/?seed=4242&room=14`. Add `&area=a3` to start in that
+area, and `&carry` to be handed every torn photo piece and house plan. This
+only works in `npm run dev`, never in the published build.
 
 ## Test it
 
@@ -167,12 +198,16 @@ npm run typecheck
 The fuzz test (`tests/fuzz.test.ts`) generates 10,000 rooms across room numbers
 1-300 and fails if any room is unfair, if fallbacks exceed 1%, if rooms need
 more than 3 attempts on average, or if any mechanic appears in under 20% of
-rooms. Set `FUZZ_ROOMS` to change the count. Mutation tests in
+rooms. It takes a few minutes. `tests/house-layouts.test.ts` checks floors,
+hatches, the front door's place and each new puzzle; `tests/hints.test.ts`
+asks for a hint before every step of whole playthroughs, generated and the
+house. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v8): 10,000 rooms, 0 unfair, 0 fallbacks, 2.17 attempts
-per room on average, slowest room 7 ms.
+Last run (generator v9): 10,000 rooms, 0 unfair, 0 fallbacks, 1.90 attempts
+per room on average, slowest room 98 ms. Every mechanic appears in at least
+58% of rooms (gear boxes) and up to 94% (footprints).
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.
@@ -190,13 +225,13 @@ Pages to "GitHub Actions" as the source.
 ## Layout
 
 ```
-src/core/       rng.ts (seeded PRNG), types.ts, play.ts (room rules), state.ts (reducer), markers.ts
+src/core/       rng.ts (seeded PRNG), types.ts, play.ts (room rules), state.ts (reducer), hints.ts, markers.ts
 src/generator/  generate.ts, solver.ts, params.ts (difficulty table)
 src/levels/     hand-made rooms (clockmaker.ts)
 src/mechanics/  registry with the version each mechanic was introduced in
 src/save/       saveService.ts
-src/ui/         App (home screen), RoomView, CloseUp, Puzzles, AreaPicture, ObjectArt, ClueView, theme, styles.css
-tests/          fuzz, generator (determinism and mutation), state and save, clockmaker, theme contrast
+src/ui/         App (home screen), RoomView, CloseUp, Puzzles, HintButton, Papers (photo, plan), AreaPicture, ObjectArt, ClueView, theme, styles.css
+tests/          fuzz, generator (determinism and mutation), house-layouts, hints, state and save, clockmaker, camera, theme contrast
 ```
 
 `core`, `generator`, `levels` and `mechanics` import nothing from `ui`, so they run in

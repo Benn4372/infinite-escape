@@ -12,7 +12,7 @@
 //   clock   - the keypad has a small clock on it; one clock has stopped at a time
 // Nothing tells her the method: she notices and connects.
 
-import { COLORS, EMBLEMS, KEY_NAMES, MOTIFS, TOOLS } from '../core/markers';
+import { COLORS, KEY_NAMES, MOTIFS, TOOLS } from '../core/markers';
 import { mixSeed, Rng, stream } from '../core/rng';
 import {
   GENERATOR_VERSION,
@@ -22,6 +22,7 @@ import {
   type CodeLock,
   type Connector,
   type Content,
+  type Dir,
   type Fixture,
   type Guard,
   type ItemDef,
@@ -35,14 +36,19 @@ import {
   type RoomObject,
 } from '../core/types';
 import { mechanicsFor, recentPenaltyWeight, type LockMechanic, type MechanicId } from '../mechanics';
-import { layersUsed, PARTS, SLOTS_PER_AREA, type Layer } from './layout';
+import { cellsOf, GROUND_KINDS, layersUsed, PARTS, SLOTS_PER_AREA, WALL_KINDS_ALL, type Layer } from './layout';
 import { paramsFor, type GenParams } from './params';
-import { validateRoom } from './solver';
+import { lockedDoorProblems, quickValidate, validateRoom } from './solver';
 
 export const MAX_ATTEMPTS = 20;
 export { SLOTS_PER_AREA };
 
-const AREA_NAMES = ['Main lab', 'Storage bay', 'Office', 'Clean room', 'Server closet', 'Prep room', 'Archive'];
+/** Room names by floor: cellars below, the attic at the top, a landing and bedrooms between. */
+const CELLAR_NAMES = ['Cellar', 'Coal cellar', 'Wine cellar', 'Boiler room'];
+const GROUND_NAMES = ['Parlour', 'Study', 'Hall', 'Library', 'Kitchen', 'Pantry', 'Drawing room', 'Scullery', 'Music room'];
+const UPSTAIRS_NAMES = ['Landing', 'Bedroom', 'Nursery', 'Sewing room', 'Bathroom', 'Dressing room'];
+const ATTIC_NAMES = ['Attic', 'Loft', 'Box room', 'Lumber room'];
+const GEAR_NAMES = ['small gear', 'large gear', 'middle gear'];
 const LANDMARKS: ObjectKind[] = ['specimen-tank', 'workbench', 'bookshelf', 'specimen-tank', 'workbench'];
 /** Heavy furniture that can hide something behind it (with drag marks as the tell). */
 const SLIDING_KINDS: ObjectKind[] = ['bookshelf', 'desk', 'cabinet'];
@@ -52,7 +58,8 @@ const OPENABLE: ObjectKind[] = ['cabinet', 'locker', 'filing-cabinet', 'toolbox'
 const DECOR_WALL_KINDS: ObjectKind[] = ['poster', 'whiteboard', 'painting'];
 const SEARCH_KINDS: ObjectKind[] = ['desk', 'plant', 'bookshelf', 'workbench'];
 /** Container kinds by the lock they carry. */
-const CONTAINERS_FOR: Record<'keyhole' | 'padlock' | 'code' | 'screws' | 'nails' | 'socket' | 'none', ObjectKind[]> = {
+const CONTAINERS_FOR: Record<'keyhole' | 'padlock' | 'code' | 'screws' | 'nails' | 'socket' | 'gears' | 'none', ObjectKind[]> = {
+  gears: ['gear-box'],
   keyhole: ['cabinet', 'filing-cabinet', 'locker'],
   padlock: ['toolbox', 'locker'],
   code: ['safe', 'locker'],
@@ -94,6 +101,10 @@ const KIND_NAMES: Record<ObjectKind, string> = {
   'wall-shelf': 'wall shelf',
   'wall-panel': 'wall cabinet',
   dumbwaiter: 'dumbwaiter',
+  rug: 'rug',
+  footprints: 'dusty floor',
+  floorboard: 'floorboard',
+  'gear-box': 'gear box',
 };
 // No color words: the art decides what color things are, and a wrong color would mislead.
 const QUALIFIERS = ['tall', 'small', 'old', 'narrow', 'scratched', 'wide', 'low', 'worn', 'heavy', 'chipped', 'plain', 'dusty'];
@@ -128,8 +139,16 @@ class Builder {
   usedMotifs: string[] = [];
   /** Areas whose paintings are a picture puzzle: no other painting may hang there. */
   pictureAreas = new Set<AreaId>();
-  usedEmblems: string[] = [];
   clockPlaced = false;
+  trailPlaced = false;
+  gearPlaced = false;
+  ladderPlaced = false;
+  /** Hiding places of which a room has at most one: rug, torn photo, painting of a room, house plan. */
+  spots = new Set<string>();
+  /** Slots kept clear, as "area:slot:layer": where hatches open. */
+  reserved = new Set<string>();
+  /** How each area is first reached from the start: the connector, the area before it, and how many steps. */
+  tree = new Map<AreaId, { parent: AreaId | null; conn: Connector | null; depth: number }>();
   countAreas = new Set<AreaId>();
   mechanicsUsed = new Set<MechanicId>();
   /** Every lock a mechanic was used for, for difficulty scoring. */
@@ -141,14 +160,7 @@ class Builder {
     readonly names: Rng,
     readonly recent: RecentRoom[],
     readonly roomNumber: number,
-  ) {
-    // Each room leaves out one kind of puzzle, most likely the one the last
-    // rooms leaned on, so no two rooms in a row feel like the same recipe.
-    const kinds: LockMechanic[] = ['count-code', 'picture-code', 'clock-code'];
-    this.skipped = rng.weighted(kinds, (k) => 1 + 3 * recent.filter((r) => r.mechanics.includes(k)).length);
-  }
-
-  readonly skipped: LockMechanic;
+  ) {}
 
   id(prefix: string): string {
     this.n += 1;
@@ -195,17 +207,59 @@ class Builder {
     return this.objects.filter((o) => o.areaId === areaId);
   }
 
-  freeSlots(areaId: AreaId, layers: Layer[]): number[] {
+  taken(areaId: AreaId): Set<string> {
     const taken = new Set<string>();
-    for (const o of this.objectsIn(areaId)) for (const l of layersUsed(o.kind)) taken.add(`${o.slot}:${l}`);
+    for (const o of this.objectsIn(areaId)) for (const c of cellsOf(o.kind, o.slot)) taken.add(c);
+    for (const r of this.reserved) if (r.startsWith(`${areaId}:`)) taken.add(r.slice(areaId.length + 1));
+    return taken;
+  }
+
+  freeSlots(areaId: AreaId, layers: Layer[]): number[] {
+    const taken = this.taken(areaId);
     const free: number[] = [];
     for (let s = 0; s < SLOTS_PER_AREA; s++) if (layers.every((l) => !taken.has(`${s}:${l}`))) free.push(s);
     return free;
   }
 
+  /** Slots where an object of this kind fits, all the slots it spans. */
+  slotsFor(areaId: AreaId, kind: ObjectKind): number[] {
+    const taken = this.taken(areaId);
+    const out: number[] = [];
+    for (let s = 0; s < SLOTS_PER_AREA; s++) {
+      const cells = cellsOf(kind, s);
+      if (cells.every((c) => !taken.has(c) && Number(c.split(':')[0]) < SLOTS_PER_AREA)) out.push(s);
+    }
+    return out;
+  }
+
   freeSlotFor(areaId: AreaId, kind: ObjectKind): number | undefined {
-    const free = this.freeSlots(areaId, layersUsed(kind));
+    const free = this.slotsFor(areaId, kind);
     return free.length ? this.rng.pick(free) : undefined;
+  }
+
+  /** Walks the house from the start, once the areas and their connections are laid out. */
+  buildTree(start: AreaId): void {
+    this.tree = new Map([[start, { parent: null, conn: null, depth: 0 }]]);
+    const queue = [start];
+    while (queue.length) {
+      const a = queue.shift() as AreaId;
+      const depth = this.tree.get(a)?.depth ?? 0;
+      for (const c of this.connectors) {
+        const to = c.from === a ? c.to : c.to === a ? c.from : null;
+        if (!to || this.tree.has(to)) continue;
+        this.tree.set(to, { parent: a, conn: c, depth: depth + 1 });
+        queue.push(to);
+      }
+    }
+  }
+
+  depth(areaId: AreaId): number {
+    return this.tree.get(areaId)?.depth ?? 99;
+  }
+
+  /** The side of a connector she comes to first: its lock is worked from there. */
+  nearSide(c: Connector): AreaId {
+    return this.depth(c.from) <= this.depth(c.to) ? c.from : c.to;
   }
 
   addObject(kind: ObjectKind, areaId: AreaId, slot: number, extra: Partial<RoomObject> = {}): RoomObject {
@@ -244,21 +298,25 @@ class Builder {
     if (guard.type === 'connector') {
       const c = this.connectors.find((x) => x.id === guard.connectorId);
       if (!c) throw new Error('unknown connector');
-      return c.from;
+      return this.nearSide(c);
     }
     const o = this.objects.find((x) => x.id === guard.objectId);
     if (!o) throw new Error('unknown object');
     return o.areaId;
   }
 
-  /** Locks that must be open to walk from the start to `areaId`. */
+  /**
+   * Locks on the way from the start to `areaId`, along the first route found.
+   * With a loop there may be another way round, but this one always works.
+   */
   areaGates(areaId: AreaId): LockId[] {
-    const target = this.areas.find((a) => a.id === areaId);
-    if (!target) throw new Error(`unknown area ${areaId}`);
+    if (!this.tree.has(areaId)) throw new Error(`unknown area ${areaId}`);
     const gates: LockId[] = [];
-    for (const c of this.connectors) {
-      const right = this.areas.find((a) => a.id === c.to);
-      if (c.lockId && right && right.column <= target.column) gates.push(c.lockId);
+    for (let a: AreaId | null = areaId; a; ) {
+      const t = this.tree.get(a);
+      if (!t?.conn) break;
+      if (t.conn.lockId) gates.push(t.conn.lockId);
+      a = t.parent;
     }
     return gates;
   }
@@ -281,26 +339,36 @@ class Builder {
     return gates.every((g) => g !== forLock && !this.dependsOn(g, forLock));
   }
 
+  /** Locked doors with nothing she needs behind them yet. */
+  hungry = new Set<LockId>();
+
   addDeps(lock: LockId, gates: LockId[]): void {
     const set = this.deps.get(lock) ?? new Set<LockId>();
-    for (const g of gates) set.add(g);
+    for (const g of gates) {
+      set.add(g);
+      this.hungry.delete(g);
+    }
     this.deps.set(lock, set);
   }
 
+  /** Areas a piece for this lock may go in; those behind a door that guards nothing yet come first. */
   candidateAreas(forLock: LockId): AreaId[] {
-    return this.rng.shuffle(this.areas.map((a) => a.id)).filter((a) => this.allowed(forLock, this.areaGates(a)));
+    const ok = this.rng.shuffle(this.areas.map((a) => a.id)).filter((a) => this.allowed(forLock, this.areaGates(a)));
+    const behindHungry = (a: AreaId) => this.areaGates(a).some((g) => this.hungry.has(g));
+    return [...ok.filter(behindHungry), ...ok.filter((a) => !behindHungry(a))];
   }
 
   /** Lock types usable on this guard, given what the room has left. */
   lockOptions(guard: Guard, lockId: LockId): LockMechanic[] {
+    // No two puzzles of a kind in one room: each puzzle lock appears at most once.
     const opts: LockMechanic[] = [];
-    const ok = (k: LockMechanic) => k !== this.skipped;
     if (this.usedKeyNames.length < KEY_NAMES.length) opts.push('key-lock');
     if (guard.type === 'container' && this.usedTools.length < TOOLS.length) opts.push('tool-lock');
-    // One count puzzle per room, so "count the reds" never means two different sets of reds.
-    if (this.countAreas.size === 0 && ok('count-code')) opts.push('count-code');
-    if (ok('picture-code') && MOTIFS.length - this.usedMotifs.length >= this.params.codeLength && this.pictureAreaFor(lockId)) opts.push('picture-code');
-    if (ok('clock-code') && !this.clockPlaced && this.clockAreaFor(lockId)) opts.push('clock-code');
+    if (guard.type === 'container' && !this.gearPlaced) opts.push('gear-lock');
+    if (this.countAreas.size === 0) opts.push('count-code');
+    if (this.pictureAreas.size === 0 && this.pictureAreaFor(lockId)) opts.push('picture-code');
+    if (!this.clockPlaced && this.clockAreaFor(lockId)) opts.push('clock-code');
+    if (!this.trailPlaced && this.trailAreaFor(lockId)) opts.push('trail-code');
     return opts;
   }
 
@@ -334,26 +402,43 @@ class Builder {
     this.addDeps(id, gatesOfGuard);
     let lock: Lock;
 
-    if (k === 'key-lock' || k === 'tool-lock') {
+    if (k === 'key-lock' || k === 'tool-lock' || k === 'ladder-lock') {
       let item: ItemDef;
       let fixture: Fixture;
+      const hatch = guard.type === 'connector' && this.connectors.find((x) => x.id === guard.connectorId)?.kind === 'hatch';
       if (k === 'tool-lock') {
         const tool = this.rng.pick(TOOLS.filter((t) => !this.usedTools.includes(t.kind)));
         this.usedTools.push(tool.kind);
         item = { id: this.id('i'), kind: tool.kind, name: tool.name, lockId: id };
         fixture = tool.fixture;
+      } else if (k === 'ladder-lock') {
+        // A hatch in the ceiling with nothing to climb: the ladder is somewhere else in the house.
+        this.ladderPlaced = true;
+        item = { id: this.id('i'), kind: 'ladder', name: 'folding ladder', lockId: id };
+        fixture = 'ladder';
       } else {
+        // Keys differ only in look; which one fits is found by trying them.
         const name = this.rng.pick(KEY_NAMES.filter((x) => !this.usedKeyNames.includes(x)));
         this.usedKeyNames.push(name);
-        // The bow's shape matches the shape engraved on its lock's plate.
-        const emblem = this.rng.pick(EMBLEMS.filter((e) => !this.usedEmblems.includes(e)));
-        this.usedEmblems.push(emblem);
-        item = { id: this.id('i'), kind: 'key', name, lockId: id, emblem };
-        fixture = guard.type === 'container' && this.rng.chance(1, 3) ? 'padlock' : 'keyhole';
+        item = { id: this.id('i'), kind: 'key', name, lockId: id };
+        fixture = hatch || (guard.type === 'container' && this.rng.chance(1, 3)) ? 'padlock' : 'keyhole';
       }
       this.items.push(item);
-      lock = { id, kind: 'item', guard, itemId: item.id, fixture, ...(item.emblem ? { emblem: item.emblem } : {}) };
+      lock = { id, kind: 'item', guard, itemId: item.id, fixture };
       this.queue.push({ content: { type: 'item', id: item.id }, forLock: id, thread });
+    } else if (k === 'gear-lock') {
+      // A gear train with empty pegs: the gears are spread around the house.
+      this.gearPlaced = true;
+      const names = this.rng.shuffle(GEAR_NAMES).slice(0, this.params.codeLength >= 4 ? 3 : 2);
+      const ids = names.map((name) => {
+        const item: ItemDef = { id: this.id('i'), kind: 'gear', name, lockId: id };
+        this.items.push(item);
+        this.queue.push({ content: { type: 'item', id: item.id }, forLock: id, thread });
+        return item.id;
+      });
+      lock = { id, kind: 'item', guard, itemId: ids[0] as string, itemIds: ids, fixture: 'gears' };
+    } else if (k === 'trail-code') {
+      lock = this.newTrailLock(id, guard);
     } else if (k === 'count-code') {
       lock = { id, kind: 'code', guard, code: '', scheme: { type: 'count', colors: [], areaId: '' } };
       // Area is fixed once the guard's object exists; see finishCount.
@@ -407,6 +492,34 @@ class Builder {
     return { id, kind: 'code', guard, code, scheme: { type: 'picture', motifs, areaId: area } };
   }
 
+  /** An area with open floor for a trail of footprints; dusty cellars and attics first. */
+  trailAreaFor(lockId: LockId): AreaId | undefined {
+    const areas = this.candidateAreas(lockId).filter((a) => this.slotsFor(a, 'footprints').length > 0);
+    const dusty = areas.find((a) => (this.areas.find((x) => x.id === a)?.floor ?? 0) !== 0);
+    return dusty ?? areas[0];
+  }
+
+  /** Footprints in the dust that turn at every step; the arrow lock wants the same route. */
+  newTrailLock(id: LockId, guard: Guard): CodeLock {
+    const area = this.trailAreaFor(id);
+    if (!area) throw new GenFail('no floor for the footprints');
+    const turns: Record<Dir, Dir[]> = { U: ['L', 'R'], D: ['L', 'R'], L: ['U', 'D'], R: ['U', 'D'] };
+    const dirs: Dir[] = [this.rng.pick(['U', 'D', 'L', 'R'] as Dir[])];
+    while (dirs.length < this.params.codeLength) dirs.push(this.rng.pick(turns[dirs.at(-1) as Dir]));
+    const slot = this.rng.pick(this.slotsFor(area, 'footprints'));
+    const o = this.addObject('footprints', area, slot, { trail: dirs });
+    this.trailPlaced = true;
+    this.addDeps(id, this.areaGates(area));
+    return { id, kind: 'code', guard, code: dirs.join(''), scheme: { type: 'trail', objectId: o.id } };
+  }
+
+  /** Something already standing (or newly put) in the area that could hide a thing without any tell of its own. */
+  plainHidingPlace(areaId: AreaId): RoomObject | undefined {
+    const ok = (o: RoomObject) =>
+      !o.secret && !o.scuff && !o.tilt && !o.loose && !o.container && !o.motif && !o.scene && !o.surface.length && (o.kind === 'painting' || o.kind === 'bookshelf' || o.kind === 'desk');
+    return this.rng.shuffle(this.objectsIn(areaId)).find(ok) ?? this.tryAdd(areaId, ['painting', 'bookshelf', 'desk']);
+  }
+
   /** Areas where the stopped clock may hang for this lock. */
   clockAreaFor(lockId: LockId): AreaId | undefined {
     return this.candidateAreas(lockId).find((a) => this.freeSlots(a, ['wall']).length > 0);
@@ -436,6 +549,8 @@ class Builder {
     }
     if (budget >= 2) strategies.push('container', 'container', 'container');
     if (budget >= 1) strategies.push('search', 'search', 'join', 'secret', 'secret');
+    if (budget >= 1 && !this.spots.has('rug')) strategies.push('rug', 'rug');
+    if (budget >= 2) for (const spot of ['photo', 'scene', 'map']) if (!this.spots.has(spot)) strategies.push(spot, spot);
     if (need.content.type === 'clue') strategies.push('surface', 'surface');
     strategies.push('drawer', 'join');
     const order = this.rng.shuffle(strategies);
@@ -445,6 +560,18 @@ class Builder {
     throw new GenFail('could not place a need');
   }
 
+  /** Does this already hold another piece for the same lock? Gears and photo pieces are spread around. */
+  holdsSibling(o: RoomObject, need: Need): boolean {
+    const held = [...o.hidden.map((h) => h.content), ...(o.container?.contents ?? []), ...(o.secret ?? []), ...(o.loose ?? [])];
+    return held.some((c) => {
+      const item = this.items.find((i) => i.id === c.id);
+      if (item && item.lockId === need.forLock) return true;
+      const clue = this.clues.find((x) => x.id === c.id);
+      const mine = this.clues.find((x) => x.id === need.content.id);
+      return clue?.kind === 'photo' && mine?.kind === 'photo';
+    });
+  }
+
   tryStrategy(s: string, need: Need): boolean {
     for (const areaId of this.candidateAreas(need.forLock)) {
       const gates = this.areaGates(areaId);
@@ -452,7 +579,7 @@ class Builder {
         // Cross into another line: hide this in a container that line locks.
         const target = this.rng
           .shuffle(this.objectsIn(areaId))
-          .find((o) => o.container?.lockId && o.container.contents.length < 2 && this.allowed(need.forLock, [...gates, o.container.lockId]));
+          .find((o) => o.container?.lockId && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowed(need.forLock, [...gates, o.container.lockId]));
         if (!target?.container?.lockId) continue;
         target.container.contents.push(need.content);
         this.addDeps(need.forLock, [...gates, target.container.lockId]);
@@ -470,7 +597,13 @@ class Builder {
           throw e;
         }
         const fixtureKinds =
-          kind === 'tool-lock' ? [...CONTAINERS_FOR.screws, ...CONTAINERS_FOR.nails, ...CONTAINERS_FOR.socket] : kind === 'key-lock' ? [...CONTAINERS_FOR.keyhole, ...CONTAINERS_FOR.padlock] : CONTAINERS_FOR.code;
+          kind === 'tool-lock'
+            ? [...CONTAINERS_FOR.screws, ...CONTAINERS_FOR.nails, ...CONTAINERS_FOR.socket]
+            : kind === 'key-lock'
+              ? [...CONTAINERS_FOR.keyhole, ...CONTAINERS_FOR.padlock]
+              : kind === 'gear-lock'
+                ? CONTAINERS_FOR.gears
+                : CONTAINERS_FOR.code;
         const o = this.tryAdd(areaId, fixtureKinds, { container: { contents: [need.content] } });
         if (!o) continue;
         if (kind === 'count-code' && this.countAreas.size > 0) {
@@ -552,6 +685,63 @@ class Builder {
         this.addDeps(need.forLock, gates);
         return true;
       }
+      if (s === 'rug') {
+        // Under a rug with one corner turned up.
+        if (this.spots.has('rug')) return false;
+        const o = this.tryAdd(areaId, ['rug'], { tilt: true, secret: [need.content] });
+        if (!o) continue;
+        this.spots.add('rug');
+        this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 1;
+        this.mechanicsUsed.add('rug-spot');
+        this.addDeps(need.forLock, gates);
+        return true;
+      }
+      if (s === 'photo' || s === 'scene') {
+        // A hiding place with no tell of its own: a torn photo with it circled,
+        // or a painting of the room with it moved, shows where.
+        if (this.spots.has(s)) return false;
+        const hang = s === 'scene' ? this.candidateAreas(need.forLock).find((a) => this.kindsFor(a, ['painting']).length && this.freeSlots(a, ['wall']).length > 1) : undefined;
+        if (s === 'scene' && !hang) continue;
+        const o = this.plainHidingPlace(areaId);
+        if (!o) continue;
+        if (hang) {
+          if (!this.freeSlots(hang, ['wall']).length) continue;
+          const clue = this.addClue({ kind: 'scene' });
+          const painting = this.addObject('painting', hang, this.rng.pick(this.freeSlots(hang, ['wall'])), { scene: { areaId, open: [], moved: [o.id] }, surface: [clue.id] });
+          // One per house, so its name is enough to tell it apart.
+          painting.name = 'painting of a room';
+          o.markedBy = [clue.id];
+          this.addDeps(need.forLock, this.areaGates(hang));
+        } else {
+          const pieces = [0, 1, 2].map((piece) => this.addClue({ kind: 'photo', areaId, markId: o.id, piece, of: 3 }));
+          o.markedBy = pieces.map((c) => c.id);
+          for (const c of pieces) this.queue.push({ content: { type: 'clue', id: c.id }, forLock: need.forLock, thread: need.thread });
+        }
+        o.secret = [need.content];
+        if (PARTS[o.kind]) {
+          o.searchable = true;
+          o.parts = PARTS[o.kind] as number;
+        }
+        this.spots.add(s);
+        this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 2;
+        this.mechanicsUsed.add(s === 'photo' ? 'photo-spot' : 'scene-spot');
+        this.addDeps(need.forLock, gates);
+        return true;
+      }
+      if (s === 'map') {
+        // One loose floorboard, and somewhere a plan of the house with an X over it.
+        if (this.spots.has('map')) return false;
+        const o = this.tryAdd(areaId, ['floorboard'], { secret: [need.content] });
+        if (!o) continue;
+        const clue = this.addClue({ kind: 'map', areaId, slot: o.slot });
+        o.markedBy = [clue.id];
+        this.queue.push({ content: { type: 'clue', id: clue.id }, forLock: need.forLock, thread: need.thread });
+        this.spots.add('map');
+        this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 2;
+        this.mechanicsUsed.add('map-spot');
+        this.addDeps(need.forLock, gates);
+        return true;
+      }
       if (s === 'drawer') {
         const o = this.tryAdd(areaId, CONTAINERS_FOR.none, { container: { contents: [need.content] } });
         if (!o) continue;
@@ -598,6 +788,118 @@ class Builder {
   }
 }
 
+/**
+ * Lays out the areas and joins them. Each new area grows off one already
+ * placed: beside it through a door, or above or below it through a hatch.
+ * A cellar is only ever one floor down, and the house is at most two floors up.
+ */
+function layOut(b: Builder, rng: Rng, names: Rng, params: GenParams, roomNumber: number): void {
+  const n = rng.range(params.areasLo, params.areasHi);
+  const style = rng.pick(['corridor', 'tower', 'spread', 'spread'] as const);
+  const weight = { corridor: { side: 6, up: 1.2, down: 1 }, tower: { side: 2, up: 4, down: 2 }, spread: { side: 3, up: 2, down: 1.5 } }[style];
+  const cells: { column: number; floor: number }[] = [{ column: 0, floor: 0 }];
+  const at = new Map<string, number>([['0,0', 0]]);
+  const links: { a: number; b: number; kind: 'walkway' | 'hatch' }[] = [];
+  const hatches = (i: number) => links.filter((l) => l.kind === 'hatch' && (l.a === i || l.b === i)).length;
+  for (let i = 1; i < n; i++) {
+    const options: { from: number; column: number; floor: number; kind: 'walkway' | 'hatch'; w: number }[] = [];
+    cells.forEach((c, from) => {
+      // A corridor grows from its newest end; other houses from anywhere.
+      const recent = style === 'corridor' && from === i - 1 ? 3 : 1;
+      const tries = [
+        { column: c.column - 1, floor: c.floor, kind: 'walkway' as const, w: weight.side },
+        { column: c.column + 1, floor: c.floor, kind: 'walkway' as const, w: weight.side },
+        { column: c.column, floor: c.floor + 1, kind: 'hatch' as const, w: weight.up },
+        { column: c.column, floor: c.floor - 1, kind: 'hatch' as const, w: weight.down },
+      ];
+      for (const t of tries) {
+        if (at.has(`${t.column},${t.floor}`) || t.floor < -1 || t.floor > 2 || Math.abs(t.column) > 3) continue;
+        if (t.kind === 'hatch' && hatches(from) >= 2) continue;
+        options.push({ from, ...t, w: t.w * recent });
+      }
+    });
+    if (!options.length) break;
+    const o = rng.weighted(options, (x) => x.w);
+    at.set(`${o.column},${o.floor}`, cells.length);
+    cells.push({ column: o.column, floor: o.floor });
+    links.push({ a: o.from, b: cells.length - 1, kind: o.kind });
+  }
+  // Sometimes a second way between two neighbours, so the house loops round.
+  if (roomNumber > 1 && rng.chance(1, 2)) {
+    const extra: { a: number; b: number; kind: 'walkway' | 'hatch' }[] = [];
+    cells.forEach((c, a) => {
+      const right = at.get(`${c.column + 1},${c.floor}`);
+      const up = at.get(`${c.column},${c.floor + 1}`);
+      if (right !== undefined && !links.some((l) => (l.a === a && l.b === right) || (l.a === right && l.b === a))) extra.push({ a, b: right, kind: 'walkway' });
+      if (up !== undefined && hatches(a) < 2 && hatches(up) < 2 && !links.some((l) => (l.a === a && l.b === up) || (l.a === up && l.b === a))) extra.push({ a, b: up, kind: 'hatch' });
+    });
+    if (extra.length) links.push(rng.pick(extra));
+  }
+  const minCol = Math.min(...cells.map((c) => c.column));
+  const top = Math.max(...cells.map((c) => c.floor));
+  const pools = new Map<string, string[]>([
+    ['cellar', names.shuffle(CELLAR_NAMES)],
+    ['ground', names.shuffle(GROUND_NAMES)],
+    ['upstairs', names.shuffle(UPSTAIRS_NAMES)],
+    ['attic', names.shuffle(ATTIC_NAMES)],
+  ]);
+  cells.forEach((c, i) => {
+    const pool = c.floor < 0 ? 'cellar' : c.floor === 0 ? 'ground' : c.floor === top && c.floor >= 1 && (c.floor === 2 || top === 1 && i % 2 === 1) ? 'attic' : 'upstairs';
+    const name = pools.get(pool)?.shift() ?? `Room ${i + 1}`;
+    b.areas.push({ id: `a${i}`, column: c.column - minCol, floor: c.floor, name, landmark: '' });
+  });
+  links.forEach((l, i) => {
+    const A = cells[l.a] as { column: number; floor: number };
+    const B = cells[l.b] as { column: number; floor: number };
+    if (l.kind === 'walkway') {
+      const [left, right] = A.column < B.column ? [l.a, l.b] : [l.b, l.a];
+      b.connectors.push({ id: `w${i}`, kind: 'walkway', from: `a${left}`, to: `a${right}` });
+      return;
+    }
+    const [upper, lower] = A.floor > B.floor ? [l.a, l.b] : [l.b, l.a];
+    const from = `a${upper}`;
+    const to = `a${lower}`;
+    // The hatch opens at the same slot in both rooms, kept clear in both; never at the far right, where a front door may go.
+    const free = [1, 2, 3, 4, 5].filter((slot) => [from, to].every((a) => ['wall', 'floor', 'ground'].every((layer) => !b.reserved.has(`${a}:${slot}:${layer}`))));
+    if (!free.length) throw new GenFail('no room for a hatch');
+    const slot = rng.pick(free);
+    for (const a of [from, to]) for (const layer of ['wall', 'floor', 'ground']) b.reserved.add(`${a}:${slot}:${layer}`);
+    b.connectors.push({ id: `h${i}`, kind: 'hatch', from, to, slot });
+  });
+  b.buildTree('a0');
+}
+
+/** Is this the only way between its two sides? */
+function isBridge(b: Builder, c: Connector): boolean {
+  const seen = new Set<AreaId>([c.from]);
+  const queue = [c.from];
+  while (queue.length) {
+    const a = queue.shift() as AreaId;
+    for (const x of b.connectors) {
+      if (x === c) continue;
+      const to = x.from === a ? x.to : x.to === a ? x.from : null;
+      if (to && !seen.has(to)) {
+        seen.add(to);
+        queue.push(to);
+      }
+    }
+  }
+  return !seen.has(c.to);
+}
+
+/** The way out is in the farthest room with no door on its right, where the front door stands. */
+function pickExitArea(b: Builder, rng: Rng): Area {
+  const ok = b.areas.filter(
+    (a) =>
+      a.id !== 'a0' &&
+      !b.connectors.some((c) => c.kind === 'walkway' && c.from === a.id) &&
+      ['wall', 'floor'].every((layer) => !b.reserved.has(`${a.id}:${SLOTS_PER_AREA - 1}:${layer}`)),
+  );
+  if (!ok.length) throw new GenFail('nowhere for the front door');
+  const far = Math.max(...ok.map((a) => b.depth(a.id)));
+  return rng.pick(ok.filter((a) => b.depth(a.id) >= far - 1));
+}
+
 function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: RecentRoom[]): Room {
   const params = paramsFor(roomNumber);
   const layout = stream(seed, 'layout');
@@ -606,20 +908,19 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   const decor = stream(seed, 'decor');
   const b = new Builder(params, puzzles, names, recent, roomNumber);
 
-  // 1. Areas in a row joined by walkways, each with a distinct landmark.
-  const areaCount = layout.range(params.areasLo, params.areasHi);
-  const areaNames = names.shuffle(AREA_NAMES);
-  for (let i = 0; i < areaCount; i++) b.areas.push({ id: `a${i}`, column: i, floor: 0, name: areaNames.at(i) ?? `Area ${i + 1}`, landmark: '' });
-  for (let i = 0; i + 1 < areaCount; i++) b.connectors.push({ id: `w${i}`, kind: 'walkway', from: `a${i}`, to: `a${i + 1}` });
-  const exitArea = b.areas.at(-1) as Area;
+  // 1. The house: areas side by side and on floors above and below, joined by
+  // doors and by hatches with ladders. Some houses are a long corridor, some
+  // a tower, some spread both ways, and some loop back on themselves.
+  layOut(b, layout, names, params, roomNumber);
+  const exitArea = pickExitArea(b, layout);
   const exitDoor = b.addObject('exit-door', exitArea.id, SLOTS_PER_AREA - 1);
   const landmarks = layout.shuffle(LANDMARKS);
-  for (const a of b.areas) {
-    const kind = landmarks.at(a.column % landmarks.length) as ObjectKind;
+  b.areas.forEach((a, i) => {
+    const kind = landmarks.at(i % landmarks.length) as ObjectKind;
     const slot = b.freeSlotFor(a.id, kind);
     if (slot === undefined) throw new GenFail('no slot for landmark');
     a.landmark = b.addObject(kind, a.id, slot).id;
-  }
+  });
 
   // 2. Lines of clues: each ends at its own lock on the exit door.
   const threads = puzzles.range(params.threadsLo, params.threadsHi);
@@ -628,12 +929,30 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     b.threadTarget.push(Math.floor(total / threads) + (t < total % threads ? 1 : 0));
     b.threadSteps.push(0);
   }
+  // 3. Lock some doors and hatches; each joins the line with the most budget left.
+  // Every lock is decided before any pieces are placed, so a piece never lands
+  // behind a door that only gets locked later.
+  const order = [...b.connectors].sort((x, y) => b.depth(b.nearSide(x)) - b.depth(b.nearSide(y)));
+  let ladderPlanned = false;
+  for (const c of order) {
+    // Doors on a loop stay open: there is always another way round them.
+    if (!isBridge(b, c)) continue;
+    if (!puzzles.chance(params.lockedWalkwayOutOf4, 4)) continue;
+    // Only one ladder in a house: a second hatch in a ceiling stays open, with its ladder fixed in place.
+    if (c.kind === 'hatch' && b.nearSide(c) === c.to) {
+      if (ladderPlanned) continue;
+      ladderPlanned = true;
+    }
+    c.lockId = b.id('l');
+  }
+  // The exit door's locks first, so the door gets its pick of puzzles; the
+  // doors on the way are already decided, so their gates are known.
   const exitGates = b.areaGates(exitArea.id);
   const exitLocks: Lock[] = [];
   for (let t = 0; t < threads; t++) {
     // The exit door takes keys and codes, never tools.
     const lockId = `probe${t}`;
-    const kinds = b.lockOptions({ type: 'exit', objectId: exitDoor.id }, lockId).filter((k) => k !== 'tool-lock');
+    const kinds = b.lockOptions({ type: 'exit', objectId: exitDoor.id }, lockId).filter((k) => k !== 'tool-lock' && k !== 'gear-lock');
     // A mix on the door: at most two keyholes and at most two puzzles, chosen
     // against what the last few rooms used, so rooms do not repeat one recipe.
     const keys = exitLocks.filter((l) => l.kind === 'item').length;
@@ -650,18 +969,30 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     exitLocks.push(lock);
   }
 
-  // 3. Lock some walkways; they join the line with the most budget left.
-  for (const c of b.connectors) {
-    if (!puzzles.chance(params.lockedWalkwayOutOf4, 4)) continue;
+  for (const c of b.connectors) if (c.lockId) b.hungry.add(c.lockId);
+  // Then the locks on the doors and hatches themselves.
+  for (const c of order) {
+    if (!c.lockId) continue;
     let t = 0;
     for (let i = 1; i < threads; i++) if ((b.threadTarget[i] ?? 0) - (b.threadSteps[i] ?? 0) > (b.threadTarget[t] ?? 0) - (b.threadSteps[t] ?? 0)) t = i;
     const guard: Guard = { type: 'connector', connectorId: c.id };
-    const kinds = b.lockOptions(guard, 'probe').filter((k) => k !== 'tool-lock');
-    if (!kinds.length) continue;
-    const lock = b.newLock(guard, b.areaGates(c.from), t, puzzles.pick(kinds));
+    let kind: LockMechanic | null = null;
+    if (c.kind === 'hatch') {
+      // A trapdoor is padlocked from above; a hatch in the ceiling needs a ladder brought to it.
+      if (b.nearSide(c) === c.to) kind = 'ladder-lock';
+      else if (b.lockOptions(guard, c.lockId).includes('key-lock')) kind = 'key-lock';
+    } else {
+      const kinds = b.lockOptions(guard, c.lockId).filter((k) => k !== 'tool-lock' && k !== 'gear-lock');
+      if (kinds.length) kind = puzzles.pick(kinds);
+    }
+    if (!kind) {
+      delete c.lockId;
+      continue;
+    }
+    const lock = b.newLock(guard, b.areaGates(b.nearSide(c)), t, kind, c.lockId);
     b.finishCount(lock);
-    c.lockId = lock.id;
   }
+
   for (const l of exitLocks) b.addDeps(l.id, b.areaGates(exitArea.id));
 
   // 4. Backward chaining, breadth first so the lines grow side by side.
@@ -681,12 +1012,17 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   for (const a of b.areas) {
     const floorTarget = decor.range(3, 5);
     let tries = 0;
-    while (b.objectsIn(a.id).filter((o) => !['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel'].includes(o.kind)).length < floorTarget && tries++ < 10) {
+    while (b.objectsIn(a.id).filter((o) => !WALL_KINDS_ALL.includes(o.kind) && !GROUND_KINDS.includes(o.kind)).length < floorTarget && tries++ < 10) {
       const kinds = b.kindsFor(a.id, SEARCH_KINDS);
       const kind = decor.pick(kinds);
       const slot = b.freeSlots(a.id, layersUsed(kind));
       if (!slot.length) break;
       b.addObject(kind, a.id, decor.pick(slot), { searchable: true, parts: PARTS[kind] ?? 1 });
+    }
+    // A plain rug here and there, lying flat: lifting one finds nothing, and nothing suggests otherwise.
+    if (decor.chance(1, 3) && !b.objectsIn(a.id).some((o) => o.kind === 'rug')) {
+      const slots = b.slotsFor(a.id, 'rug');
+      if (slots.length) b.addObject('rug', a.id, decor.pick(slots));
     }
     const wallTarget = decor.range(1, 3);
     tries = 0;
@@ -734,8 +1070,7 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     exitObjectId: exitDoor.id,
     exitLockIds: exitLocks.map((l) => l.id),
     mechanics: b.mechanicUses
-      .concat(b.mechanicsUsed.has('hidden-object') ? ['hidden-object'] : [])
-      .concat(b.mechanicsUsed.has('secret-spot') ? ['secret-spot'] : [])
+      .concat((['hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot'] as MechanicId[]).filter((m) => b.mechanicsUsed.has(m)))
       .sort(),
     difficulty: 0,
     fallback: false,
@@ -809,10 +1144,11 @@ export function generateRoom(runSeed: number, roomNumber: number, recent: Recent
       if (e instanceof GenFail) continue;
       throw e;
     }
-    const report = validateRoom(room);
+    const report = quickValidate(room);
     if (!report.fair) continue;
     if (report.locksOpened < params.minLocks) continue;
     if (report.score < params.scoreLo || report.score > params.scoreHi) continue;
+    if (lockedDoorProblems(room).length) continue;
     return { ...room, attempts: attempt + 1, difficulty: report.score };
   }
   return buildFallbackRoom(runSeed, roomNumber, mixSeed(runSeed, roomNumber, 'fallback'));

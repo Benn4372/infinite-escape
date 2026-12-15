@@ -6,7 +6,7 @@ import { initialState } from '../core/play';
 import type { AreaId, Room, RoomObject, RoomState, Scene } from '../core/types';
 import { artStateFor } from './artState';
 import { Backdrop, schemeFor } from './Backdrop';
-import { boxFor, ObjectArt, propLine, type Box } from './ObjectArt';
+import { boxFor, ObjectArt, propLine, shapeOf, type Box } from './ObjectArt';
 import { passagesIn } from './Passages';
 import { PROP_W, PropArt } from './Props';
 import { FLOOR_Y, slotCenter, STAGE_H, STAGE_W } from './theme';
@@ -23,12 +23,15 @@ interface Props {
   depth?: number;
 }
 
+export const groundFirst = (o: RoomObject) => (shapeOf(o).ground ? 0 : 1);
+
 export function AreaPicture({ room, areaId, id, rs: given, moment, depth = 0 }: Props) {
   const area = room.areas.find((a) => a.id === areaId);
   if (!area) return null;
   const base = given ?? initialState(room);
-  const rs: RoomState = moment ? { ...base, openedContainers: [...base.openedContainers, ...moment.open], searched: [], revealed: [] } : base;
-  const objects = room.objects.filter((o) => o.areaId === areaId).sort((a, b) => a.slot - b.slot);
+  const rs: RoomState = moment ? { ...base, openedContainers: [...base.openedContainers, ...moment.open], moved: [...base.moved, ...(moment.moved ?? [])], searched: [], revealed: [] } : base;
+  // Things on the open floor first, so furniture is drawn over them.
+  const objects = room.objects.filter((o) => o.areaId === areaId).sort((a, b) => groundFirst(a) - groundFirst(b) || a.slot - b.slot);
   return (
     <g aria-hidden="true">
       <Backdrop id={id} scheme={schemeFor(room.roomNumber, area.column, area.floor)} x={0} w={STAGE_W} floorY={FLOOR_Y} h={STAGE_H} />
@@ -49,7 +52,7 @@ export function AreaPicture({ room, areaId, id, rs: given, moment, depth = 0 }: 
               box={b}
               {...art}
               // At the moment painted, every clock shows the same time and none is broken.
-              time={moment && o.kind === 'clock' ? moment.time : art.time}
+              time={moment?.time && o.kind === 'clock' ? moment.time : art.time}
               clockStyle={moment ? undefined : art.clockStyle}
             />
             {o.scene && depth < 1 && <ScenePainting room={room} o={o} b={b} depth={depth + 1} />}

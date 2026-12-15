@@ -101,13 +101,25 @@ export function exitsFrom(room: Room, areaId: AreaId): { connector: Connector; t
   return out;
 }
 
+/** Where a lock on a connector is worked from: a hatch's ladder from below, its padlock from above; a door from either side. */
+export function lockSides(room: Room, lock: Lock): AreaId[] {
+  const g = lock.guard;
+  if (g.type !== 'connector') return [];
+  const c = connectorById(room, g.connectorId);
+  if (!c) return [];
+  if (c.kind !== 'hatch') return [c.from, c.to];
+  return lock.kind === 'item' && lock.fixture === 'ladder' ? [c.to] : [c.from];
+}
+
+/** The items a lock takes: one key or tool, or every gear of a gear train. */
+export function itemsFor(lock: Lock): string[] {
+  return lock.kind === 'item' ? (lock.itemIds ?? [lock.itemId]) : [];
+}
+
 /** Can the player, standing in `areaId`, reach the thing this lock guards? */
 export function lockIsHere(room: Room, lock: Lock, areaId: AreaId): boolean {
   const g = lock.guard;
-  if (g.type === 'connector') {
-    const c = connectorById(room, g.connectorId);
-    return !!c && (c.from === areaId || c.to === areaId);
-  }
+  if (g.type === 'connector') return lockSides(room, lock).includes(areaId);
   const o = objectById(room, g.objectId);
   return !!o && o.areaId === areaId;
 }
@@ -211,7 +223,14 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       if (!lock || lock.kind !== 'item' || state.openedLocks.includes(lock.id)) return invalid(state);
       if (!lockIsHere(room, lock, state.currentArea)) return invalid(state);
       if (!state.inventory.includes(action.itemId)) return invalid(state);
-      if (lock.itemId !== action.itemId) return { state, outcome: 'wrong', revealed: [] };
+      const takes = itemsFor(lock);
+      if (!takes.includes(action.itemId)) return { state, outcome: 'wrong', revealed: [] };
+      if (takes.length > 1) {
+        // A gear goes onto its peg; the train turns once the last one is in.
+        const fitted: RoomState = { ...state, inventory: state.inventory.filter((id) => id !== action.itemId), usedItems: addUnique(state.usedItems, [action.itemId]) };
+        if (!takes.every((id) => fitted.usedItems.includes(id))) return { state: fitted, outcome: 'ok', revealed: [] };
+        return unlock(room, fitted, lock);
+      }
       const res = unlock(room, state, lock);
       return { ...res, state: { ...res.state, usedItems: addUnique(res.state.usedItems, [action.itemId]) } };
     }

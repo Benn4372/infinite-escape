@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 8;
+export const GENERATOR_VERSION = 9;
 
 export type AreaId = string;
 export type LockId = string;
@@ -47,7 +47,7 @@ export type Guard =
   | { type: 'connector'; connectorId: string };
 
 /** What an item lock looks like, and so what kind of item opens it. */
-export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder';
+export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears';
 
 /** Opened by using one item on it: a key in a keyhole, a screwdriver on screws, a crowbar on nails. */
 export interface ItemLock {
@@ -55,6 +55,8 @@ export interface ItemLock {
   kind: 'item';
   guard: Guard;
   itemId: ItemId;
+  /** Gear trains: every one of these has to be fitted before it turns (itemId is the first). */
+  itemIds?: ItemId[];
   fixture: Fixture;
   /** Keyholes and padlocks: the shape engraved on the lock plate, matching the key's bow. */
   emblem?: Emblem;
@@ -81,13 +83,18 @@ export type CodeScheme =
   | { type: 'count'; colors: PropColor[]; areaId: AreaId }
   /** Picture wheels: set them to the paintings hung in one area, left to right. Code digits are MOTIFS indices. */
   | { type: 'picture'; motifs: Motif[]; areaId: AreaId; rings?: PropColor[] }
-  | { type: 'clock'; clockId: ObjectId };
+  | { type: 'clock'; clockId: ObjectId }
+  /** Arrow lock: press the way the footprints in the dust go, step by step. Code letters are U, D, L, R. */
+  | { type: 'trail'; objectId: ObjectId };
+
+/** A step on a trail of footprints, as seen from the doorway: up is away, towards the back wall. */
+export type Dir = 'U' | 'D' | 'L' | 'R';
 
 export interface CodeLock {
   id: LockId;
   kind: 'code';
   guard: Guard;
-  /** Digits as a string, one per slot, e.g. "407". */
+  /** Digits as a string, one per slot, e.g. "407" (arrow locks: letters, e.g. "RULD"). */
   code: string;
   scheme: CodeScheme;
 }
@@ -96,7 +103,7 @@ export type Lock = ItemLock | CodeLock;
 
 export interface ItemDef {
   id: ItemId;
-  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder';
+  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder' | 'gear';
   /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
@@ -115,7 +122,16 @@ export type Clue =
    * A glass slide. One carries pictures, the other colored rings at the same
    * places: each alone says little, laid together each picture sits in a ring.
    */
-  | { id: ClueId; kind: 'slide'; layer: 'pictures' | 'rings'; marks: SlideMark[] };
+  | { id: ClueId; kind: 'slide'; layer: 'pictures' | 'rings'; marks: SlideMark[] }
+  /**
+   * One torn piece of a photograph of an area, with one thing in it circled.
+   * Each piece shows its own strip; together they show the whole picture.
+   */
+  | { id: ClueId; kind: 'photo'; areaId: AreaId; markId: ObjectId; piece: number; of: number }
+  /** A plan of the house, every room drawn in place, with an X at one spot on one floor. */
+  | { id: ClueId; kind: 'map'; areaId: AreaId; slot: number }
+  /** A painting of a room that differs from the room in one thing (the painting is the clue). */
+  | { id: ClueId; kind: 'scene' };
 
 /** One spot on a pair of glass slides: a picture, a ring, or both (when laid together). */
 export interface SlideMark {
@@ -147,7 +163,13 @@ export type ObjectKind =
   | 'wall-shelf'
   | 'wall-panel'
   /** A small lift for dishes, in a shaft between floors, wound up by a winch. */
-  | 'dumbwaiter';
+  | 'dumbwaiter'
+  /** On the floor in front: a rug, footprints in the dust, one loose floorboard. */
+  | 'rug'
+  | 'footprints'
+  | 'floorboard'
+  /** A wooden case on the wall with a gear train in it; gears are missing. */
+  | 'gear-box';
 
 /** Something tucked into one part of a searchable object (one drawer, one shelf). */
 export interface Hidden {
@@ -190,13 +212,23 @@ export interface RoomObject {
   scene?: Scene;
   /** The bottom of a dumbwaiter's shaft: shows that dumbwaiter's car until it is wound up. */
   shaftOf?: ObjectId;
+  /**
+   * A hiding place with no tell of its own: these clues (a torn photo, a plan
+   * of the house, a painting of the room) show where it is.
+   */
+  markedBy?: ClueId[];
+  /** Footprints: the way they go, step by step. */
+  trail?: Dir[];
 }
 
 /** A painting of an area: its own furniture, with some things open and every clock at one time. */
 export interface Scene {
   areaId: AreaId;
   open: ObjectId[];
-  time: { hour: number; minute: number };
+  /** Every clock in the picture shows this time; without it, clocks show their own. */
+  time?: { hour: number; minute: number };
+  /** Things painted moved: a painting lifted, furniture slid aside. */
+  moved?: ObjectId[];
 }
 
 /** A small colored item drawn on a holder object, for count puzzles. */

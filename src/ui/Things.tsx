@@ -3,7 +3,7 @@
 
 import { colorDef } from '../core/markers';
 import type { Clue, ItemDef, SlideMark } from '../core/types';
-import { EmblemShape, HandleArt, MotifIcon } from './Locks';
+import { EmblemShape, GearShape, HandleArt, MotifIcon } from './Locks';
 
 const rim = '#4A3410';
 
@@ -27,6 +27,14 @@ export function ItemArt({ item, x, y, s = 1 }: { item: ItemDef; x: number; y: nu
     );
   }
   if (item.kind === 'handle') return <HandleArt x={x} y={y} s={1.3 * s} />;
+  if (item.kind === 'gear') {
+    const r = item.name.includes('large') ? 34 : item.name.includes('small') ? 20 : 27;
+    return (
+      <g transform={t} aria-hidden="true">
+        <GearShape x={0} y={0} r={r} teeth={item.name.includes('large') ? 12 : item.name.includes('small') ? 7 : 9} />
+      </g>
+    );
+  }
   if (item.kind === 'ladder') {
     // A folding ladder, folded flat: two rails and their rungs.
     return (
@@ -98,8 +106,41 @@ export function SlideArt({ marks, layers, x, y, w, h, top = false }: { marks: Sl
   );
 }
 
+/** A torn strip of an old photograph: sepia, with ragged edges where it was torn. */
+export function PhotoScrap({ piece, of }: { piece: number; of: number }) {
+  const w = 60 / of + 14;
+  const left = piece === 0 ? 'L-26 -22' : 'L-22 -14 L-27 -4 L-21 6 L-26 16';
+  const right = piece === of - 1 ? `L${w - 26} 22` : `L${w - 22} 14 L${w - 28} 4 L${w - 21} -6 L${w - 27} -16`;
+  return (
+    <g aria-hidden="true">
+      <path d={`M-26 -22 H${w - 26} ${right} L${w - 26} 22 H-26 ${left} Z`} fill="#C8B48A" stroke="#7A6646" stroke-width="2" />
+      <path d={`M-20 -14 H${w - 32} V14 H-20 Z`} fill="#8A7454" opacity="0.6" />
+      <path d={`M-20 8 L${-20 + (w - 12) * 0.3} -4 L${-20 + (w - 12) * 0.6} 4 L${w - 32} -6 V14 H-20 Z`} fill="#5E4C34" opacity="0.6" />
+    </g>
+  );
+}
+
 /** A picture card or scrap of paper, lying where it was found. */
 export function NoteArt({ clue, x, y, s = 1 }: { clue: Clue; x: number; y: number; s?: number }) {
+  if (clue.kind === 'photo') {
+    return (
+      <g transform={`translate(${x} ${y}) scale(${s}) rotate(-6)`} aria-hidden="true">
+        <PhotoScrap piece={clue.piece} of={clue.of} />
+      </g>
+    );
+  }
+  if (clue.kind === 'map') {
+    return (
+      <g transform={`translate(${x} ${y}) scale(${s}) rotate(-4)`} aria-hidden="true">
+        <rect x="-34" y="-24" width="68" height="48" fill="#EFE6CC" stroke="#9C8A62" stroke-width="2" />
+        <line x1="0" y1="-24" x2="0" y2="24" stroke="#9C8A62" stroke-width="1.5" />
+        <line x1="-34" y1="0" x2="34" y2="0" stroke="#9C8A62" stroke-width="1" opacity="0.6" />
+        {[[-26, -16], [-8, -16], [-26, 4], [8, 4]].map(([rx = 0, ry = 0], i) => (
+          <rect key={i} x={rx} y={ry} width="16" height="12" fill="none" stroke="#3A5A7A" stroke-width="1.6" />
+        ))}
+      </g>
+    );
+  }
   if (clue.kind === 'slide') {
     return (
       <g transform={`translate(${x} ${y}) scale(${s}) rotate(-4)`} aria-hidden="true">

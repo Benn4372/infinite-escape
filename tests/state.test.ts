@@ -1,3 +1,4 @@
+import { GENERATOR_VERSION } from '../src/core/types';
 import { describe, expect, it } from 'vitest';
 import { hashString } from '../src/core/rng';
 import { emptyState, reduce, type GameState } from '../src/core/state';
@@ -81,7 +82,7 @@ describe('save service', () => {
     const data = JSON.stringify({ schema: 1, savedAt: 0, state: old });
     const migrated = decodeSave(JSON.stringify({ sum: hashString(data), data }));
     expect(migrated?.roomNumber).toBe(7);
-    expect(migrated?.room?.generatorVersion).toBe(8);
+    expect(migrated?.room?.generatorVersion).toBe(GENERATOR_VERSION);
     expect(migrated?.roomState?.currentArea).toBe(migrated?.room?.startArea);
   });
 

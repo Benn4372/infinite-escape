@@ -23,7 +23,8 @@ export function doorFixture(room: Room, lockId: string | undefined): DoorFixture
 
 export function lookOf(lock: Lock): FixtureLook {
   if (lock.kind === 'item') return lock.fixture;
-  return lock.scheme.type === 'count' ? 'dials' : lock.scheme.type === 'clock' ? 'clockface' : 'wheels';
+  const t = lock.scheme.type;
+  return t === 'count' ? 'dials' : t === 'clock' ? 'clockface' : t === 'trail' ? 'arrows' : 'wheels';
 }
 
 /**
@@ -66,5 +67,10 @@ export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtP
     clockStyle: o.clockStyle,
     scene: !!o.scene,
     shaft: o.shaftOf ? (liftIsDown(room, rs, o.shaftOf) ? 'car' : 'empty') : undefined,
+    trail: o.trail,
+    gears:
+      first?.kind === 'item' && first.fixture === 'gears'
+        ? (first.itemIds ?? [first.itemId]).map((id) => ({ name: room.items.find((i) => i.id === id)?.name ?? 'gear', fitted: rs.usedItems.includes(id) }))
+        : undefined,
   };
 }
