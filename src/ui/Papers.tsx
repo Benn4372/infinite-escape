@@ -82,9 +82,29 @@ export function MapView({ room, clue, x, y, w }: { room: Room; clue: MapClue; x:
   };
   const ink = '#2E4A6B';
   const exit = room.objects.find((o) => o.id === room.exitObjectId);
-  const target = cell(clue.areaId);
-  const tx = target.x + (slotCenter(clue.slot) / STAGE_W) * cw;
-  const ty = target.y + ch * 0.8;
+  const mark = clue.areaId !== undefined && clue.slot !== undefined ? { at: cell(clue.areaId), slot: clue.slot } : null;
+  const tx = mark ? mark.at.x + (slotCenter(mark.slot) / STAGE_W) * cw : 0;
+  const ty = mark ? mark.at.y + ch * 0.8 : 0;
+  // A dotted route from room to room: a ring where it starts, an arrowhead where it ends.
+  const route = clue.route;
+  const centre = (id: string) => {
+    const c = cell(id);
+    return { x: c.x + cw / 2, y: c.y + ch * 0.45 };
+  };
+  const routePts: { x: number; y: number }[] = [];
+  if (route) {
+    let at = route.from;
+    routePts.push(centre(at));
+    for (const d of route.dirs) {
+      const a = room.areas.find((x) => x.id === at);
+      const next = a && room.areas.find((x) => (d === 'U' ? x.column === a.column && x.floor === a.floor + 1 : d === 'D' ? x.column === a.column && x.floor === a.floor - 1 : d === 'R' ? x.floor === a.floor && x.column === a.column + 1 : x.floor === a.floor && x.column === a.column - 1));
+      if (!next) break;
+      at = next.id;
+      routePts.push(centre(at));
+    }
+  }
+  const last = routePts.at(-1);
+  const prev = routePts.at(-2);
   return (
     <svg x={x} y={y} width={w} height={h} viewBox="0 0 1000 700" aria-hidden="true">
       <rect x="0" y="0" width="1000" height="700" fill="#EFE6CC" stroke="#9C8A62" stroke-width="6" />
@@ -117,10 +137,23 @@ export function MapView({ room, clue, x, y, w }: { room: Room; clue: MapClue; x:
         const dy = c.y + ch - 6;
         return <path d={`M${dx} ${dy} v${-ch * 0.35} a${ch * 0.35} ${ch * 0.35} 0 0 1 ${ch * 0.35} ${ch * 0.35}`} fill="none" stroke={ink} stroke-width="4" />;
       })()}
-      <g stroke="#9E1F18" stroke-width="9" stroke-linecap="round">
-        <line x1={tx - 16} y1={ty - 16} x2={tx + 16} y2={ty + 16} />
-        <line x1={tx + 16} y1={ty - 16} x2={tx - 16} y2={ty + 16} />
-      </g>
+      {routePts.length > 1 && (
+        <g fill="none" stroke="#7A4A16" stroke-width="7" stroke-linecap="round">
+          <circle cx={routePts[0]?.x} cy={routePts[0]?.y} r="16" />
+          <polyline points={routePts.map((p) => `${p.x},${p.y}`).join(' ')} stroke-dasharray="4 16" />
+          {last && prev && (() => {
+            const a = Math.atan2(last.y - prev.y, last.x - prev.x);
+            const head = (da: number) => `${last.x - Math.cos(a + da) * 34},${last.y - Math.sin(a + da) * 34}`;
+            return <polyline points={`${head(0.5)} ${last.x},${last.y} ${head(-0.5)}`} stroke-dasharray="none" />;
+          })()}
+        </g>
+      )}
+      {mark && (
+        <g stroke="#9E1F18" stroke-width="9" stroke-linecap="round">
+          <line x1={tx - 16} y1={ty - 16} x2={tx + 16} y2={ty + 16} />
+          <line x1={tx + 16} y1={ty - 16} x2={tx - 16} y2={ty + 16} />
+        </g>
+      )}
     </svg>
   );
 }

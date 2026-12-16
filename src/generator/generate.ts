@@ -19,6 +19,7 @@ import {
   type Area,
   type AreaId,
   type Clue,
+  type ClueId,
   type CodeLock,
   type Connector,
   type Content,
@@ -28,6 +29,8 @@ import {
   type ItemDef,
   type Lock,
   type LockId,
+  type Motif,
+  type ObjectId,
   type ObjectKind,
   type Prop,
   type PropColor,
@@ -38,7 +41,7 @@ import {
 import { mechanicsFor, recentPenaltyWeight, type LockMechanic, type MechanicId } from '../mechanics';
 import { cellsOf, GROUND_KINDS, layersUsed, PARTS, SLOTS_PER_AREA, WALL_KINDS_ALL, type Layer } from './layout';
 import { paramsFor, type GenParams } from './params';
-import { lockedDoorProblems, quickValidate, validateRoom } from './solver';
+import { lockedDoorProblems, lockFamily, quickValidate, validateRoom } from './solver';
 
 export const MAX_ATTEMPTS = 20;
 export { SLOTS_PER_AREA };
@@ -49,25 +52,6 @@ const GROUND_NAMES = ['Parlour', 'Study', 'Hall', 'Library', 'Kitchen', 'Pantry'
 const UPSTAIRS_NAMES = ['Landing', 'Bedroom', 'Nursery', 'Sewing room', 'Bathroom', 'Dressing room'];
 const ATTIC_NAMES = ['Attic', 'Loft', 'Box room', 'Lumber room'];
 const GEAR_NAMES = ['small gear', 'large gear', 'middle gear'];
-
-/**
- * Whose house it is. The name says what the puzzles lean on: both of a
- * theme's puzzles are always in the house, and one ground-floor room is the
- * owner's own (a workshop, a darkroom...).
- */
-export interface Theme {
-  title: string;
-  signature: MechanicId[];
-  room: string;
-}
-export const THEMES: Theme[] = [
-  { title: "The Watchmaker's House", signature: ['clock-code', 'gear-lock'], room: 'Workshop' },
-  { title: "The Photographer's House", signature: ['photo-spot', 'scene-spot'], room: 'Darkroom' },
-  { title: "The Mapmaker's House", signature: ['map-spot', 'trail-code'], room: 'Map room' },
-  { title: "The Painter's House", signature: ['picture-code', 'scene-spot'], room: 'Studio' },
-  { title: "The Apothecary's House", signature: ['count-code', 'hidden-object'], room: 'Stillroom' },
-  { title: "The Engineer's House", signature: ['lift-spot', 'gear-lock'], room: 'Engine room' },
-];
 const LANDMARKS: ObjectKind[] = ['specimen-tank', 'workbench', 'bookshelf', 'specimen-tank', 'workbench'];
 /** Heavy furniture that can hide something behind it (with drag marks as the tell). */
 const SLIDING_KINDS: ObjectKind[] = ['bookshelf', 'desk', 'cabinet'];
@@ -133,6 +117,8 @@ class GenFail extends Error {}
 interface Need {
   content: Content;
   forLock: LockId;
+  /** Other locks this piece also serves: one clue can open two puzzles. */
+  also?: LockId[];
   thread: number;
 }
 
@@ -163,10 +149,17 @@ class Builder {
   gearPlaced = false;
   /** The next tool lock uses this tool (the dumbwaiter's winch takes the handle). */
   nextTool: string | null = null;
-  /** Whose house it is: its puzzles are weighted up. */
-  theme: Theme | null = null;
-  themed = (id: string) => (this.theme?.signature.includes(id as MechanicId) ? (this.mechanicUses.includes(id as MechanicId) ? 1 : 12) : 1);
   ladderPlaced = false;
+  /** Kinds of lock used so far: each at most once (dials, picture wheels, color wheels, clock, arrows). */
+  families = new Set<string>();
+  /** The two glass slides, once made: which picture sits in which ring. */
+  slides: { ids: ClueId[]; pairs: { motif: Motif; ring: PropColor }[] } | null = null;
+  /** The painting of a room, once made. */
+  scenePainting: RoomObject | null = null;
+  /** The plan of the house, once made. */
+  plan: Extract<Clue, { kind: 'map' }> | null = null;
+  /** Shelves whose bottles are a row to read: count puzzles put nothing on them. */
+  orderedShelves = new Set<ObjectId>();
   /** Hiding places of which a room has at most one: rug, torn photo, painting of a room, house plan. */
   spots = new Set<string>();
   /** Slots kept clear, as "area:slot:layer": where hatches open. */
@@ -366,6 +359,67 @@ class Builder {
   /** Locked doors with nothing she needs behind them yet. */
   hungry = new Set<LockId>();
 
+  locksOf(need: Need): LockId[] {
+    return [need.forLock, ...(need.also ?? [])];
+  }
+
+  allowedFor(need: Need, gates: LockId[]): boolean {
+    return this.locksOf(need).every((l) => this.allowed(l, gates));
+  }
+
+  addDepsFor(need: Need, gates: LockId[]): void {
+    for (const l of this.locksOf(need)) this.addDeps(l, gates);
+  }
+
+  /** The locks between the start and a piece already placed, or null while it waits to be placed. */
+  contentGates(id: string, seen = new Set<string>()): LockId[] | null {
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const o = this.objects.find(
+      (x) =>
+        x.surface.includes(id) ||
+        x.hidden.some((h) => h.content.id === id) ||
+        x.container?.contents.some((c) => c.id === id) ||
+        x.secret?.some((c) => c.id === id) ||
+        x.loose?.some((c) => c.id === id),
+    );
+    if (!o) return null;
+    const gates = [...this.areaGates(o.areaId)];
+    if (o.container?.lockId && o.container.contents.some((c) => c.id === id)) gates.push(o.container.lockId);
+    if (o.secret?.some((c) => c.id === id)) {
+      // Behind a hiding place only a marker shows: until every marker is placed, where it can be reached from is unknown.
+      for (const m of o.markedBy ?? []) {
+        const g = this.contentGates(m, seen);
+        if (!g) return null;
+        gates.push(...g);
+      }
+    }
+    return gates;
+  }
+
+  /**
+   * Lets `locks` use clues another puzzle already has: a piece still waiting
+   * is placed where all of them can reach it; a piece already placed must be
+   * reachable without them. False (and nothing changed) if it cannot be.
+   */
+  shareWith(locks: LockId[], ids: string[]): boolean {
+    const plans: (() => void)[] = [];
+    for (const id of ids) {
+      const queued = this.queue.find((n) => n.content.id === id);
+      if (queued) {
+        plans.push(() => (queued.also = [...(queued.also ?? []), ...locks]));
+        continue;
+      }
+      const gates = this.contentGates(id);
+      if (!gates || !locks.every((l) => this.allowed(l, gates))) return false;
+      plans.push(() => {
+        for (const l of locks) this.addDeps(l, gates);
+      });
+    }
+    for (const p of plans) p();
+    return true;
+  }
+
   addDeps(lock: LockId, gates: LockId[]): void {
     const set = this.deps.get(lock) ?? new Set<LockId>();
     for (const g of gates) {
@@ -375,9 +429,10 @@ class Builder {
     this.deps.set(lock, set);
   }
 
-  /** Areas a piece for this lock may go in; those behind a door that guards nothing yet come first. */
-  candidateAreas(forLock: LockId): AreaId[] {
-    const ok = this.rng.shuffle(this.areas.map((a) => a.id)).filter((a) => this.allowed(forLock, this.areaGates(a)));
+  /** Areas a piece for these locks may go in; those behind a door that guards nothing yet come first. */
+  candidateAreas(forLock: LockId | LockId[]): AreaId[] {
+    const locks = Array.isArray(forLock) ? forLock : [forLock];
+    const ok = this.rng.shuffle(this.areas.map((a) => a.id)).filter((a) => locks.every((l) => this.allowed(l, this.areaGates(a))));
     const behindHungry = (a: AreaId) => this.areaGates(a).some((g) => this.hungry.has(g));
     return [...ok.filter(behindHungry), ...ok.filter((a) => !behindHungry(a))];
   }
@@ -389,10 +444,28 @@ class Builder {
     if (this.usedKeyNames.length < KEY_NAMES.length) opts.push('key-lock');
     if (guard.type === 'container' && this.usedTools.length < TOOLS.length) opts.push('tool-lock');
     if (guard.type === 'container' && !this.gearPlaced) opts.push('gear-lock');
-    if (this.countAreas.size === 0) opts.push('count-code');
-    if (this.pictureAreas.size === 0 && this.pictureAreaFor(lockId)) opts.push('picture-code');
-    if (!this.clockPlaced && this.clockAreaFor(lockId)) opts.push('clock-code');
-    if (!this.trailPlaced && this.trailAreaFor(lockId)) opts.push('trail-code');
+    // Every kind of lock can take more than one kind of clue, and some clues serve two locks.
+    const free = (f: string) => !this.families.has(f);
+    if (free('dials')) {
+      if (this.countAreas.size === 0) opts.push('count-code');
+      opts.push('tile-code');
+    }
+    if (free('wheels')) {
+      if (this.pictureAreaFor(lockId)) opts.push('picture-code');
+      if (this.canShareSlides(lockId)) opts.push('slide-code');
+    }
+    if (free('colorwheels')) {
+      if (this.shelfAreaFor(lockId)) opts.push('shelf-code');
+      if (this.canShareSlides(lockId)) opts.push('slide-color');
+    }
+    if (free('clock')) {
+      if (this.clockAreaFor(lockId)) opts.push('clock-code');
+      if (this.sceneClockPlan(lockId)) opts.push('scene-clock');
+    }
+    if (free('arrows')) {
+      if (this.trailAreaFor(lockId)) opts.push('trail-code');
+      if (this.routeFor(this.params.codeLength, false) && this.canSharePlan(lockId)) opts.push('route-code');
+    }
     return opts;
   }
 
@@ -400,7 +473,7 @@ class Builder {
     const allowed = this.lockOptions(guard, lockId);
     const options = mechanicsFor(GENERATOR_VERSION, this.roomNumber).filter((m) => allowed.includes(m.id as LockMechanic));
     if (!options.length) throw new GenFail('no lock types left');
-    return this.rng.weighted(options, (x) => recentPenaltyWeight(x, this.recent) * this.themed(x.id)).id as LockMechanic;
+    return this.rng.weighted(options, (x) => recentPenaltyWeight(x, this.recent)).id as LockMechanic;
   }
 
   randomCode(lo: number, hi: number): string {
@@ -465,6 +538,16 @@ class Builder {
       lock = { id, kind: 'item', guard, itemId: ids[0] as string, itemIds: ids, fixture: 'gears' };
     } else if (k === 'trail-code') {
       lock = this.newTrailLock(id, guard);
+    } else if (k === 'tile-code') {
+      lock = this.newTileLock(id, guard, thread);
+    } else if (k === 'slide-code' || k === 'slide-color') {
+      lock = this.newSlideLock(id, guard, thread, k);
+    } else if (k === 'shelf-code') {
+      lock = this.newShelfLock(id, guard);
+    } else if (k === 'scene-clock') {
+      lock = this.newSceneClockLock(id, guard);
+    } else if (k === 'route-code') {
+      lock = this.newRouteLock(id, guard, thread);
     } else if (k === 'count-code') {
       lock = { id, kind: 'code', guard, code: '', scheme: { type: 'count', colors: [], areaId: '' } };
       // Area is fixed once the guard's object exists; see finishCount.
@@ -475,8 +558,208 @@ class Builder {
     }
     this.mechanicsUsed.add(k);
     this.mechanicUses.push(k);
+    if (lock.kind === 'code') this.families.add(lockFamily(lock));
     this.locks.push(lock);
     return lock;
+  }
+
+  /** Small colored tiles with dots, each found somewhere different; each dial takes its tile's dots. */
+  newTileLock(id: LockId, guard: Guard, thread: number): CodeLock {
+    const colors = this.rng.shuffle(COLORS.map((c) => c.name)).slice(0, this.params.codeLength) as PropColor[];
+    const pips = colors.map(() => this.rng.range(1, 6));
+    const tiles = colors.map((color, i) => this.addClue({ kind: 'tile', color, pips: pips[i] as number }));
+    for (const t of tiles) this.queue.push({ content: { type: 'clue', id: t.id }, forLock: id, thread });
+    return { id, kind: 'code', guard, code: pips.join(''), scheme: { type: 'tiles', colors, tileIds: tiles.map((t) => t.id) } };
+  }
+
+  /** Can a lock use the glass slides: none made yet, or the ones made are within its reach. */
+  canShareSlides(lockId: LockId): boolean {
+    if (!this.slides) return true;
+    return this.slides.ids.every((cid) => {
+      if (this.queue.some((n) => n.content.id === cid)) return true;
+      const g = this.contentGates(cid);
+      return !!g && this.allowed(lockId, g);
+    });
+  }
+
+  /**
+   * Two glass slides: one etched with pictures, one with colored rings at
+   * the same places. Laid together, each picture sits in a ring (and one
+   * sits outside them all). Picture wheels in colored rings, or color wheels
+   * marked with pictures, are both set from them, and one pair can open both.
+   */
+  newSlideLock(id: LockId, guard: Guard, thread: number, k: 'slide-code' | 'slide-color'): CodeLock {
+    if (!this.slides) {
+      const motifs = this.rng.shuffle([...MOTIFS]).slice(0, COLORS.length + 1);
+      const rings = this.rng.shuffle(COLORS.map((c) => c.name)) as PropColor[];
+      const spots = this.rng.shuffle([
+        [0.2, 0.3],
+        [0.5, 0.25],
+        [0.8, 0.32],
+        [0.28, 0.72],
+        [0.62, 0.7],
+      ]);
+      const marks = motifs.map((motif, i) => ({ x: spots[i]?.[0] ?? 0.5, y: spots[i]?.[1] ?? 0.5, motif, ...(rings[i] ? { ring: rings[i] } : {}) }));
+      const a = this.addClue({ kind: 'slide', layer: 'pictures', marks });
+      const b = this.addClue({ kind: 'slide', layer: 'rings', marks });
+      this.slides = { ids: [a.id, b.id], pairs: marks.flatMap((m) => (m.ring ? [{ motif: m.motif, ring: m.ring }] : [])) };
+      for (const c of [a, b]) this.queue.push({ content: { type: 'clue', id: c.id }, forLock: id, thread });
+    } else if (!this.shareWith([id], this.slides.ids)) {
+      throw new GenFail('slides out of reach');
+    }
+    const pairs = this.rng.shuffle(this.slides.pairs).slice(0, this.params.codeLength);
+    if (k === 'slide-code') {
+      return {
+        id,
+        kind: 'code',
+        guard,
+        code: pairs.map((p) => String(MOTIFS.indexOf(p.motif))).join(''),
+        scheme: { type: 'picture', motifs: pairs.map((p) => p.motif), areaId: '', rings: pairs.map((p) => p.ring) },
+      };
+    }
+    return { id, kind: 'code', guard, code: pairs.map((p) => String(COLORS.findIndex((c) => c.name === p.ring))).join(''), scheme: { type: 'slidecolor', motifs: pairs.map((p) => p.motif) } };
+  }
+
+  /** An area with room on its wall for one more shelf; the count puzzle's room first, so the bottles can do both jobs. */
+  shelfAreaFor(lockId: LockId): AreaId | undefined {
+    const ok = this.candidateAreas(lockId).filter((a) => this.freeSlots(a, ['wall']).length > 0 && this.kindsFor(a, ['wall-shelf']).length);
+    return ok.find((a) => this.countAreas.has(a)) ?? ok[0];
+  }
+
+  /** A shelf with one bottle of each of some colors, in a row: color wheels are set to them, left to right. */
+  newShelfLock(id: LockId, guard: Guard): CodeLock {
+    const area = this.shelfAreaFor(id);
+    if (!area) throw new GenFail('no wall for the shelf');
+    const colors = this.rng.shuffle(COLORS.map((c) => c.name)).slice(0, this.params.codeLength) as PropColor[];
+    const shelf = this.addObject('wall-shelf', area, this.rng.pick(this.freeSlots(area, ['wall'])));
+    this.orderedShelves.add(shelf.id);
+    for (const color of colors) this.props.push({ id: this.id('p'), areaId: area, holderId: shelf.id, color });
+    this.addDeps(id, this.areaGates(area));
+    return { id, kind: 'code', guard, code: colors.map((c) => String(COLORS.findIndex((x) => x.name === c))).join(''), scheme: { type: 'shelf', shelfId: shelf.id, colors } };
+  }
+
+  /**
+   * Where a painting of a room showing the time could go: the painting
+   * already made (it can show the time too), or a new one on a free wall,
+   * of a room with space for a clock.
+   */
+  sceneClockPlan(lockId: LockId): { painting: RoomObject | null; hang: AreaId; painted: AreaId } | null {
+    if (this.clockPlaced) return null;
+    const p = this.scenePainting;
+    if (p?.scene) {
+      const painted = p.scene.areaId;
+      if (p.scene.time || !this.allowed(lockId, this.areaGates(p.areaId))) return null;
+      if (!this.objectsIn(painted).some((o) => o.kind === 'clock') && !this.freeSlots(painted, ['wall']).length) return null;
+      return { painting: p, hang: p.areaId, painted };
+    }
+    const hang = this.candidateAreas(lockId).find((a) => this.kindsFor(a, ['painting']).length && this.freeSlots(a, ['wall']).length);
+    if (!hang) return null;
+    // The painted room needs a free wall for its clock (and, if it is the same room, one more for the painting).
+    const painted = this.rng.shuffle(this.areas.map((a) => a.id)).find((a) => this.freeSlots(a, ['wall']).length > (a === hang ? 1 : 0));
+    return painted ? { painting: null, hang, painted } : null;
+  }
+
+  /**
+   * A painting of a room in the house, with every clock in it at one time;
+   * the clock lock wants that time. The real clock in that room just ticks.
+   */
+  newSceneClockLock(id: LockId, guard: Guard): CodeLock {
+    const plan = this.sceneClockPlan(id);
+    if (!plan) throw new GenFail('no wall for the painting');
+    this.clockPlaced = true;
+    const time = { hour: this.rng.range(1, 12), minute: this.rng.range(0, 11) * 5 };
+    const painting = plan.painting ?? this.newScenePainting(plan.hang, plan.painted);
+    if (!this.objectsIn(plan.painted).some((o) => o.kind === 'clock')) {
+      const free = this.freeSlots(plan.painted, ['wall']);
+      if (!free.length) throw new GenFail('no wall for the clock');
+      this.addObject('clock', plan.painted, this.rng.pick(free), { clockStyle: 'ticking' });
+    }
+    if (painting.scene) painting.scene.time = time;
+    this.addDeps(id, this.areaGates(painting.areaId));
+    return { id, kind: 'code', guard, code: `${time.hour}${String(time.minute).padStart(2, '0')}`, scheme: { type: 'clock', clockId: painting.id } };
+  }
+
+  /** The one painting of a room in the house, hung in `hang`, showing `painted`. */
+  newScenePainting(hang: AreaId, painted: AreaId): RoomObject {
+    const clue = this.addClue({ kind: 'scene' });
+    const painting = this.addObject('painting', hang, this.rng.pick(this.freeSlots(hang, ['wall'])), { scene: { areaId: painted, open: [], moved: [] }, surface: [clue.id] });
+    // One per house, so its name is enough to tell it apart.
+    painting.name = 'painting of a room';
+    this.scenePainting = painting;
+    return painting;
+  }
+
+  /**
+   * A walk through the house, room by room along its doors and hatches,
+   * never through the same room twice: the route drawn on the plan.
+   */
+  routeFor(n: number, random = true): { from: AreaId; dirs: Dir[] } | null {
+    const step = (a: AreaId) =>
+      this.connectors.flatMap((c) => {
+        const other = c.from === a ? c.to : c.to === a ? c.from : null;
+        if (!other) return [];
+        const A = this.areas.find((x) => x.id === a);
+        const B = this.areas.find((x) => x.id === other);
+        if (!A || !B) return [];
+        const d: Dir = B.floor > A.floor ? 'U' : B.floor < A.floor ? 'D' : B.column > A.column ? 'R' : 'L';
+        return [{ to: other, d }];
+      });
+    const walk = (at: AreaId, seen: AreaId[], dirs: Dir[]): Dir[] | null => {
+      if (dirs.length === n) return dirs;
+      const next = step(at).filter((x) => !seen.includes(x.to));
+      for (const x of random ? this.rng.shuffle(next) : next) {
+        const r = walk(x.to, [...seen, x.to], [...dirs, x.d]);
+        if (r) return r;
+      }
+      return null;
+    };
+    const starts = this.areas.map((a) => a.id);
+    for (const from of random ? this.rng.shuffle(starts) : starts) {
+      const dirs = walk(from, [from], []);
+      if (dirs) return { from, dirs };
+    }
+    return null;
+  }
+
+  /**
+   * Torn photo pieces and the plan mark hiding places, so they never go in a
+   * place that only a marker shows: two could each hide the other's marker.
+   */
+  isMarker(need: Need): boolean {
+    const clue = this.clues.find((c) => c.id === need.content.id);
+    return clue?.kind === 'photo' || clue?.kind === 'map';
+  }
+
+  /** May the X go on a plan that already exists (it must not have one yet, and must be in reach)? */
+  canSharePlanFor(need: Need): boolean {
+    if (!this.plan) return true;
+    if (this.plan.areaId) return false;
+    if (this.queue.some((n) => n.content.id === this.plan?.id)) return true;
+    const g = this.contentGates(this.plan.id);
+    return !!g && this.allowedFor(need, g);
+  }
+
+  /** May a route go on the plan: none made yet, or one with no route whose place is in reach. */
+  canSharePlan(lockId: LockId): boolean {
+    if (!this.plan) return true;
+    if (this.plan.route) return false;
+    if (this.queue.some((n) => n.content.id === this.plan?.id)) return true;
+    const g = this.contentGates(this.plan.id);
+    return !!g && this.allowed(lockId, g);
+  }
+
+  /** The arrow lock wants the route drawn on the plan of the house; the plan may also mark a floorboard. */
+  newRouteLock(id: LockId, guard: Guard, thread: number): CodeLock {
+    const route = this.routeFor(this.params.codeLength);
+    if (!route) throw new GenFail('no route through the house');
+    if (this.plan) {
+      if (!this.shareWith([id], [this.plan.id])) throw new GenFail('plan out of reach');
+      this.plan.route = route;
+    } else {
+      this.plan = this.addClue({ kind: 'map', route }) as Extract<Clue, { kind: 'map' }>;
+      this.queue.push({ content: { type: 'clue', id: this.plan.id }, forLock: id, thread });
+    }
+    return { id, kind: 'code', guard, code: route.dirs.join(''), scheme: { type: 'route', mapId: this.plan.id } };
   }
 
   /** Count locks count props in their own area: "this room" is the natural reading. */
@@ -577,10 +860,6 @@ class Builder {
     if (budget >= 1) strategies.push('search', 'search', 'join', 'secret', 'secret');
     if (budget >= 1 && !this.spots.has('rug')) strategies.push('rug', 'rug');
     if (budget >= 2) for (const spot of ['photo', 'scene', 'map', 'lift']) if (!this.spots.has(spot)) strategies.push(spot, spot);
-    // The house's own hiding places go in first, while there is room for them.
-    for (const spot of ['photo', 'scene', 'map', 'lift']) {
-      if (!this.spots.has(spot) && this.themed(`${spot}-spot`) > 1 && this.tryStrategy(spot, need)) return;
-    }
     if (need.content.type === 'clue') strategies.push('surface', 'surface');
     strategies.push('drawer', 'join');
     const order = this.rng.shuffle(strategies);
@@ -603,16 +882,16 @@ class Builder {
   }
 
   tryStrategy(s: string, need: Need): boolean {
-    for (const areaId of this.candidateAreas(need.forLock)) {
+    for (const areaId of this.candidateAreas(this.locksOf(need))) {
       const gates = this.areaGates(areaId);
       if (s === 'join') {
         // Cross into another line: hide this in a container that line locks.
         const target = this.rng
           .shuffle(this.objectsIn(areaId))
-          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowed(need.forLock, [...gates, o.container.lockId]));
+          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowedFor(need, [...gates, o.container.lockId]));
         if (!target?.container?.lockId) continue;
         target.container.contents.push(need.content);
-        this.addDeps(need.forLock, [...gates, target.container.lockId]);
+        this.addDepsFor(need, [...gates, target.container.lockId]);
         return true;
       }
       if (s === 'container') {
@@ -643,7 +922,7 @@ class Builder {
         // Record that the need depends on this new lock before the lock places its
         // own pieces, so they can never land behind the door the need opens.
         const before = new Set(this.deps.get(need.forLock) ?? []);
-        this.addDeps(need.forLock, [...gates, lockId]);
+        this.addDepsFor(need, [...gates, lockId]);
         let lock: Lock;
         try {
           lock = this.newLock({ type: 'container', objectId: o.id }, gates, need.thread, kind, lockId);
@@ -676,7 +955,7 @@ class Builder {
         o.hidden.push({ content: need.content, part: this.rng.int(o.parts) });
         this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 1;
         this.mechanicsUsed.add('hidden-object');
-        this.addDeps(need.forLock, gates);
+        this.addDepsFor(need, gates);
         return true;
       }
       if (s === 'surface') {
@@ -686,7 +965,7 @@ class Builder {
         const o = this.tryAdd(areaId, ['painting'], { motif: clue.motif });
         if (!o) continue;
         o.surface.push(clue.id);
-        this.addDeps(need.forLock, gates);
+        this.addDepsFor(need, gates);
         return true;
       }
       if (s === 'loose') {
@@ -696,7 +975,7 @@ class Builder {
         const o = host ?? this.tryAdd(areaId, ['desk', 'workbench', 'bookshelf']);
         if (!o) continue;
         o.loose = [need.content];
-        this.addDeps(need.forLock, gates);
+        this.addDepsFor(need, gates);
         return true;
       }
       if (s === 'secret') {
@@ -712,7 +991,7 @@ class Builder {
         }
         this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 1;
         this.mechanicsUsed.add('secret-spot');
-        this.addDeps(need.forLock, gates);
+        this.addDepsFor(need, gates);
         return true;
       }
       if (s === 'lift') {
@@ -732,7 +1011,7 @@ class Builder {
         const lift = this.addObject('dumbwaiter', areaId, slot, { container: { contents: [need.content] } });
         const shaft = this.addObject('dumbwaiter', down.id, slot, { shaftOf: lift.id });
         shaft.name = 'bottom of a shaft';
-        this.addDeps(need.forLock, [...gates, lockId]);
+        this.addDepsFor(need, [...gates, lockId]);
         this.nextTool = 'handle';
         const lock = this.newLock({ type: 'container', objectId: lift.id }, gates, need.thread, 'tool-lock', lockId);
         if (lift.container) lift.container.lockId = lock.id;
@@ -748,29 +1027,29 @@ class Builder {
         this.spots.add('rug');
         this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 1;
         this.mechanicsUsed.add('rug-spot');
-        this.addDeps(need.forLock, gates);
+        this.addDepsFor(need, gates);
         return true;
       }
       if (s === 'photo' || s === 'scene') {
         // A hiding place with no tell of its own: a torn photo with it circled,
         // or a painting of the room with it moved, shows where.
-        if (this.spots.has(s)) return false;
-        const hang = s === 'scene' ? this.candidateAreas(need.forLock).find((a) => this.kindsFor(a, ['painting']).length && this.freeSlots(a, ['wall']).length > 1) : undefined;
-        if (s === 'scene' && !hang) continue;
+        if (this.spots.has(s) || this.isMarker(need)) return false;
+        // The painting of a room may already hang (showing a time): then it is of this room or not at all.
+        const existing = s === 'scene' ? this.scenePainting : null;
+        if (existing && (existing.scene?.areaId !== areaId || !this.allowedFor(need, this.areaGates(existing.areaId)))) continue;
+        const hang = s === 'scene' && !existing ? this.candidateAreas(this.locksOf(need)).find((a) => this.kindsFor(a, ['painting']).length && this.freeSlots(a, ['wall']).length > 1) : undefined;
+        if (s === 'scene' && !existing && !hang) continue;
         const o = this.plainHidingPlace(areaId);
         if (!o) continue;
-        if (hang) {
-          if (!this.freeSlots(hang, ['wall']).length) continue;
-          const clue = this.addClue({ kind: 'scene' });
-          const painting = this.addObject('painting', hang, this.rng.pick(this.freeSlots(hang, ['wall'])), { scene: { areaId, open: [], moved: [o.id] }, surface: [clue.id] });
-          // One per house, so its name is enough to tell it apart.
-          painting.name = 'painting of a room';
-          o.markedBy = [clue.id];
-          this.addDeps(need.forLock, this.areaGates(hang));
+        if (s === 'scene') {
+          const painting = existing ?? this.newScenePainting(hang as AreaId, areaId);
+          if (painting.scene) painting.scene.moved = [o.id];
+          o.markedBy = [...painting.surface];
+          this.addDepsFor(need, this.areaGates(painting.areaId));
         } else {
           const pieces = [0, 1, 2].map((piece) => this.addClue({ kind: 'photo', areaId, markId: o.id, piece, of: 3 }));
           o.markedBy = pieces.map((c) => c.id);
-          for (const c of pieces) this.queue.push({ content: { type: 'clue', id: c.id }, forLock: need.forLock, thread: need.thread });
+          for (const c of pieces) this.queue.push({ content: { type: 'clue', id: c.id }, forLock: need.forLock, also: need.also, thread: need.thread });
         }
         o.secret = [need.content];
         if (PARTS[o.kind]) {
@@ -780,27 +1059,35 @@ class Builder {
         this.spots.add(s);
         this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 2;
         this.mechanicsUsed.add(s === 'photo' ? 'photo-spot' : 'scene-spot');
-        this.addDeps(need.forLock, gates);
+        this.addDepsFor(need, gates);
         return true;
       }
       if (s === 'map') {
         // One loose floorboard, and somewhere a plan of the house with an X over it.
-        if (this.spots.has('map')) return false;
+        if (this.spots.has('map') || this.isMarker(need)) return false;
+        if (!this.canSharePlanFor(need)) return false;
         const o = this.tryAdd(areaId, ['floorboard'], { secret: [need.content] });
         if (!o) continue;
-        const clue = this.addClue({ kind: 'map', areaId, slot: o.slot });
-        o.markedBy = [clue.id];
-        this.queue.push({ content: { type: 'clue', id: clue.id }, forLock: need.forLock, thread: need.thread });
+        if (this.plan) {
+          // The plan already shows a route: it gets the X as well.
+          this.shareWith(this.locksOf(need), [this.plan.id]);
+          this.plan.areaId = areaId;
+          this.plan.slot = o.slot;
+        } else {
+          this.plan = this.addClue({ kind: 'map', areaId, slot: o.slot }) as Extract<Clue, { kind: 'map' }>;
+          this.queue.push({ content: { type: 'clue', id: this.plan.id }, forLock: need.forLock, also: need.also, thread: need.thread });
+        }
+        o.markedBy = [this.plan.id];
         this.spots.add('map');
         this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 2;
         this.mechanicsUsed.add('map-spot');
-        this.addDeps(need.forLock, gates);
+        this.addDepsFor(need, gates);
         return true;
       }
       if (s === 'drawer') {
         const o = this.tryAdd(areaId, CONTAINERS_FOR.none, { container: { contents: [need.content] } });
         if (!o) continue;
-        this.addDeps(need.forLock, gates);
+        this.addDepsFor(need, gates);
         return true;
       }
     }
@@ -812,11 +1099,16 @@ class Builder {
     for (const lock of this.locks) {
       if (lock.kind !== 'code' || lock.scheme.type !== 'count') continue;
       const { colors, areaId } = lock.scheme;
+      // Bottles already in the room (a shelf read in order) count too.
       const needed: PropColor[] = [];
       colors.forEach((c, i) => {
-        for (let k = 0; k < Number(lock.code.charAt(i)); k++) needed.push(c);
+        const already = this.props.filter((p) => p.areaId === areaId && p.color === c).length;
+        const more = Number(lock.code.charAt(i)) - already;
+        if (more < 0) throw new GenFail('too many bottles already');
+        for (let k = 0; k < more; k++) needed.push(c);
       });
-      const holders = () => this.objectsIn(areaId).filter((o) => (PROP_CAPACITY[o.kind] ?? 0) > 0);
+      const before = this.props.filter((p) => p.areaId === areaId).length;
+      const holders = () => this.objectsIn(areaId).filter((o) => (PROP_CAPACITY[o.kind] ?? 0) > 0 && !this.orderedShelves.has(o.id));
       const capacity = () => holders().reduce((sum, o) => sum + (PROP_CAPACITY[o.kind] ?? 0), 0);
       while (capacity() < needed.length) {
         const slot = this.freeSlotFor(areaId, 'wall-shelf');
@@ -838,7 +1130,7 @@ class Builder {
           }
         }
       }
-      if (this.props.filter((p) => p.areaId === areaId).length !== needed.length) throw new GenFail('props did not fit');
+      if (this.props.filter((p) => p.areaId === areaId).length !== before + needed.length) throw new GenFail('props did not fit');
     }
   }
 }
@@ -955,7 +1247,7 @@ function pickExitArea(b: Builder, rng: Rng): Area {
   return rng.pick(ok.filter((a) => b.depth(a.id) >= far - 1));
 }
 
-function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: RecentRoom[], theme: Theme): Room {
+function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: RecentRoom[]): Room {
   const params = paramsFor(roomNumber);
   const layout = stream(seed, 'layout');
   const puzzles = stream(seed, 'puzzles');
@@ -967,10 +1259,6 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   // doors and by hatches with ladders. Some houses are a long corridor, some
   // a tower, some spread both ways, and some loop back on themselves.
   layOut(b, layout, names, params, roomNumber);
-  b.theme = theme;
-  // The owner's own room, on the ground floor.
-  const own = names.pick(b.areas.filter((a) => a.floor === 0));
-  if (own) own.name = b.theme.room;
   const exitArea = pickExitArea(b, layout);
   const exitDoor = b.addObject('exit-door', exitArea.id, SLOTS_PER_AREA - 1);
   const landmarks = layout.shuffle(LANDMARKS);
@@ -1021,7 +1309,7 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     const info = mechanicsFor(GENERATOR_VERSION, roomNumber);
     const kind = puzzles.weighted(pick, (k) => {
       const m = info.find((x) => x.id === k);
-      return (m ? recentPenaltyWeight(m, recent) : 1) * b.themed(k);
+      return m ? recentPenaltyWeight(m, recent) : 1;
     });
     const lock = b.newLock({ type: 'exit', objectId: exitDoor.id }, exitGates, t, kind);
     b.finishCount(lock);
@@ -1078,6 +1366,17 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
       if (!slot.length) break;
       b.addObject(kind, a.id, decor.pick(slot), { searchable: true, parts: PARTS[kind] ?? 1 });
     }
+    // Bottles that mean nothing: a shelf of them in a room with no bottle puzzle,
+    // never one of each color in a row (that would read as a puzzle).
+    if (!b.countAreas.has(a.id) && decor.chance(1, 3)) {
+      const slots = b.freeSlots(a.id, ['wall']).filter((x) => b.kindsFor(a.id, ['wall-shelf']).length && x >= 0);
+      if (slots.length) {
+        const shelf = b.addObject('wall-shelf', a.id, decor.pick(slots));
+        const first = decor.pick(COLORS.map((c) => c.name)) as PropColor;
+        const colors: PropColor[] = [first, first, ...Array.from({ length: decor.range(0, 3) }, () => decor.pick(COLORS.map((c) => c.name)) as PropColor)];
+        for (const color of decor.shuffle(colors)) b.props.push({ id: b.id('p'), areaId: a.id, holderId: shelf.id, color });
+      }
+    }
     // A plain rug here and there, lying flat: lifting one finds nothing, and nothing suggests otherwise.
     if (decor.chance(1, 3) && !b.objectsIn(a.id).some((o) => o.kind === 'rug')) {
       const slots = b.slotsFor(a.id, 'rug');
@@ -1097,10 +1396,6 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
       }
     }
   }
-
-  // A house is named for what it holds: both of its theme's puzzles are in it.
-  const used = new Set<string>([...b.mechanicUses, ...b.mechanicsUsed]);
-  if (b.theme && !b.theme.signature.every((m) => used.has(m))) throw new GenFail('theme puzzles missing');
 
   // Every room has at least two hands-on puzzles, not just keys.
   if (b.locks.filter((l) => l.kind === 'code').length < 2) throw new GenFail('too few puzzles');
@@ -1122,7 +1417,6 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     seed,
     attempts: 0,
     theme: 'lab',
-    title: b.theme?.title,
     areas: b.areas,
     connectors: b.connectors,
     objects: b.objects,
@@ -1180,16 +1474,11 @@ export function buildFallbackRoom(runSeed: number, roomNumber: number, seed: num
   };
 }
 
-/** Whose house a room is: fixed for the room, so a retry keeps it. */
-export function themeFor(runSeed: number, roomNumber: number): Theme {
-  return stream(mixSeed(runSeed, roomNumber, 'theme'), 'theme').pick(THEMES);
-}
-
 /** One generation attempt with its validation, for calibration and debugging. */
 export function sampleCandidate(runSeed: number, roomNumber: number, attempt: number) {
   const seed = mixSeed(runSeed, roomNumber, attempt, GENERATOR_VERSION);
   try {
-    const room = buildRoom(runSeed, roomNumber, seed, [], themeFor(runSeed, roomNumber));
+    const room = buildRoom(runSeed, roomNumber, seed, []);
     const report = validateRoom(room);
     return { room, report, error: null as string | null };
   } catch (e) {
@@ -1208,7 +1497,7 @@ export function generateRoom(runSeed: number, roomNumber: number, recent: Recent
     const seed = mixSeed(runSeed, roomNumber, attempt, GENERATOR_VERSION);
     let room: Room;
     try {
-      room = buildRoom(runSeed, roomNumber, seed, recent.slice(-3), themeFor(runSeed, roomNumber));
+      room = buildRoom(runSeed, roomNumber, seed, recent.slice(-3));
     } catch (e) {
       if (e instanceof GenFail) continue;
       throw e;

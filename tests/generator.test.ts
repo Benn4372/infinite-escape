@@ -137,7 +137,7 @@ describe('observation puzzles', () => {
     let tested = 0;
     for (const room of rooms) {
       const lock = codeLock(room, 'picture');
-      if (lock?.scheme.type !== 'picture') continue;
+      if (lock?.scheme.type !== 'picture' || lock.scheme.rings) continue;
       const s = lock.scheme;
       const row = room.objects.filter((o) => o.kind === 'painting' && o.areaId === s.areaId).sort((a, b) => a.slot - b.slot);
       expect(row.map((o) => o.motif)).toEqual(s.motifs);

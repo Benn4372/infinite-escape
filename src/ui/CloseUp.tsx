@@ -355,7 +355,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
       const item = room.items.find((i) => i.id === sp.id);
       const clue = room.clues.find((c) => c.id === sp.id);
       layers.push(
-        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : clue?.kind === 'photo' ? 'Take the torn photo' : clue?.kind === 'map' ? 'Take the folded paper' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
+        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : clue?.kind === 'photo' ? 'Take the torn photo' : clue?.kind === 'map' ? 'Take the folded paper' : clue?.kind === 'tile' ? 'Take the tile' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
           <rect x={sp.x - 70 * u} y={sp.y - 45 * u} width={140 * u} height={90 * u} fill="transparent" />
         </g>,
       );

@@ -1,4 +1,4 @@
-import { MOTIFS } from '../core/markers';
+import { COLORS, MOTIFS } from '../core/markers';
 // Fairness validation (technical design doc, "Fairness validation").
 //
 // 1. Knowledge-aware solver: plays the room through the same applyAction as
@@ -31,6 +31,26 @@ function paintingsIn(room: Room, areaId: string) {
   return room.objects.filter((o) => o.kind === 'painting' && o.areaId === areaId).sort((a, b) => a.slot - b.slot);
 }
 
+const colorIndex = (c: string) => COLORS.findIndex((x) => x.name === c);
+
+/** What the two glass slides show laid together, once she has both; else null. */
+function slideMarks(room: Room, state: RoomState) {
+  const slides = room.clues.filter((c) => c.kind === 'slide');
+  if (slides.length < 2 || !slides.every((c) => state.knownClues.includes(c.id))) return null;
+  return slides.flatMap((c) => (c.kind === 'slide' ? c.marks : []));
+}
+
+/** Which lock a puzzle is worked on: two puzzles may share clues, never a kind of lock. */
+export function lockFamily(lock: Lock): string {
+  if (lock.kind === 'item') return lock.fixture === 'gears' ? 'gears' : 'item';
+  const t = lock.scheme.type;
+  if (t === 'count' || t === 'tiles') return 'dials';
+  if (t === 'trail' || t === 'route') return 'arrows';
+  if (t === 'shelf' || t === 'slidecolor') return 'colorwheels';
+  if (t === 'picture') return 'wheels';
+  return 'clock';
+}
+
 /**
  * The code she can work out right now, or null if a piece is missing.
  * Uses only what the state says she has seen.
@@ -41,6 +61,32 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     if (!state.visitedAreas.includes(s.areaId)) return null;
     return s.colors.map((c) => String(room.props.filter((p) => p.areaId === s.areaId && p.color === c).length)).join('');
   }
+  if (s.type === 'tiles') {
+    // The dot count on the tile of each dial's color, once she has every tile.
+    if (!s.tileIds.every((id) => state.knownClues.includes(id))) return null;
+    return s.colors
+      .map((c) => {
+        const t = room.clues.find((x) => x.kind === 'tile' && s.tileIds.includes(x.id) && x.color === c);
+        return t?.kind === 'tile' ? String(t.pips) : '?';
+      })
+      .join('');
+  }
+  if (s.type === 'shelf') {
+    const shelf = room.objects.find((o) => o.id === s.shelfId);
+    if (!shelf || !state.visitedAreas.includes(shelf.areaId)) return null;
+    return room.props.filter((p) => p.holderId === shelf.id).map((p) => String(colorIndex(p.color))).join('');
+  }
+  if (s.type === 'slidecolor') {
+    const marks = slideMarks(room, state);
+    if (!marks) return null;
+    const digits = s.motifs.map((m) => marks.find((x) => x.motif === m && x.ring)?.ring);
+    return digits.every((c) => c) ? digits.map((c) => String(colorIndex(c as (typeof COLORS)[number]['name']))).join('') : null;
+  }
+  if (s.type === 'route') {
+    const map = room.clues.find((c) => c.id === s.mapId);
+    if (map?.kind !== 'map' || !map.route || !state.knownClues.includes(map.id)) return null;
+    return map.route.dirs.join('');
+  }
   if (s.type === 'trail') {
     const o = room.objects.find((x) => x.id === s.objectId);
     if (!o?.trail || !state.visitedAreas.includes(o.areaId)) return null;
@@ -48,9 +94,8 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
   }
   if (s.type === 'picture' && s.rings) {
     // Two glass slides laid together: each ring holds a picture.
-    const slides = room.clues.filter((c) => c.kind === 'slide');
-    if (slides.length < 2 || !slides.every((c) => state.knownClues.includes(c.id))) return null;
-    const marks = slides.flatMap((c) => (c.kind === 'slide' ? c.marks : []));
+    const marks = slideMarks(room, state);
+    if (!marks) return null;
     const digits = s.rings.map((ring) => marks.find((m) => m.ring === ring && m.motif)?.motif);
     return digits.every((m) => m) ? digits.map((m) => String(MOTIFS.indexOf(m as (typeof MOTIFS)[number]))).join('') : null;
   }
@@ -60,6 +105,7 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
       .map((o) => String(o.motif ? MOTIFS.indexOf(o.motif) : '?'))
       .join('');
   }
+  if (s.type !== 'clock') return null;
   const clock = room.objects.find((o) => o.id === s.clockId);
   // A painting of a room: every clock in it shows the time it was painted.
   if (clock?.scene?.time) {
@@ -77,10 +123,29 @@ export function uniquenessProblems(room: Room): string[] {
   const codeLocks = room.locks.filter((l): l is CodeLock => l.kind === 'code');
   const countAreas = codeLocks.flatMap((l) => (l.scheme.type === 'count' ? [l.scheme.areaId] : []));
   if (countAreas.length > 1) problems.push('more than one count puzzle in the room');
-  for (const t of ['clock', 'picture', 'trail'] as const) if (codeLocks.filter((l) => l.scheme.type === t).length > 1) problems.push(`more than one ${t} puzzle`);
+  for (const f of ['dials', 'arrows', 'colorwheels', 'wheels', 'clock']) if (codeLocks.filter((l) => lockFamily(l) === f).length > 1) problems.push(`more than one ${f} lock`);
+  for (const lock of codeLocks) {
+    const s = lock.scheme;
+    if (s.type === 'tiles') {
+      const tiles = room.clues.filter((c) => c.kind === 'tile');
+      if (new Set(tiles.map((t) => (t.kind === 'tile' ? t.color : ''))).size !== tiles.length) problems.push(`lock ${lock.id}: two tiles of one color`);
+    }
+    if (s.type === 'shelf') {
+      // The one shelf with as many bottles as wheels, every one a different color.
+      const n = s.colors.length;
+      const holders = new Map<string, string[]>();
+      for (const p of room.props) holders.set(p.holderId, [...(holders.get(p.holderId) ?? []), p.color]);
+      const like = [...holders].filter(([, cs]) => cs.length === n && new Set(cs).size === n);
+      if (like.length !== 1 || like[0]?.[0] !== s.shelfId) problems.push(`lock ${lock.id}: ${like.length} shelves look like the answer`);
+    }
+    if (s.type === 'route') {
+      const map = room.clues.find((c) => c.id === s.mapId);
+      if (map?.kind !== 'map' || !map.route) problems.push(`lock ${lock.id}: no route on the plan`);
+    }
+  }
   if (room.locks.filter((l) => l.kind === 'item' && l.fixture === 'gears').length > 1) problems.push('more than one gear train');
   if (room.objects.filter((o) => o.kind === 'clock').length > codeLocks.filter((l) => l.scheme.type === 'clock').length) problems.push('a clock that is not a puzzle');
-  const motifsUsed = codeLocks.flatMap((l) => (l.scheme.type === 'picture' ? l.scheme.motifs : []));
+  const motifsUsed = codeLocks.flatMap((l) => (l.scheme.type === 'picture' && !l.scheme.rings ? l.scheme.motifs : []));
   if (new Set(motifsUsed).size !== motifsUsed.length) problems.push('two picture codes share a picture');
 
   for (const lock of codeLocks) {
@@ -99,7 +164,7 @@ export function uniquenessProblems(room: Room): string[] {
         const here = room.props.filter((p) => p.color === c && p.areaId === s.areaId).length;
         if (here !== Number(lock.code.charAt(i))) problems.push(`lock ${lock.id}: ${c} count is ${here}`);
       });
-    } else if (s.type === 'picture') {
+    } else if (s.type === 'picture' && !s.rings) {
       // Exactly the puzzle's paintings hang in its area, and its pictures hang nowhere else.
       const row = paintingsIn(room, s.areaId);
       if (row.length !== s.motifs.length || row.some((o, i) => o.motif !== s.motifs[i])) problems.push(`lock ${lock.id}: the paintings in ${s.areaId} do not spell the code`);

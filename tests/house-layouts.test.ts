@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, initialState, lockSides } from '../src/core/play';
+import type { RoomState } from '../src/core/types';
 import type { CodeLock, Room } from '../src/core/types';
-import { generateRoom, THEMES } from '../src/generator/generate';
+import { generateRoom } from '../src/generator/generate';
 import { cellsOf } from '../src/generator/layout';
+import { deduceCode, lockFamily } from '../src/generator/solver';
+import { COLORS } from '../src/core/markers';
 
 const rooms: Room[] = Array.from({ length: 150 }, (_, i) => generateRoom(500 + i, 1 + (i % 40))).filter((r) => !r.fallback);
 
@@ -153,7 +156,7 @@ describe('puzzles that use the house', () => {
 
   it('never has two puzzles of the same kind in a room', () => {
     for (const room of rooms) {
-      const kinds = room.locks.flatMap((l) => (l.kind === 'code' ? [l.scheme.type] : l.fixture === 'gears' ? ['gears'] : []));
+      const kinds = room.locks.flatMap((l) => (l.kind === 'code' || l.fixture === 'gears' ? [lockFamily(l)] : []));
       expect(new Set(kinds).size).toBe(kinds.length);
       // Each kind of hiding place at most once: a turned-up rug, a photo, a plan, a painting of a room.
       expect(room.objects.filter((o) => o.kind === 'rug' && o.tilt).length).toBeLessThanOrEqual(1);
@@ -163,20 +166,7 @@ describe('puzzles that use the house', () => {
   });
 });
 
-describe('whose house it is', () => {
-  it('every house has a name, and both of its theme\'s puzzles are in it', () => {
-    const titles = new Set<string>();
-    for (const room of rooms) {
-      const theme = THEMES.find((t) => t.title === room.title);
-      if (!theme) throw new Error(`no theme: ${room.title}`);
-      titles.add(theme.title);
-      for (const m of theme.signature) expect(room.mechanics, `${theme.title} has ${m}`).toContain(m);
-      // The owner's own room is on the ground floor.
-      expect(room.areas.some((a) => a.name === theme.room && a.floor === 0)).toBe(true);
-    }
-    expect(titles.size).toBe(THEMES.length);
-  });
-
+describe('the dumbwaiter', () => {
   it('a dumbwaiter holds a key, wound up by a missing handle, with its shaft right below', () => {
     let n = 0;
     for (const room of rooms) {
@@ -197,5 +187,66 @@ describe('whose house it is', () => {
       n++;
     }
     expect(n).toBeGreaterThan(20);
+  });
+});
+
+describe('one kind of lock, several kinds of clue; one clue, several locks', () => {
+  const all = (room: Room): RoomState => ({ ...initialState(room), visitedAreas: room.areas.map((a) => a.id), knownClues: room.clues.map((c) => c.id) });
+  const kindsOf = (fam: string) => {
+    const seen = new Set<string>();
+    for (const room of rooms) for (const l of room.locks) if (lockFamily(l) === fam && l.kind === 'code') seen.add(l.scheme.type === 'picture' ? (l.scheme.rings ? 'slides' : 'paintings') : l.scheme.type === 'clock' ? (room.objects.find((o) => o.id === (l.scheme as { clockId: string }).clockId)?.scene ? 'painting' : 'stopped') : l.scheme.type);
+    return [...seen].sort();
+  };
+
+  it('each kind of lock is fed by more than one kind of clue', () => {
+    expect(kindsOf('dials')).toEqual(['count', 'tiles']);
+    expect(kindsOf('wheels')).toEqual(['paintings', 'slides']);
+    expect(kindsOf('colorwheels')).toEqual(['shelf', 'slidecolor']);
+    expect(kindsOf('clock')).toEqual(['painting', 'stopped']);
+    expect(kindsOf('arrows')).toEqual(['route', 'trail']);
+  });
+
+  it('every new code can be worked out from its clues', () => {
+    for (const room of rooms) for (const l of room.locks) if (l.kind === 'code') expect(deduceCode(room, all(room), l), `${l.scheme.type}`).toBe(l.code);
+  });
+
+  it('bottles are not always counted: some are read in a row, some mean nothing', () => {
+    let counted = 0;
+    let row = 0;
+    let idle = 0;
+    for (const room of rooms) {
+      const count = room.locks.find((l) => l.kind === 'code' && l.scheme.type === 'count');
+      const shelf = room.locks.find((l) => l.kind === 'code' && l.scheme.type === 'shelf');
+      if (count) counted++;
+      if (shelf) row++;
+      const countArea = count?.kind === 'code' && count.scheme.type === 'count' ? count.scheme.areaId : null;
+      const shelfId = shelf?.kind === 'code' && shelf.scheme.type === 'shelf' ? shelf.scheme.shelfId : null;
+      if (room.props.some((p) => p.areaId !== countArea && p.holderId !== shelfId)) idle++;
+      // A shelf read in a row is one bottle of each color; no other holder looks like that.
+      if (shelf?.kind === 'code' && shelf.scheme.type === 'shelf') {
+        const mine = room.props.filter((p) => p.holderId === shelfId).map((p) => COLORS.findIndex((c) => c.name === p.color)).join('');
+        expect(mine).toBe(shelf.code);
+      }
+    }
+    expect(counted).toBeGreaterThan(20);
+    expect(row).toBeGreaterThan(20);
+    expect(idle).toBeGreaterThan(20);
+  });
+
+  it('one clue can open two locks: shared slides, a painting with a time and a change, a plan with a route and an X', () => {
+    let slides = 0;
+    let painting = 0;
+    let plan = 0;
+    for (const room of rooms) {
+      const types = room.locks.flatMap((l) => (l.kind === 'code' ? [l.scheme.type === 'picture' && l.scheme.rings ? 'slides' : l.scheme.type] : []));
+      if (types.includes('slides') && types.includes('slidecolor')) slides++;
+      const p = room.objects.find((o) => o.scene);
+      if (p?.scene?.time && p.scene.moved?.length) painting++;
+      const map = room.clues.find((c) => c.kind === 'map');
+      if (map?.kind === 'map' && map.route && map.areaId) plan++;
+    }
+    expect(slides).toBeGreaterThan(5);
+    expect(painting).toBeGreaterThan(5);
+    expect(plan).toBeGreaterThan(5);
   });
 });

@@ -87,10 +87,7 @@ export function emptyState(): GameState {
 }
 
 function enterRoom(state: GameState, runSeed: number, roomNumber: number, recent: RecentRoom[]): GameState {
-  const s = showRoom({ ...state, mode: 'infinite' }, generateRoom(runSeed, roomNumber, recent), runSeed, roomNumber, recent);
-  // Each house says whose it is as she walks in.
-  const title = s.room?.title;
-  return title ? { ...s, ui: { ...s.ui, message: `Room ${roomNumber}: ${title}`, messageSeq: s.ui.messageSeq + 1 } } : s;
+  return showRoom({ ...state, mode: 'infinite' }, generateRoom(runSeed, roomNumber, recent), runSeed, roomNumber, recent);
 }
 
 function enterHouse(state: GameState): GameState {
@@ -144,6 +141,8 @@ export function describeContent(room: Room, c: Content): string {
       return 'a torn piece of an old photograph';
     case 'map':
       return 'a folded plan of the house';
+    case 'tile':
+      return `a small ${clue.color} tile with dots on it`;
     default:
       return 'a scrap of paper';
   }
@@ -274,7 +273,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
       return enterRoom(state, state.runSeed, state.roomNumber + 1, state.recentRooms);
     case 'jump': {
       const s = enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf }, action.runSeed, action.roomNumber, []);
-      const papers = action.carry ? (s.room?.clues ?? []).filter((c) => c.kind === 'photo' || c.kind === 'map').map((c) => c.id) : [];
+      const papers = action.carry ? (s.room?.clues ?? []).filter((c) => ['photo', 'map', 'tile', 'slide'].includes(c.kind)).map((c) => c.id) : [];
       if (s.roomState && papers.length) s.roomState = { ...s.roomState, pickedUp: papers, knownClues: [...s.roomState.knownClues, ...papers] };
       const area = s.room?.areas.find((a) => a.id === action.areaId);
       if (!area || !s.room || !s.roomState) return s;

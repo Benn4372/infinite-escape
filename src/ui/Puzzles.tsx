@@ -3,7 +3,7 @@
 // lock springs open the moment it is set right, as a real one would.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { colorDef, MOTIFS } from '../core/markers';
+import { COLORS, colorDef, MOTIFS } from '../core/markers';
 import type { CodeLock } from '../core/types';
 import { MotifIcon, Pips } from './Locks';
 
@@ -42,7 +42,7 @@ function useSettings(lock: CodeLock, initial: number[], toCode: (v: number[]) =>
 
 /** One dial per bottle color; each click turns it one notch, shown as dots. */
 function DialPanel({ lock, onSolved }: PanelProps) {
-  const s = lock.scheme.type === 'count' ? lock.scheme : null;
+  const s = lock.scheme.type === 'count' || lock.scheme.type === 'tiles' ? lock.scheme : null;
   const colors = s?.colors ?? [];
   const { vals, turn } = useSettings(lock, colors.map(() => 0), (v) => v.join(''), onSolved);
   const W = colors.length * 150 + 40;
@@ -253,7 +253,51 @@ function ArrowPanel({ lock, onSolved }: PanelProps) {
   );
 }
 
+/**
+ * A row of color wheels; each click rolls a wheel to its next color. Each
+ * color also shows its shape, so color is never the only cue. Some plates
+ * have a small picture above each wheel.
+ */
+function ColorWheelPanel({ lock, onSolved }: PanelProps) {
+  const n = lock.code.length;
+  const motifs = lock.scheme.type === 'slidecolor' ? lock.scheme.motifs : [];
+  const initial = Array.from({ length: n }, (_, i) => (i + 1) % COLORS.length);
+  const { vals, turn } = useSettings(lock, initial, (v) => v.join(''), onSolved);
+  const W = n * 120 + 40;
+  return (
+    <svg class="puzzle-svg" viewBox={`0 0 ${W} 230`} role="group" aria-label="A brass plate with color wheels">
+      <rect x="4" y="4" width={W - 8} height="222" rx="12" fill="url(#g-brass)" stroke="#4A3410" stroke-width="3" />
+      {vals.map((v, i) => {
+        const x = 20 + 120 * i + 10;
+        const c = COLORS[v] ?? COLORS[0];
+        const m = motifs[i];
+        if (!c) return null;
+        return (
+          <g key={i} {...press(() => turn(i, COLORS.length))} aria-label={`${m ? `Wheel under a ${m}` : `Wheel ${i + 1}`}, showing ${c.name}. Turn it.`}>
+            {m && (
+              <g>
+                <rect x={x + 22} y="14" width="56" height="44" rx="6" fill="#F6F0DE" stroke="#4A3410" stroke-width="2" />
+                <MotifIcon motif={m} x={x + 50} y={36} r={15} color="#3A2E1E" />
+              </g>
+            )}
+            <circle cx={x + 50} cy="140" r="52" fill="#000" opacity="0.2" />
+            <circle cx={x + 50} cy="136" r="52" fill="url(#g-steel)" stroke="#3E4648" stroke-width="2" />
+            <circle cx={x + 50} cy="136" r="38" fill={c.hex} stroke="#2B2118" stroke-width="2.5" />
+            <text x={x + 50} y="148" text-anchor="middle" font-size="32" fill="#F6F0DE">
+              {c.glyph}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function PuzzlePanel(props: PanelProps) {
   const t = props.lock.scheme.type;
-  return t === 'count' ? <DialPanel {...props} /> : t === 'clock' ? <ClockPanel {...props} /> : t === 'trail' ? <ArrowPanel {...props} /> : <WheelPanel {...props} />;
+  if (t === 'count' || t === 'tiles') return <DialPanel {...props} />;
+  if (t === 'clock') return <ClockPanel {...props} />;
+  if (t === 'trail' || t === 'route') return <ArrowPanel {...props} />;
+  if (t === 'shelf' || t === 'slidecolor') return <ColorWheelPanel {...props} />;
+  return <WheelPanel {...props} />;
 }

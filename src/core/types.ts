@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 10;
+export const GENERATOR_VERSION = 11;
 
 export type AreaId = string;
 export type LockId = string;
@@ -81,6 +81,14 @@ export type PropColor = 'red' | 'blue' | 'green' | 'yellow';
  */
 export type CodeScheme =
   | { type: 'count'; colors: PropColor[]; areaId: AreaId }
+  /** Colored dials again, but set from small colored tiles with dots, found around the house. */
+  | { type: 'tiles'; colors: PropColor[]; tileIds: ClueId[] }
+  /** Color wheels: set to the colors of the bottles on one shelf, left to right. Code digits are COLORS indices. */
+  | { type: 'shelf'; shelfId: ObjectId; colors: PropColor[] }
+  /** Color wheels labelled with pictures: each set to the ring its picture sits in on the glass slides. Code digits are COLORS indices. */
+  | { type: 'slidecolor'; motifs: Motif[] }
+  /** Arrow lock: the route drawn on the plan of the house, room by room. Code letters are U, D, L, R (up and down a floor). */
+  | { type: 'route'; mapId: ClueId }
   /** Picture wheels: set them to the paintings hung in one area, left to right. Code digits are MOTIFS indices. */
   | { type: 'picture'; motifs: Motif[]; areaId: AreaId; rings?: PropColor[] }
   | { type: 'clock'; clockId: ObjectId }
@@ -128,8 +136,13 @@ export type Clue =
    * Each piece shows its own strip; together they show the whole picture.
    */
   | { id: ClueId; kind: 'photo'; areaId: AreaId; markId: ObjectId; piece: number; of: number }
-  /** A plan of the house, every room drawn in place, with an X at one spot on one floor. */
-  | { id: ClueId; kind: 'map'; areaId: AreaId; slot: number }
+  /**
+   * A plan of the house, every room drawn in place. It may carry an X at one
+   * spot on one floor, a dotted route from room to room, or both.
+   */
+  | { id: ClueId; kind: 'map'; areaId?: AreaId; slot?: number; route?: { from: AreaId; dirs: Dir[] } }
+  /** A small tile in one color with dots on it, like a domino half. */
+  | { id: ClueId; kind: 'tile'; color: PropColor; pips: number }
   /** A painting of a room that differs from the room in one thing (the painting is the clue). */
   | { id: ClueId; kind: 'scene' };
 
@@ -251,8 +264,6 @@ export interface Room {
   seed: number;
   attempts: number;
   theme: 'lab';
-  /** Generated houses: whose house it is, e.g. "The Watchmaker's House". Its puzzles lean that way. */
-  title?: string;
   areas: Area[];
   connectors: Connector[];
   objects: RoomObject[];

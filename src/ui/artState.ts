@@ -9,7 +9,11 @@ import type { ArtProps, DoorFixture, FixtureLook } from './ObjectArt';
 export function keypadMarks(lock: Lock): KeypadMark[] {
   if (lock.kind !== 'code') return [];
   const s = lock.scheme;
-  if (s.type === 'count') return s.colors.map((color) => ({ color }));
+  if (s.type === 'count' || s.type === 'tiles') return s.colors.map((color) => ({ color }));
+  // Color wheels: plain, or each with a small picture above it.
+  if (s.type === 'shelf') return s.colors.map(() => null);
+  if (s.type === 'slidecolor') return s.motifs.map((motif) => ({ motif }));
+  if (s.type === 'trail' || s.type === 'route') return [];
   if (s.type === 'picture') return s.rings ? s.rings.map((color) => ({ color })) : s.motifs.map((motif) => ({ motif }));
   return [{ clock: true }];
 }
@@ -24,7 +28,10 @@ export function doorFixture(room: Room, lockId: string | undefined): DoorFixture
 export function lookOf(lock: Lock): FixtureLook {
   if (lock.kind === 'item') return lock.fixture;
   const t = lock.scheme.type;
-  return t === 'count' ? 'dials' : t === 'clock' ? 'clockface' : t === 'trail' ? 'arrows' : 'wheels';
+  if (t === 'count' || t === 'tiles') return 'dials';
+  if (t === 'trail' || t === 'route') return 'arrows';
+  if (t === 'shelf' || t === 'slidecolor') return 'colorwheels';
+  return t === 'clock' ? 'clockface' : 'wheels';
 }
 
 /**

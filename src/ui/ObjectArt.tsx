@@ -8,7 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { colorDef } from '../core/markers';
 import type { Dir, Emblem, Motif, ObjectKind, Scene } from '../core/types';
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
-import { ArrowLock, ClockLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
+import { ArrowLock, ClockLock, ColorWheelLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
 import { FLOOR_Y, LAB } from './theme';
 
 export { Keyhole, Padlock };
@@ -243,7 +243,7 @@ function Daylight({ r }: { r: Box }) {
   );
 }
 
-export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'arrows' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears';
+export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'colorwheels' | 'arrows' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears';
 
 export interface ArtProps {
   kind: ObjectKind;
@@ -305,6 +305,7 @@ function lockArt(look: FixtureLook | null, x: number, y: number, s: number, embl
   if (look === 'dials') return <DialLock x={x} y={y} s={s * 1.2} colors={markColors(marks)} />;
   if (look === 'clockface') return <ClockLock x={x} y={y} s={s * 1.2} />;
   if (look === 'arrows') return <ArrowLock x={x} y={y} s={s * 1.2} />;
+  if (look === 'colorwheels') return <ColorWheelLock x={x} y={y} s={s * 1.2} marks={marks ?? []} />;
   if (look === 'wheels') return <WheelLock x={x} y={y} s={s * 1.2} n={marks?.length ?? 3} rings={markColors(marks)} />;
   if (look === 'keyhole') return <Keyhole x={x} y={y} s={s} emblem={emblem} />;
   if (look === 'padlock') return <Padlock x={x} y={y} s={s} emblem={emblem} />;

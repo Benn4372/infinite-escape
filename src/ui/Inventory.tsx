@@ -45,7 +45,8 @@ function labelOf(h: Held): string {
   const c = h.clue;
   if (c.kind === 'slide') return c.layer === 'pictures' ? 'A glass slide etched with small pictures' : 'A glass slide etched with colored rings';
   if (c.kind === 'card') return `A picture card: a ${c.motif}, numbered ${c.digit}`;
-  if (c.kind === 'map') return 'A folded plan of the house, with an X marked on it';
+  if (c.kind === 'map') return `A folded plan of the house${c.route ? ', with a dotted route drawn on it' : ''}${c.areaId ? `${c.route ? ' and' : ','} an X marked on it` : ''}`;
+  if (c.kind === 'tile') return `A small ${c.color} tile with ${c.pips} dot${c.pips === 1 ? '' : 's'}`;
   return c.kind === 'herring' ? `A scrap of paper: ${c.text}` : 'A note';
 }
 

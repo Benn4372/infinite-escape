@@ -6,10 +6,17 @@
 // instruction-giving puzzles with observation (pictures, clock, secret spots);
 // v9 added floors, footprints, gears, rugs, torn photos, paintings of rooms
 // and the house plan, and dropped matching key shapes; v10 added the
-// dumbwaiter and house themes.
+// dumbwaiter; v11 let each kind of lock take more than one kind of clue, and
+// one clue serve two locks.
 
 export type MechanicId =
   | 'count-code'
+  | 'tile-code'
+  | 'slide-code'
+  | 'slide-color'
+  | 'shelf-code'
+  | 'scene-clock'
+  | 'route-code'
   | 'picture-code'
   | 'clock-code'
   | 'trail-code'
@@ -25,7 +32,21 @@ export type MechanicId =
   | 'map-spot'
   | 'lift-spot';
 
-export type LockMechanic = 'count-code' | 'picture-code' | 'clock-code' | 'trail-code' | 'key-lock' | 'tool-lock' | 'gear-lock' | 'ladder-lock';
+export type LockMechanic =
+  | 'count-code'
+  | 'tile-code'
+  | 'picture-code'
+  | 'slide-code'
+  | 'slide-color'
+  | 'shelf-code'
+  | 'clock-code'
+  | 'scene-clock'
+  | 'trail-code'
+  | 'route-code'
+  | 'key-lock'
+  | 'tool-lock'
+  | 'gear-lock'
+  | 'ladder-lock';
 
 export interface MechanicInfo {
   id: MechanicId;
@@ -42,6 +63,12 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'picture-code', introducedIn: 8, minRoom: 1, weight: 10, cost: 4 },
   { id: 'clock-code', introducedIn: 7, minRoom: 1, weight: 8, cost: 3 },
   { id: 'trail-code', introducedIn: 9, minRoom: 1, weight: 10, cost: 4 },
+  { id: 'tile-code', introducedIn: 11, minRoom: 1, weight: 10, cost: 4 },
+  { id: 'slide-code', introducedIn: 11, minRoom: 1, weight: 9, cost: 4 },
+  { id: 'slide-color', introducedIn: 11, minRoom: 1, weight: 9, cost: 4 },
+  { id: 'shelf-code', introducedIn: 11, minRoom: 1, weight: 10, cost: 3 },
+  { id: 'scene-clock', introducedIn: 11, minRoom: 1, weight: 9, cost: 4 },
+  { id: 'route-code', introducedIn: 11, minRoom: 1, weight: 9, cost: 4 },
   { id: 'key-lock', introducedIn: 1, minRoom: 1, weight: 9, cost: 1 },
   { id: 'tool-lock', introducedIn: 3, minRoom: 1, weight: 8, cost: 1 },
   { id: 'gear-lock', introducedIn: 9, minRoom: 1, weight: 14, cost: 4 },

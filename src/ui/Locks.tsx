@@ -355,3 +355,26 @@ export function GearShape({ x, y, r, teeth, fill = 'url(#g-brass)', stroke = rim
     </g>
   );
 }
+
+/** A brass plate with a row of color wheels, each perhaps with a small picture above it. */
+export function ColorWheelLock({ x, y, s = 1, marks = [] }: { x: number; y: number; s?: number; marks?: KeypadMark[] }) {
+  const n = Math.max(1, marks.length);
+  const w = (n * 15 + 8) * s;
+  const start = ['red', 'blue', 'green', 'yellow'] as const;
+  return (
+    <g aria-hidden="true">
+      <rect x={x - w / 2 + 2 * s} y={y - 16 * s + 3 * s} width={w} height={32 * s} rx={4 * s} fill="#000" opacity="0.18" />
+      <rect x={x - w / 2} y={y - 16 * s} width={w} height={32 * s} rx={4 * s} fill="url(#g-brass)" stroke={rim} stroke-width={1.4 * s} />
+      {Array.from({ length: n }, (_, i) => {
+        const cx = x - w / 2 + (4 + 15 * i + 7.5) * s;
+        const m = marks[i];
+        return (
+          <g key={i}>
+            {m && 'motif' in m && <MotifIcon motif={m.motif} x={cx} y={y - 10 * s} r={3.4 * s} color="#4A3410" />}
+            <circle cx={cx} cy={y + 3 * s} r={6 * s} fill={colorDef(start[(i + 1) % 4]).hex} stroke={rim} stroke-width={0.8 * s} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}

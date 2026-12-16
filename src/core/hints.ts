@@ -3,7 +3,7 @@
 // exactly where she is, so a hint never points at something she cannot do yet.
 
 import { solve } from '../generator/solver';
-import { colorDef, MOTIFS } from './markers';
+import { COLORS, colorDef, MOTIFS } from './markers';
 import { applyAction, holderOf, lockById, objectById, type PlayAction } from './play';
 import type { AreaId, Clue, Dir, Lock, Room, RoomObject, RoomState } from './types';
 
@@ -76,6 +76,8 @@ function contentName(room: Room, id: string): string {
       return 'the glass slide';
     case 'card':
       return 'the picture card';
+    case 'tile':
+      return `the ${clue.color} tile`;
     default:
       return 'the note';
   }
@@ -87,7 +89,9 @@ const DIR_WORDS: Record<Dir, string> = { U: 'up', D: 'down', L: 'left', R: 'righ
 function answer(lock: Lock): string {
   if (lock.kind !== 'code') return '';
   const s = lock.scheme;
-  if (s.type === 'count') return `Turn the dials to ${s.colors.map((c, i) => `${lock.code.charAt(i)} on the ${colorDef(c).name}`).join(', ')}.`;
+  if (s.type === 'count' || s.type === 'tiles') return `Turn the dials to ${s.colors.map((c, i) => `${lock.code.charAt(i)} on the ${colorDef(c).name}`).join(', ')}.`;
+  if (s.type === 'shelf' || s.type === 'slidecolor') return `Turn the color wheels to ${lock.code.split('').map((d) => COLORS[Number(d)]?.name).join(', ')}.`;
+  if (s.type === 'route') return `Press ${lock.code.split('').map((d) => ({ U: 'up', D: 'down', L: 'left', R: 'right' })[d as Dir]).join(', ')}.`;
   if (s.type === 'picture') return `Roll the wheels to ${lock.code.split('').map((d) => `the ${MOTIFS[Number(d)]}`).join(', ')}.`;
   if (s.type === 'trail') return `Press ${lock.code.split('').map((d) => DIR_WORDS[d as Dir]).join(', ')}.`;
   const h = lock.code.slice(0, -2);
@@ -102,6 +106,20 @@ function codeSteps(room: Room, lock: Lock): string[] {
   if (s.type === 'count') {
     return [`The dials on ${at} are coloured. What else in ${the(room, s.areaId)} comes in those colours?`, `Count the bottles and jars of each colour in ${the(room, s.areaId)}, and set each dial to its count.`, answer(lock)];
   }
+  if (s.type === 'tiles') {
+    return [`The dials on ${at} are coloured. Have you found anything small in those colours?`, 'Each coloured tile you find has dots on it. Set each dial to the dots on the tile of its colour.', answer(lock)];
+  }
+  if (s.type === 'shelf') {
+    const shelf = objectById(room, s.shelfId);
+    const where = shelf ? the(room, shelf.areaId) : 'the house';
+    return [`The wheels on ${at} turn through colours. Is there a row of colours somewhere?`, `Look for the shelf in ${where} with one bottle of each colour, and read it from left to right.`, answer(lock)];
+  }
+  if (s.type === 'slidecolor') {
+    return [`Each colour wheel on ${at} has a little picture above it. Something you carry has pictures and colours together.`, 'Hold the two glass slides together: each picture sits in a coloured ring. Set each wheel to the colour around its picture.', answer(lock)];
+  }
+  if (s.type === 'route') {
+    return [`The arrow lock on ${at} wants a route. Has anyone drawn one?`, 'The plan of the house has a dotted line going from room to room. Follow it from its start: up and down mean up and down a floor.', answer(lock)];
+  }
   if (s.type === 'picture' && s.rings) {
     return [`The wheels on ${at} sit in coloured rings. Something you carry has rings on it too.`, 'Hold the two glass slides together: each picture lands in a coloured ring. Set each wheel to the picture in its ring.', answer(lock)];
   }
@@ -113,8 +131,12 @@ function codeSteps(room: Room, lock: Lock): string[] {
     const where = o ? the(room, o.areaId) : 'the house';
     return [`The arrow lock on ${at} wants a route. Has anyone walked through the dust lately?`, `Follow the footprints on the floor of ${where} from where they start. Up means towards the back wall.`, answer(lock)];
   }
+  if (s.type !== 'clock') return [];
   const clock = objectById(room, s.clockId);
   const where = clock ? the(room, clock.areaId) : 'the house';
+  if (clock?.scene) {
+    return [`${cap(at)} has a clock face. Has anyone painted a clock?`, `The painting of a room in ${where} shows a clock. Read the time on it, not on the real one.`, answer(lock)];
+  }
   return [`${cap(at)} has a clock face. Is there a clock that has stopped?`, `${clock ? cap(ref(clock)) : 'The clock'} of ${where} shows the time you need.`, answer(lock)];
 }
 

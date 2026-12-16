@@ -54,7 +54,7 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v10): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v11): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
@@ -67,27 +67,27 @@ Done:
   is padlocked from above; a hatch in a ceiling needs the house's one folding
   ladder brought to it. Only doors that are the sole way through get locks,
   and every locked door must have something she needs behind it.
-- Every house belongs to someone, and its name says what its puzzles lean
-  on: The Watchmaker's House always has the clock and the gear box, the
-  Photographer's the torn photo and the painting of a room, the Mapmaker's
-  the house plan and the footprints, the Painter's the picture wheels and the
-  painting of a room, the Apothecary's the bottles and hidden drawers, the
-  Engineer's the dumbwaiter and the gear box. One ground-floor room is the
-  owner's own (Workshop, Darkroom, Map room...). The name shows as she walks
-  in and on the escape screen.
 - Puzzles never state their method, and none has a number pad or arithmetic.
-  No room has two puzzles of the same kind. Each lock is a mechanism worked by
-  hand (`src/ui/Puzzles.tsx`) that springs open when set right:
-  - dials: one colored dial per bottle color, showing dots like dice; count
-    the bottles of each color in the area
-  - clock: a clock face; tap or drag on it to point a hand (near the rim the
-    long hand, nearer the middle the short one), or step them with the
-    crowns; set it to the time the stopped wall clock shows
-  - picture wheels: roll each wheel to a picture; the paintings hung in one
-    area, read left to right, give the order (nothing else hangs there)
-  - arrow lock: four arrow buttons; press the route a trail of footprints
-    takes through the dust on some floor. Every step of the trail turns, and
-    up means towards the back wall
+  Each lock is a mechanism worked by hand (`src/ui/Puzzles.tsx`) that springs
+  open when set right, and no house has two locks of the same kind. So that
+  seeing a kind of lock (or a kind of clue) never tells her the recipe, every
+  kind of lock can be fed by more than one kind of clue, and some clues feed
+  more than one kind of lock (generator v11):
+
+  | Lock | Set from |
+  |---|---|
+  | colored dials (dots like dice) | counting the bottles of each color in the lock's room, **or** small colored tiles with dots, found in different places |
+  | picture wheels | the paintings in one room, left to right, **or** the two glass slides laid together (the picture in each wheel's ring color) |
+  | color wheels | the one shelf with one bottle of each color, left to right, **or** the glass slides (the ring around each wheel's picture) |
+  | clock face (tap or drag the hands) | a stopped wall clock, **or** a painting of a room showing a clock (the real clock there just ticks) |
+  | arrow lock | footprints through the dust (every step turns; up is towards the back wall), **or** a dotted route on the plan of the house (up and down a floor) |
+
+  One clue can serve two locks: the same glass slides can set both the
+  picture wheels and the color wheels; the same bottles can be counted and
+  read in a row; the painting of a room can show both the time and a piece of
+  furniture moved; the plan can carry both a route and an X. And bottles can
+  mean nothing: other rooms may have a shelf of bottles that is no puzzle
+  (never one of each color in a row, so it never looks like the answer).
   - gear box: a gear train on the wall with empty pegs; its gears are hidden
     in different places around the house, and the little drawer under it
     springs open once the last one is fitted
@@ -197,7 +197,7 @@ Then open http://localhost:5173.
 
 For puzzle testing, the dev server can jump straight to any room:
 `http://localhost:5173/?seed=4242&room=14`. Add `&area=a3` to start in that
-area, and `&carry` to be handed every torn photo piece and house plan. This
+area, and `&carry` to be handed every torn photo piece, plan, tile and slide. This
 only works in `npm run dev`, never in the published build.
 
 ## Test it
@@ -217,9 +217,9 @@ house. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v10): 10,000 rooms, 0 unfair, 0 fallbacks, 2.38 attempts
-per room on average, slowest room 124 ms. Every mechanic appears in at least
-51% of rooms (the dumbwaiter) and up to 95% (bottles, footprints).
+Last run (generator v11): 10,000 rooms, 0 unfair, 0 fallbacks, 1.95 attempts
+per room on average, slowest room 24 ms. Each way of feeding a lock appears in
+about half of rooms (44-52%), the dumbwaiter in 41%.
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.

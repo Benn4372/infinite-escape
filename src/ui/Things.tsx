@@ -3,7 +3,7 @@
 
 import { colorDef } from '../core/markers';
 import type { Clue, ItemDef, SlideMark } from '../core/types';
-import { EmblemShape, GearShape, HandleArt, MotifIcon } from './Locks';
+import { EmblemShape, GearShape, HandleArt, MotifIcon, Pips } from './Locks';
 
 const rim = '#4A3410';
 
@@ -126,6 +126,19 @@ export function NoteArt({ clue, x, y, s = 1 }: { clue: Clue; x: number; y: numbe
     return (
       <g transform={`translate(${x} ${y}) scale(${s}) rotate(-6)`} aria-hidden="true">
         <PhotoScrap piece={clue.piece} of={clue.of} />
+      </g>
+    );
+  }
+  if (clue.kind === 'tile') {
+    // A small tile, like half a domino: its color as a border, its shape in a corner, dots in the middle.
+    const c = colorDef(clue.color);
+    return (
+      <g transform={`translate(${x} ${y}) scale(${s}) rotate(-5)`} aria-hidden="true">
+        <rect x="-24" y="-24" width="48" height="48" rx="7" fill="#F6F0DE" stroke={c.hex} stroke-width="6" />
+        <text x="15" y="-11" text-anchor="middle" font-size="11" fill={c.hex}>
+          {c.glyph}
+        </text>
+        <Pips x={0} y={2} r={17} n={clue.pips} />
       </g>
     );
   }
