@@ -54,7 +54,7 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v12): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v13): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
@@ -67,7 +67,7 @@ Done:
   is padlocked from above; a hatch in a ceiling needs the house's one folding
   ladder brought to it. Only doors that are the sole way through get locks,
   and every locked door must have something she needs behind it.
-- Puzzles never state their method, and none has a number pad or arithmetic.
+- Puzzles never state their method, and none needs arithmetic.
   Each lock is a mechanism worked by hand (`src/ui/Puzzles.tsx`) that springs
   open when set right, and no house has two locks of the same kind. So that
   seeing a kind of lock (or a kind of clue) never tells her the recipe, every
@@ -81,6 +81,8 @@ Done:
   | color wheels | the one shelf with one bottle of each color, left to right, **or** the glass slides (the ring around each wheel's picture) |
   | clock face (tap or drag the hands) | a stopped wall clock, **or** a painting of a room showing a clock (the real clock there just ticks) |
   | arrow lock | footprints through the dust (every step turns; up is towards the back wall), **or** a dotted route on the plan of the house (up and down a floor) |
+  | number pad (four numbers, v13) | numbers written in blue under thick red scribbles on a poster, which only show through a red glass lens hidden elsewhere, **or** the volume numbers of the four books sticking out of a shelf, left to right |
+  | piano (v13) | its clean keys among the dusty ones (which keys), and a page of sheet music found elsewhere (in what order: the lowest note is the leftmost clean key). The piano's top lid opens on what it hides |
 
   One clue can serve two locks: the same glass slides can set both the
   picture wheels and the color wheels; the same bottles can be counted and
@@ -122,6 +124,9 @@ Done:
   - a folded plan of the whole house, every room in place but none named,
     with an X over one loose floorboard
   - the bottom of the murky basin, drained by the valves
+  - beside a portrait whose eyes are turned to one side (v13): it watches
+    the furniture next to it. Other portraits look straight out, so a
+    portrait is not a clue in itself
   Every tell hides something, and nothing is hidden without one.
 - Plus loose parts (an old handle that fits a bare spindle), tool locks
   (screwdriver on a screwed panel, crowbar on a nailed barrel) and drawers
@@ -141,7 +146,7 @@ Done:
   close-up is all wall, a trapdoor's is floor, and neighbours show at the
   edges. The close-up only adds targets on top of the room. Clicking a puzzle
   lock opens its panel over the view (dials, clock, picture wheels, arrows,
-  the valve board). Back,
+  the valve board, a number pad, the piano's keys). Back,
   Esc or clicking elsewhere glides back out one level. Nothing scrolls.
 - Locks show themselves opening, then what they held moves: a padlock drops
   away, a key slides in and turns, screws spin out, nails pop, a handle winds,
@@ -197,8 +202,12 @@ Done:
   gets its own scheme.
 
 Not yet (later milestones): more kinds of puzzle, so houses can grow to the
-20-30 minutes first planned (each kind appears at most once a house, which
-caps a house at about 14 locks today); story mode; the tutorial room; save
+20-30 minutes first planned (each kind appears at most once a house). Next
+up: a hidden room behind a bookcase, a house plan showing a room that cannot
+be found, a dead plant that blooms when watered, a peephole into a locked
+room, a lighthouse blinking a pattern, a shadow on the wall, a mannequin to
+dress like a portrait, steam on a mirror, a toy train, a music box and a
+chessboard; story mode; the tutorial room; save
 codes; sound; offline/Home Screen support; fonts.
 
 ## Run it
@@ -213,7 +222,7 @@ Then open http://localhost:5173.
 For puzzle testing, the dev server can jump straight to any room:
 `http://localhost:5173/?seed=4242&room=14`. Add `&area=a3` to start in that
 area, and `&carry` to be handed every torn photo piece, plan, tile, slide and
-pipe drawing. This
+pipe drawing and sheet music. This
 only works in `npm run dev`, never in the published build.
 
 ## Test it
@@ -233,10 +242,11 @@ house. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v12): 10,000 rooms, 0 unfair, 0 fallbacks, 2.57 attempts
-per room on average, slowest room 60 ms. Each way of feeding a lock appears in
-about half of rooms (45-53%), the dumbwaiter in 40%, the dark room in 70% and
-the valves in 87% (47% along the pipe, 40% from a drawing).
+Last run (generator v13): 10,000 rooms, 0 unfair, 0 fallbacks, 2.52 attempts
+per room on average, slowest room 175 ms (about 6 minutes in all). Each way of
+feeding a lock appears in 37-49% of rooms (the number pad 45% from hidden ink,
+45% from the books), the piano in 80%, the portrait's gaze in 83%, the dark
+room in 68% and the valves in 80%.
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.

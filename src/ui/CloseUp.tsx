@@ -48,6 +48,9 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
   'fuse-box': 'A steel fuse box, its little door hanging open. One of the three fuse holders is empty, and the lever hangs down.',
   'valve-panel': 'A board on the wall with a pipe winding across it. There is a valve on the pipe at every turn.',
   basin: 'A stone basin full of murky green water. Something glints at the bottom, too deep to reach.',
+  portrait: 'A portrait of a stern old relative, in an oval gilt frame.',
+  piano: 'An upright piano under a film of dust. Its top lid is locked shut.',
+  'book-row': 'A row of numbered volumes on a shelf, put back in no particular order.',
 };
 
 /** Heavy furniture can be pushed; only pieces with drag marks actually move. */
@@ -87,6 +90,8 @@ function lockHint(fixture: Fixture, on: ObjectKind | undefined): string {
       return 'A hatch in the ceiling, far out of reach.';
     case 'gears':
       return 'The gears stand still. Some of the pegs are empty.';
+    case 'lens':
+      return 'Red scribbles cover it so thickly that you cannot make out anything underneath.';
     case 'fuse':
       return 'One fuse holder is empty. You push the lever up and it drops straight back down.';
     case 'socket':
@@ -286,7 +291,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
     if (o.container && !art.open) {
       const lock = locks[0];
       layers.push(
-        <g key="open" {...hot(o.kind === 'basin' ? 'Reach into the basin' : `Open the ${o.name}`, () => (lock && !rs.openedLocks.includes(lock.id) ? useLock(lock) : play({ type: 'open', objectId: o.id })))}>
+        <g key="open" {...hot(o.kind === 'basin' ? 'Reach into the basin' : o.kind === 'poster' ? 'Look at the scribbles' : o.kind === 'piano' ? 'Play the piano' : `Open the ${o.name}`, () => (lock && !rs.openedLocks.includes(lock.id) ? useLock(lock) : play({ type: 'open', objectId: o.id })))}>
           <rect x={pr.x} y={pr.y} width={pr.w} height={pr.h} fill="transparent" />
         </g>,
       );
@@ -360,7 +365,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
       const item = room.items.find((i) => i.id === sp.id);
       const clue = room.clues.find((c) => c.id === sp.id);
       layers.push(
-        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : clue?.kind === 'photo' ? 'Take the torn photo' : clue?.kind === 'map' ? 'Take the folded paper' : clue?.kind === 'tile' ? 'Take the tile' : clue?.kind === 'pipes' ? 'Take the drawing' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
+        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : clue?.kind === 'photo' ? 'Take the torn photo' : clue?.kind === 'map' ? 'Take the folded paper' : clue?.kind === 'tile' ? 'Take the tile' : clue?.kind === 'pipes' ? 'Take the drawing' : clue?.kind === 'sheet' ? 'Take the sheet music' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
           <rect x={sp.x - 70 * u} y={sp.y - 45 * u} width={140 * u} height={90 * u} fill="transparent" />
         </g>,
       );
@@ -379,6 +384,8 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
       if (o.boxed) caption = 'A board on the wall with colored valves sticking out of wooden casing. The pipes behind are boxed in.';
       if (art.open) caption = 'Every valve has been turned. Somewhere, water has drained away.';
     }
+    if (o.kind === 'poster' && art.ink) caption = art.ink.shown ? `Through the red glass the scribbles fall away, and numbers written in blue stand out: ${art.ink.digits.split('').join(' ')}.` : 'A sheet of paper covered in red scribbles, thick as a child\'s crayon.';
+    if (o.kind === 'piano' && art.open) caption = 'The top lid of the piano stands open.';
     if (o.kind === 'basin' && art.open) caption = 'The basin has drained. Only a green ring shows where the water stood.';
     if (o.kind === 'painting' && o.tilt && !moved) caption = 'A small framed painting. It hangs a little crooked.';
     if (o.kind === 'painting' && o.scene) caption = 'An oil painting of a room in this house.';

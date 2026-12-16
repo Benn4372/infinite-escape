@@ -157,7 +157,11 @@ function unlock(room: Room, state: RoomState, lock: Lock): PlayResult {
     if (room.exitLockIds.every((id) => next.openedLocks.includes(id))) next = { ...next, escaped: true };
   } else if (g.type === 'container' || (g.type === 'remote' && g.objectId)) {
     const o = objectById(room, g.objectId ?? '');
-    if (o?.container) {
+    if (o?.container && lock.kind === 'item' && lock.fixture === 'lens') {
+      // Through the red glass the hidden writing shows: she reads it there and then.
+      const seen = o.container.contents.map((c) => c.id);
+      next = { ...next, openedContainers: addUnique(next.openedContainers, [o.id]), knownClues: addUnique(next.knownClues, seen) };
+    } else if (o?.container) {
       revealed = o.container.contents;
       next = uncover({ ...next, openedContainers: addUnique(next.openedContainers, [o.id]) }, revealed);
     }

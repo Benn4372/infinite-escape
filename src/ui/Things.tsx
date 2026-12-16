@@ -4,6 +4,7 @@
 import { colorDef } from '../core/markers';
 import type { Clue, ItemDef, SlideMark } from '../core/types';
 import { EmblemShape, GearShape, HandleArt, MotifIcon, Pips } from './Locks';
+import { LensShape } from './Parlour';
 import { FuseShape } from './Systems';
 
 const rim = '#4A3410';
@@ -36,6 +37,7 @@ export function ItemArt({ item, x, y, s = 1 }: { item: ItemDef; x: number; y: nu
       </g>
     );
   }
+  if (item.kind === 'lens') return <LensShape x={x} y={y} s={1.1 * s} />;
   if (item.kind === 'fuse') return <FuseShape x={x} y={y} s={1.2 * s} angle={-12} />;
   if (item.kind === 'ladder') {
     // A folding ladder, folded flat: two rails and their rungs.
@@ -153,6 +155,15 @@ export function NoteArt({ clue, x, y, s = 1 }: { clue: Clue; x: number; y: numbe
         {[[-26, -16], [-8, -16], [-26, 4], [8, 4]].map(([rx = 0, ry = 0], i) => (
           <rect key={i} x={rx} y={ry} width="16" height="12" fill="none" stroke="#3A5A7A" stroke-width="1.6" />
         ))}
+      </g>
+    );
+  }
+  if (clue.kind === 'sheet') {
+    return (
+      <g transform={`translate(${x} ${y}) scale(${s}) rotate(-3)`} aria-hidden="true">
+        <rect x="-32" y="-24" width="64" height="48" fill="#F3ECD6" stroke="#B9A57A" stroke-width="2" />
+        {[-10, -5, 0, 5, 10].map((ly) => <line key={ly} x1="-26" x2="26" y1={ly} y2={ly} stroke="#3A2E1E" stroke-width="1" />)}
+        {[[-14, 5], [-2, -5], [10, 2]].map(([nx = 0, ny = 0]) => <ellipse key={nx} cx={nx} cy={ny} rx="3.6" ry="2.6" fill="#2B2118" />)}
       </g>
     );
   }

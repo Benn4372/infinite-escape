@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 12;
+export const GENERATOR_VERSION = 13;
 
 export type AreaId = string;
 export type LockId = string;
@@ -53,7 +53,7 @@ export type Guard =
   | { type: 'remote'; panelId: ObjectId; objectId?: ObjectId; areaId?: AreaId };
 
 /** What an item lock looks like, and so what kind of item opens it. */
-export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears' | 'fuse';
+export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears' | 'fuse' | 'lens';
 
 /** Opened by using one item on it: a key in a keyhole, a screwdriver on screws, a crowbar on nails. */
 export interface ItemLock {
@@ -105,7 +105,17 @@ export type CodeScheme =
    * along the pipe on the panel, or (pipes boxed in) on a drawing of them.
    * Code digits are COLORS indices.
    */
-  | { type: 'valves'; panelId: ObjectId; colors: PropColor[]; diagramId?: ClueId };
+  | { type: 'valves'; panelId: ObjectId; colors: PropColor[]; diagramId?: ClueId }
+  /** Number pad: digits hidden in red scribbles on a poster, readable through a red glass lens. */
+  | { type: 'ink'; clueId: ClueId }
+  /** Number pad: the volume numbers of the books sticking out of a shelf, left to right. */
+  | { type: 'volumes'; rowId: ObjectId }
+  /**
+   * Piano: the clean keys among the dusty ones say which keys were played;
+   * the notes on a sheet of music, low to high, say in what order. Code
+   * digits are white-key indices from the left.
+   */
+  | { type: 'piano'; pianoId: ObjectId; sheetId: ClueId };
 
 /** A step on a trail of footprints, as seen from the doorway: up is away, towards the back wall. */
 export type Dir = 'U' | 'D' | 'L' | 'R';
@@ -123,7 +133,7 @@ export type Lock = ItemLock | CodeLock;
 
 export interface ItemDef {
   id: ItemId;
-  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder' | 'gear' | 'fuse';
+  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder' | 'gear' | 'fuse' | 'lens';
   /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
@@ -158,7 +168,13 @@ export type Clue =
   /** A painting of a room that differs from the room in one thing (the painting is the clue). */
   | { id: ClueId; kind: 'scene' }
   /** A drawing of the pipes behind a valve panel's boxing: where the water runs, valve by valve. */
-  | { id: ClueId; kind: 'pipes'; panelId: ObjectId };
+  | { id: ClueId; kind: 'pipes'; panelId: ObjectId }
+  /** Numbers in blue under red scribbles: only a red lens shows them. */
+  | { id: ClueId; kind: 'ink'; digits: string }
+  /** A page of sheet music: one note per beat, each at its own height. `notes` are white-key indices, in playing order. */
+  | { id: ClueId; kind: 'sheet'; notes: number[] }
+  /** Where a portrait's eyes are looking: the hiding place beside it. */
+  | { id: ClueId; kind: 'gaze' };
 
 /** One spot on a pair of glass slides: a picture, a ring, or both (when laid together). */
 export interface SlideMark {
@@ -202,7 +218,13 @@ export type ObjectKind =
   /** Colored valves on a pipe, on a board on the wall. */
   | 'valve-panel'
   /** A stone basin full of murky water, drained by valves somewhere. */
-  | 'basin';
+  | 'basin'
+  /** A painted portrait of someone in the family. Most look straight out. */
+  | 'portrait'
+  /** An upright piano, its keys under years of dust except where someone played. */
+  | 'piano'
+  /** A shelf of numbered volumes on the wall, some pushed in further than others. */
+  | 'book-row';
 
 /** Something tucked into one part of a searchable object (one drawer, one shelf). */
 export interface Hidden {
@@ -256,6 +278,12 @@ export interface RoomObject {
   valves?: { color: PropColor; x: number; y: number }[];
   /** Valve panels: the pipes are boxed in, so only a drawing shows where they run. */
   boxed?: boolean;
+  /** Portraits: which way the eyes are turned (looking out when absent). */
+  gaze?: 'L' | 'R';
+  /** Pianos: the white keys with no dust on them, by index from the left. */
+  clean?: number[];
+  /** Book rows: each volume's number, left to right, and whether it sticks out. */
+  books?: { n: number; out: boolean }[];
 }
 
 /** A painting of an area: its own furniture, with some things open and every clock at one time. */

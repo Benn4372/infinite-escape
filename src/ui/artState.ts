@@ -13,7 +13,7 @@ export function keypadMarks(lock: Lock): KeypadMark[] {
   // Color wheels: plain, or each with a small picture above it.
   if (s.type === 'shelf') return s.colors.map(() => null);
   if (s.type === 'slidecolor') return s.motifs.map((motif) => ({ motif }));
-  if (s.type === 'trail' || s.type === 'route' || s.type === 'valves') return [];
+  if (s.type === 'trail' || s.type === 'route' || s.type === 'valves' || s.type === 'ink' || s.type === 'volumes' || s.type === 'piano') return [];
   if (s.type === 'picture') return s.rings ? s.rings.map((color) => ({ color })) : s.motifs.map((motif) => ({ motif }));
   return [{ clock: true }];
 }
@@ -31,6 +31,8 @@ export function lookOf(lock: Lock): FixtureLook {
   if (t === 'count' || t === 'tiles') return 'dials';
   if (t === 'trail' || t === 'route') return 'arrows';
   if (t === 'valves') return 'valves';
+  if (t === 'ink' || t === 'volumes') return 'keypad';
+  if (t === 'piano') return 'piano';
   if (t === 'shelf' || t === 'slidecolor') return 'colorwheels';
   return t === 'clock' ? 'clockface' : 'wheels';
 }
@@ -62,6 +64,14 @@ export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtP
     lock: o.kind === 'exit-door' || !first ? null : lookOf(first),
     valves: o.valves,
     boxed: o.boxed,
+    gaze: o.gaze,
+    clean: o.clean,
+    books: o.books,
+    ink: (() => {
+      const id = o.container?.contents.find((c) => room.clues.find((x) => x.id === c.id)?.kind === 'ink')?.id;
+      const clue = room.clues.find((x) => x.id === id);
+      return clue?.kind === 'ink' ? { digits: clue.digits, shown: rs.openedContainers.includes(o.id) } : undefined;
+    })(),
     emblem: first?.kind === 'item' ? first.emblem : undefined,
     marks: first ? keypadMarks(first) : undefined,
     variant: variantFor(room, o),

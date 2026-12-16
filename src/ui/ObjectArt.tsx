@@ -9,6 +9,7 @@ import { colorDef } from '../core/markers';
 import type { Dir, Emblem, Motif, ObjectKind, Scene } from '../core/types';
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
 import { ArrowLock, ClockLock, ColorWheelLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
+import { BookRowArt, InkScribbles, keyboardOf, KeypadLock, PianoArt, pianoLidOf, PortraitArt } from './Parlour';
 import { BasinArt, bowlOf, FuseBoxArt, fuseSlot, ValveBoardArt, type Valve } from './Systems';
 import { FLOOR_Y, LAB } from './theme';
 
@@ -47,6 +48,9 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   'fuse-box': { w: 130, h: 170, wall: true },
   'valve-panel': { w: 176, h: 180, wall: true },
   basin: { w: 200, h: 130, wall: false },
+  portrait: { w: 104, h: 134, wall: true },
+  piano: { w: 300, h: 236, wall: false },
+  'book-row': { w: 180, h: 96, wall: true },
   rug: { w: 300, h: 100, wall: false, ground: true },
   footprints: { w: 350, h: 128, wall: false, ground: true },
   floorboard: { w: 150, h: 30, wall: false, ground: true },
@@ -79,7 +83,9 @@ export function boxFor(o: { kind: ObjectKind; scene?: Scene }, cx: number): Box 
     return { x: x - s.w / 2, y, w: s.w, h: s.h };
   }
   const y = s.wall ? WALL_CENTER_Y - s.h / 2 : FLOOR_Y - s.h;
-  return { x: cx - s.w / 2, y, w: s.w, h: s.h };
+  // A piano stands across two slots.
+  const x = o.kind === 'piano' ? cx + 96 : cx;
+  return { x: x - s.w / 2, y, w: s.w, h: s.h };
 }
 
 /** Where a surface clue's plaque goes on the object. */
@@ -121,6 +127,7 @@ export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
   if (kind === 'dumbwaiter') return hatchOf(box);
   if (kind === 'gear-box') return gearDoor(box);
   if (kind === 'basin') return bowlOf(box);
+  if (kind === 'piano') return pianoLidOf(box);
   const piece = pieceFor(kind, variant);
   const d = piece?.door;
   const b = piece ? fitRect(piece, box) : box;
@@ -132,6 +139,11 @@ export function lockPoint(kind: ObjectKind, box: Box, variant = 0): { x: number;
   if (kind === 'gear-box') return { x: box.x + box.w / 2, y: box.y + box.h * 0.36 };
   if (kind === 'fuse-box') return fuseSlot(box);
   if (kind === 'valve-panel') return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  if (kind === 'piano') {
+    const k = keyboardOf(box);
+    return { x: k.x + k.w / 2, y: k.y + k.h / 2 };
+  }
+  if (kind === 'poster') return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
   const piece = pieceFor(kind, variant);
   const l = piece?.lock;
   const b = piece ? fitRect(piece, box) : box;
@@ -250,7 +262,7 @@ function Daylight({ r }: { r: Box }) {
   );
 }
 
-export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'colorwheels' | 'arrows' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears' | 'fuse' | 'valves';
+export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'colorwheels' | 'arrows' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears' | 'fuse' | 'valves' | 'lens' | 'keypad' | 'piano';
 
 export interface ArtProps {
   kind: ObjectKind;
@@ -291,6 +303,12 @@ export interface ArtProps {
   /** Valve boards: the valves in the pipe's order, and whether the pipe is boxed in. */
   valves?: Valve[];
   boxed?: boolean;
+  /** Portraits: where the eyes look. Pianos: the clean keys. Book rows: the volumes. */
+  gaze?: 'L' | 'R';
+  clean?: number[];
+  books?: { n: number; out: boolean }[];
+  /** Scribbled posters: the numbers under the scribbles, and whether the red lens has shown them. */
+  ink?: { digits: string; shown: boolean };
   /** What has only just happened, so it moves into place instead of appearing. */
   fresh?: { open?: boolean; moved?: boolean; parts?: boolean[] };
 }
@@ -320,6 +338,7 @@ function lockArt(look: FixtureLook | null, x: number, y: number, s: number, embl
   if (look === 'keyhole') return <Keyhole x={x} y={y} s={s} emblem={emblem} />;
   if (look === 'padlock') return <Padlock x={x} y={y} s={s} emblem={emblem} />;
   if (look === 'socket') return <Socket x={x} y={y} s={s} />;
+  if (look === 'keypad') return <KeypadLock x={x} y={y} s={s * 1.2} />;
   return null;
 }
 
@@ -791,6 +810,9 @@ function FlatArt(props: ArtProps) {
   const { kind, box: b, motif, tilt, moved, time, clockStyle, scene } = props;
   if (kind === 'fuse-box') return <FuseBoxArt b={b} on={props.open} fresh={props.fresh?.open} />;
   if (kind === 'valve-panel') return <ValveBoardArt b={b} valves={props.valves ?? []} boxed={props.boxed} turned={(props.valves ?? []).map(() => props.open)} />;
+  if (kind === 'portrait') return <PortraitArt b={b} gaze={props.gaze} variant={props.variant} />;
+  if (kind === 'piano') return <PianoArt b={b} clean={props.clean} open={props.open} fresh={props.fresh?.open} />;
+  if (kind === 'book-row') return <BookRowArt b={b} books={props.books} />;
   if (kind === 'basin') return <BasinArt b={b} drained={props.open} fresh={props.fresh?.open} />;
   if (kind === 'gear-box') return <GearBox b={b} open={props.open} gears={props.gears} fresh={props.fresh?.open} />;
   if (kind === 'rug') return <Rug b={b} variant={props.variant} tilt={tilt} moved={moved} fresh={props.fresh?.moved} />;
@@ -848,6 +870,7 @@ function FlatArt(props: ArtProps) {
       <rect x={b.x + 3} y={b.y + 4} width={b.w} height={b.h} fill="#000" opacity="0.15" />
       <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="3" fill={board ? '#33403A' : '#F3ECD6'} stroke={board ? '#5A3E1C' : '#B9A57A'} stroke-width={board ? 8 : 2} />
       {!board && <circle cx={b.x + b.w / 2} cy={b.y + 8} r="4" fill="url(#g-brass)" stroke="#4A3410" />}
+      {!board && props.ink && <InkScribbles b={b} digits={props.ink.digits} shown={props.ink.shown} />}
       {/* A child's drawing: a big crayon picture and a wobbly line of grass. */}
       {!board && motif && (
         <g>

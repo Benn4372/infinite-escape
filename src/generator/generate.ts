@@ -111,6 +111,9 @@ const KIND_NAMES: Record<ObjectKind, string> = {
   'fuse-box': 'fuse box',
   'valve-panel': 'valve board',
   basin: 'stone basin',
+  portrait: 'portrait',
+  piano: 'piano',
+  'book-row': 'row of books',
 };
 // No color words: the art decides what color things are, and a wrong color would mislead.
 const QUALIFIERS = ['tall', 'small', 'old', 'narrow', 'scratched', 'wide', 'low', 'worn', 'heavy', 'chipped', 'plain', 'dusty'];
@@ -198,7 +201,7 @@ class Builder {
     // Paintings get ordinal names: "white painting" or "small painting" would mislead an order puzzle.
     const ordinals = ['second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
     // No ordinals first for paintings: "fourth painting" would read as a hint about order.
-    const qualifiers = [...this.names.shuffle(QUALIFIERS), ...ordinals];
+    const qualifiers = [...this.names.shuffle(kind === 'portrait' ? ['small', 'old', 'faded', 'gilt', 'dark', 'dusty'] : QUALIFIERS), ...ordinals];
     for (const q of qualifiers) {
       const candidate = `${q} ${base}`;
       if (!this.usedNames.includes(candidate)) {
@@ -474,6 +477,10 @@ class Builder {
       if (this.clockAreaFor(lockId)) opts.push('clock-code');
       if (this.sceneClockPlan(lockId)) opts.push('scene-clock');
     }
+    if (free('keypad')) {
+      if (this.inkAreaFor(lockId)) opts.push('ink-code');
+      if (this.rowAreaFor(lockId)) opts.push('volume-code');
+    }
     if (free('arrows')) {
       if (this.trailAreaFor(lockId)) opts.push('trail-code');
       if (this.routeFor(this.params.codeLength, false) && this.canSharePlan(lockId)) opts.push('route-code');
@@ -543,6 +550,12 @@ class Builder {
       this.items.push(item);
       lock = { id, kind: 'item', guard, itemId: item.id, fixture: 'fuse' };
       this.queue.push({ content: { type: 'item', id: item.id }, forLock: id, thread });
+    } else if (k === 'ink-code') {
+      lock = this.newInkLock(id, guard, thread);
+    } else if (k === 'volume-code') {
+      lock = this.newVolumeLock(id, guard);
+    } else if (k === 'piano-code') {
+      lock = this.newPianoLock(id, guard, thread);
     } else if (k === 'pipe-code' || k === 'pipe-plan') {
       lock = this.newValveLock(id, guard, thread, k === 'pipe-plan');
     } else if (k === 'gear-lock') {
@@ -581,6 +594,70 @@ class Builder {
     if (lock.kind === 'code') this.families.add(lockFamily(lock));
     this.locks.push(lock);
     return lock;
+  }
+
+  /** An area with a free stretch of wall for a poster. */
+  inkAreaFor(lockId: LockId): AreaId | undefined {
+    return this.candidateAreas(lockId).find((a) => this.freeSlots(a, ['wall']).length > 0 && this.kindsFor(a, ['poster']).length > 0);
+  }
+
+  /**
+   * A number pad, set from numbers written in blue on a poster under a
+   * tangle of red scribbles. Only through a red glass lens (hidden somewhere
+   * in the house) do the red lines vanish and the numbers stand out.
+   */
+  newInkLock(id: LockId, guard: Guard, thread: number): CodeLock {
+    const area = this.inkAreaFor(id);
+    if (!area) throw new GenFail('no wall for the poster');
+    const digits = Array.from({ length: 4 }, () => String(this.rng.range(0, 9))).join('');
+    const ink = this.addClue({ kind: 'ink', digits });
+    const lensLock = this.id('l');
+    const poster = this.addObject('poster', area, this.rng.pick(this.freeSlots(area, ['wall'])), { container: { contents: [{ type: 'clue', id: ink.id }], lockId: lensLock } });
+    const lens: ItemDef = { id: this.id('i'), kind: 'lens', name: 'red glass lens', lockId: lensLock };
+    this.items.push(lens);
+    this.locks.push({ id: lensLock, kind: 'item', guard: { type: 'container', objectId: poster.id }, itemId: lens.id, fixture: 'lens' });
+    this.addDeps(lensLock, this.areaGates(area));
+    this.addDeps(id, [lensLock, ...this.areaGates(area)]);
+    this.queue.push({ content: { type: 'item', id: lens.id }, forLock: lensLock, thread });
+    return { id, kind: 'code', guard, code: digits, scheme: { type: 'ink', clueId: ink.id } };
+  }
+
+  /** An area with a free stretch of wall for a row of books. */
+  rowAreaFor(lockId: LockId): AreaId | undefined {
+    return this.candidateAreas(lockId).find((a) => this.freeSlots(a, ['wall']).length > 0 && this.kindsFor(a, ['book-row']).length > 0);
+  }
+
+  /** A number pad, set from the numbers on the spines of the volumes that stick out of a row, left to right. */
+  newVolumeLock(id: LockId, guard: Guard): CodeLock {
+    const area = this.rowAreaFor(id);
+    if (!area) throw new GenFail('no wall for the books');
+    // Nine volumes put back in no order; four stick out.
+    const numbers = this.rng.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    const out = new Set(this.rng.shuffle(numbers.map((_, i) => i)).slice(0, 4));
+    const books = numbers.map((n, i) => ({ n, out: out.has(i) }));
+    const row = this.addObject('book-row', area, this.rng.pick(this.freeSlots(area, ['wall'])), { books });
+    this.addDeps(id, this.areaGates(area));
+    return { id, kind: 'code', guard, code: books.filter((b) => b.out).map((b) => String(b.n)).join(''), scheme: { type: 'volumes', rowId: row.id } };
+  }
+
+  /**
+   * A piano: a few of its white keys are clean where someone played them, and
+   * a page of sheet music somewhere gives the tune, one note at a time. The
+   * lowest note is the leftmost clean key, and so on up.
+   */
+  newPianoLock(id: LockId, guard: Guard, thread: number): CodeLock {
+    if (guard.type !== 'container') throw new Error('the piano opens itself');
+    const piano = this.objects.find((o) => o.id === guard.objectId);
+    if (!piano) throw new Error('unknown piano');
+    const n = this.params.codeLength;
+    const keys = this.rng.shuffle([0, 1, 2, 3, 4, 5, 6, 7]).slice(0, n).sort((a, b) => a - b);
+    // A tune, not a scale: never straight up or straight down.
+    let order = keys;
+    for (let tries = 0; tries < 30 && (order.join() === keys.join() || order.join() === [...keys].reverse().join()); tries++) order = this.rng.shuffle(keys);
+    piano.clean = keys;
+    const sheet = this.addClue({ kind: 'sheet', notes: order });
+    this.queue.push({ content: { type: 'clue', id: sheet.id }, forLock: id, thread });
+    return { id, kind: 'code', guard, code: order.join(''), scheme: { type: 'piano', pianoId: piano.id, sheetId: sheet.id } };
   }
 
   /**
@@ -875,8 +952,9 @@ class Builder {
   }
 
   /** Something already standing (or newly put) in the area that could hide a thing without any tell of its own. */
-  plainHidingPlace(areaId: AreaId): RoomObject | undefined {
+  plainHidingPlace(areaId: AreaId, need: Need): RoomObject | undefined {
     const ok = (o: RoomObject) =>
+      !this.holdsSibling(o, need) &&
       !o.secret && !o.scuff && !o.tilt && !o.loose && !o.container && !o.motif && !o.scene && !o.surface.length && (o.kind === 'painting' || o.kind === 'bookshelf' || o.kind === 'desk');
     return this.rng.shuffle(this.objectsIn(areaId)).find(ok) ?? this.tryAdd(areaId, ['painting', 'bookshelf', 'desk']);
   }
@@ -911,7 +989,8 @@ class Builder {
     if (budget >= 2) strategies.push('container', 'container', 'container');
     if (budget >= 1) strategies.push('search', 'search', 'join', 'secret', 'secret');
     if (budget >= 1 && !this.spots.has('rug')) strategies.push('rug', 'rug');
-    if (budget >= 2) for (const spot of ['photo', 'scene', 'map', 'lift', 'basin']) if (!this.spots.has(spot)) strategies.push(spot, spot);
+    if (budget >= 1 && !this.spots.has('gaze')) strategies.push('gaze', 'gaze');
+    if (budget >= 2) for (const spot of ['photo', 'scene', 'map', 'lift', 'basin', 'piano']) if (!this.spots.has(spot)) strategies.push(spot, spot);
     if (need.content.type === 'clue') strategies.push('surface', 'surface');
     strategies.push('drawer', 'join');
     const order = this.rng.shuffle(strategies);
@@ -940,7 +1019,7 @@ class Builder {
         // Cross into another line: hide this in a container that line locks.
         const target = this.rng
           .shuffle(this.objectsIn(areaId))
-          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.kind !== 'basin' && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowedFor(need, [...gates, o.container.lockId]));
+          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.kind !== 'basin' && o.kind !== 'poster' && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowedFor(need, [...gates, o.container.lockId]));
         if (!target?.container?.lockId) continue;
         target.container.contents.push(need.content);
         this.addDepsFor(need, [...gates, target.container.lockId]);
@@ -1092,6 +1171,49 @@ class Builder {
         this.spots.add('basin');
         return true;
       }
+      if (s === 'piano') {
+        // Inside the piano, under its lid: it opens when the right tune is played.
+        if (this.spots.has('piano') || this.families.has('piano')) return false;
+        const big = this.items.find((i) => i.id === need.content.id);
+        if (big && (big.kind === 'ladder' || big.kind === 'crowbar')) return false;
+        const slot = this.freeSlotFor(areaId, 'piano');
+        if (slot === undefined) continue;
+        const lockId = this.id('l');
+        const piano = this.addObject('piano', areaId, slot, { container: { contents: [need.content] } });
+        this.addDepsFor(need, [...gates, lockId]);
+        const lock = this.newLock({ type: 'container', objectId: piano.id }, gates, need.thread, 'piano-code', lockId);
+        if (piano.container) piano.container.lockId = lock.id;
+        this.spots.add('piano');
+        return true;
+      }
+      if (s === 'gaze') {
+        // A portrait with its eyes turned to the furniture right beside it.
+        if (this.spots.has('gaze')) return false;
+        const ok = (o: RoomObject) => (o.kind === 'desk' || o.kind === 'bookshelf') && !o.secret && !o.scuff && !o.loose && !o.container && !o.markedBy && !this.holdsSibling(o, need);
+        const wall = this.freeSlots(areaId, ['wall']);
+        const beside = (o: RoomObject) => [o.slot - 1, o.slot + 1].filter((x) => wall.includes(x));
+        let target = this.rng.shuffle(this.objectsIn(areaId)).find((o) => ok(o) && beside(o).length > 0);
+        if (!target) {
+          const added = this.tryAdd(areaId, ['desk', 'bookshelf']);
+          if (added && beside(added).length) target = added;
+          else if (added) this.objects.splice(this.objects.indexOf(added), 1);
+        }
+        if (!target) continue;
+        const at = this.rng.pick(beside(target));
+        const clue = this.addClue({ kind: 'gaze' });
+        this.addObject('portrait', areaId, at, { gaze: target.slot < at ? 'L' : 'R', surface: [clue.id] });
+        target.secret = [need.content];
+        target.markedBy = [clue.id];
+        if (PARTS[target.kind]) {
+          target.searchable = true;
+          target.parts = PARTS[target.kind] as number;
+        }
+        this.spots.add('gaze');
+        this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 1;
+        this.mechanicsUsed.add('gaze-spot');
+        this.addDepsFor(need, gates);
+        return true;
+      }
       if (s === 'rug') {
         // Under a rug with one corner turned up.
         if (this.spots.has('rug')) return false;
@@ -1112,7 +1234,7 @@ class Builder {
         if (existing && (existing.scene?.areaId !== areaId || !this.allowedFor(need, this.areaGates(existing.areaId)))) continue;
         const hang = s === 'scene' && !existing ? this.candidateAreas(this.locksOf(need)).find((a) => this.kindsFor(a, ['painting']).length && this.freeSlots(a, ['wall']).length > 1) : undefined;
         if (s === 'scene' && !existing && !hang) continue;
-        const o = this.plainHidingPlace(areaId);
+        const o = this.plainHidingPlace(areaId, need);
         if (!o) continue;
         if (s === 'scene') {
           const painting = existing ?? this.newScenePainting(hang as AreaId, areaId);
@@ -1468,6 +1590,11 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
         for (const color of decor.shuffle(colors)) b.props.push({ id: b.id('p'), areaId: a.id, holderId: shelf.id, color });
       }
     }
+    // Portraits of the family, looking straight out: a portrait is not a clue in itself.
+    if (decor.chance(1, 3)) {
+      const slots = b.freeSlots(a.id, ['wall']);
+      if (slots.length && b.kindsFor(a.id, ['portrait']).length) b.addObject('portrait', a.id, decor.pick(slots));
+    }
     // A plain rug here and there, lying flat: lifting one finds nothing, and nothing suggests otherwise.
     if (decor.chance(1, 3) && !b.objectsIn(a.id).some((o) => o.kind === 'rug')) {
       const slots = b.slotsFor(a.id, 'rug');
@@ -1519,7 +1646,7 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     exitObjectId: exitDoor.id,
     exitLockIds: exitLocks.map((l) => l.id),
     mechanics: b.mechanicUses
-      .concat((['hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot'] as MechanicId[]).filter((m) => b.mechanicsUsed.has(m)))
+      .concat((['hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot', 'gaze-spot'] as MechanicId[]).filter((m) => b.mechanicsUsed.has(m)))
       .sort(),
     difficulty: 0,
     fallback: false,

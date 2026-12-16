@@ -114,7 +114,7 @@ describe('puzzles that use the house', () => {
     expect(n).toBeGreaterThan(10);
   });
 
-  it('a torn photo, a house plan or a painting of a room marks a hiding place that has no tell of its own', () => {
+  it('a torn photo, a house plan, a painting of a room or a portrait marks a hiding place that has no tell of its own', () => {
     const seen = new Set<string>();
     for (const room of rooms) {
       for (const o of room.objects.filter((x) => x.markedBy?.length)) {
@@ -136,10 +136,15 @@ describe('puzzles that use the house', () => {
           expect(painting?.scene?.areaId).toBe(o.areaId);
           expect(painting?.scene?.moved).toEqual([o.id]);
           seen.add('scene');
+        } else if (first?.kind === 'gaze') {
+          const portrait = room.objects.find((p) => p.surface.includes(first.id));
+          expect(portrait?.kind).toBe('portrait');
+          expect(portrait?.gaze).toBeTruthy();
+          seen.add('gaze');
         } else throw new Error('unknown marker');
       }
     }
-    expect([...seen].sort()).toEqual(['map', 'photo', 'scene']);
+    expect([...seen].sort()).toEqual(['gaze', 'map', 'photo', 'scene']);
   });
 
   it('a rug with a turned-up corner hides something; plain rugs hide nothing', () => {
@@ -327,5 +332,88 @@ describe("the house's own systems", () => {
       // Only small things lie at the bottom.
       for (const c of basin.container?.contents ?? []) expect(['ladder', 'crowbar']).not.toContain(room.items.find((i) => i.id === c.id)?.kind);
     }
+  });
+});
+
+describe('the number pad, the piano and the portraits', () => {
+  const codes = (r: Room) => r.locks.filter((l): l is CodeLock => l.kind === 'code');
+
+  it('a number pad is set from numbers under red scribbles, read through a red lens, or from the books that stick out', () => {
+    let ink = 0;
+    let volumes = 0;
+    for (const room of rooms) {
+      for (const lock of codes(room)) {
+        const s = lock.scheme;
+        if (s.type === 'ink') {
+          ink++;
+          const poster = room.objects.find((o) => o.container?.contents.some((c) => c.id === s.clueId));
+          const lens = room.locks.find((l) => l.id === poster?.container?.lockId);
+          expect(poster?.kind).toBe('poster');
+          expect(lens?.kind === 'item' && lens.fixture === 'lens').toBe(true);
+          // Only the writing is behind the lens: nothing to pick up.
+          expect(poster?.container?.contents).toHaveLength(1);
+          if (!poster || lens?.kind !== 'item') continue;
+          // The lens shows the writing there and then.
+          const lights = room.locks.filter((l) => l.guard.type === 'remote' && l.guard.areaId).map((l) => l.id);
+          const at: RoomState = { ...initialState(room), currentArea: poster.areaId, inventory: [lens.itemId], openedLocks: lights };
+          expect(deduceCode(room, at, lock)).toBeNull();
+          const seen = applyAction(room, at, { type: 'use-item', lockId: lens.id, itemId: lens.itemId }).state;
+          expect(deduceCode(room, seen, lock)).toBe(lock.code);
+        }
+        if (s.type === 'volumes') {
+          volumes++;
+          const row = room.objects.find((o) => o.id === s.rowId);
+          expect(row?.books?.filter((b) => b.out)).toHaveLength(4);
+          expect(new Set(row?.books?.map((b) => b.n)).size).toBe(row?.books?.length);
+        }
+      }
+    }
+    expect(ink).toBeGreaterThan(15);
+    expect(volumes).toBeGreaterThan(15);
+  });
+
+  it('the piano wants its clean keys, in the order of the notes from low to high', () => {
+    let n = 0;
+    for (const room of rooms) {
+      for (const lock of codes(room)) {
+        const s = lock.scheme;
+        if (s.type !== 'piano') continue;
+        n++;
+        const piano = room.objects.find((o) => o.id === s.pianoId);
+        const sheet = room.clues.find((c) => c.id === s.sheetId);
+        if (!piano?.clean || sheet?.kind !== 'sheet') throw new Error('no piano');
+        expect(lock.guard).toEqual({ type: 'container', objectId: piano.id });
+        expect(new Set(lock.code.split('')).size).toBe(piano.clean.length);
+        for (const d of lock.code) expect(piano.clean).toContain(Number(d));
+        // A tune, never a plain run up or down the keys.
+        const sorted = [...piano.clean].sort((a, b) => a - b).join('');
+        expect(lock.code).not.toBe(sorted);
+        expect(lock.code).not.toBe([...sorted].reverse().join(''));
+        // Neither the keys nor the sheet alone is enough.
+        const seen: RoomState = { ...initialState(room), visitedAreas: room.areas.map((a) => a.id) };
+        expect(deduceCode(room, seen, lock)).toBeNull();
+        expect(deduceCode(room, { ...seen, knownClues: [sheet.id] }, lock)).toBe(lock.code);
+      }
+    }
+    expect(n).toBeGreaterThan(15);
+  });
+
+  it('a portrait looking aside watches the furniture beside it, which hides something; the others look straight out', () => {
+    let n = 0;
+    for (const room of rooms) {
+      const portraits = room.objects.filter((o) => o.kind === 'portrait');
+      const watching = portraits.filter((o) => o.gaze);
+      expect(watching.length).toBeLessThanOrEqual(1);
+      const p = watching[0];
+      if (!p) continue;
+      n++;
+      const target = room.objects.find((o) => o.markedBy?.some((id) => p.surface.includes(id)));
+      expect(target?.areaId).toBe(p.areaId);
+      expect(target?.slot).toBe(p.slot + (p.gaze === 'L' ? -1 : 1));
+      expect(target?.secret?.length).toBeGreaterThan(0);
+    }
+    expect(n).toBeGreaterThan(30);
+    // Plain portraits hang too, so a portrait is not a clue in itself.
+    expect(rooms.filter((r) => r.objects.some((o) => o.kind === 'portrait' && !o.gaze)).length).toBeGreaterThan(30);
   });
 });

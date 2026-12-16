@@ -147,6 +147,8 @@ export function describeContent(room: Room, c: Content): string {
       return `a small ${clue.color} tile with dots on it`;
     case 'pipes':
       return 'a drawing of some pipes';
+    case 'sheet':
+      return 'a page of sheet music';
     default:
       return 'a scrap of paper';
   }
@@ -191,6 +193,7 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       if (outcome !== 'ok') return null;
       if (state.escaped) return 'The last lock gives. The door swings open.';
       const guard = lock?.guard.type === 'container' ? objectById(room, lock.guard.objectId) : undefined;
+      if (lock?.kind === 'item' && lock.fixture === 'lens') return 'You hold the red glass up to the scribbles. The red lines fade away, and numbers written in blue stand out.';
       if (lock?.kind === 'item' && lock.fixture === 'fuse') {
         const g = lock.guard;
         const where = g.type === 'remote' && g.areaId ? room.areas.find((a) => a.id === g.areaId)?.name.toLowerCase() : null;
@@ -216,6 +219,7 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       if (outcome !== 'ok') return null;
       if (state.escaped) return 'The last lock gives. The door swings open.';
       const code = room.locks.find((l) => l.id === action.lockId);
+      if (code?.kind === 'code' && code.scheme.type === 'piano' && !lockIsExit(action.lockId)) return 'The last note rings out, and something clicks inside the piano. The top lid lifts.';
       if (code?.kind === 'code' && code.scheme.type === 'valves') {
         const basin = code.guard.type === 'remote' && code.guard.objectId ? objectById(room, code.guard.objectId) : undefined;
         const where = basin ? room.areas.find((a) => a.id === basin.areaId)?.name.toLowerCase() : null;
@@ -293,7 +297,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
       return enterRoom(state, state.runSeed, state.roomNumber + 1, state.recentRooms);
     case 'jump': {
       const s = enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf }, action.runSeed, action.roomNumber, []);
-      const papers = action.carry ? (s.room?.clues ?? []).filter((c) => ['photo', 'map', 'tile', 'slide', 'pipes'].includes(c.kind)).map((c) => c.id) : [];
+      const papers = action.carry ? (s.room?.clues ?? []).filter((c) => ['photo', 'map', 'tile', 'slide', 'pipes', 'sheet'].includes(c.kind)).map((c) => c.id) : [];
       if (s.roomState && papers.length) s.roomState = { ...s.roomState, pickedUp: papers, knownClues: [...s.roomState.knownClues, ...papers] };
       const area = s.room?.areas.find((a) => a.id === action.areaId);
       if (!area || !s.room || !s.roomState) return s;

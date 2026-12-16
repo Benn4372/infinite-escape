@@ -85,6 +85,8 @@ function contentName(room: Room, id: string): string {
       return `the ${clue.color} tile`;
     case 'pipes':
       return 'the drawing of the pipes';
+    case 'sheet':
+      return 'the sheet music';
     default:
       return 'the note';
   }
@@ -101,6 +103,11 @@ function answer(lock: Lock): string {
   if (s.type === 'route') return `Press ${lock.code.split('').map((d) => ({ U: 'up', D: 'down', L: 'left', R: 'right' })[d as Dir]).join(', ')}.`;
   if (s.type === 'picture') return `Roll the wheels to ${lock.code.split('').map((d) => `the ${MOTIFS[Number(d)]}`).join(', ')}.`;
   if (s.type === 'trail') return `Press ${lock.code.split('').map((d) => DIR_WORDS[d as Dir]).join(', ')}.`;
+  if (s.type === 'ink' || s.type === 'volumes') return `Press ${lock.code.split('').join(', ')}.`;
+  if (s.type === 'piano') {
+    const nth = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+    return `Play the ${lock.code.split('').map((d) => nth[Number(d)]).join(', then the ')} white key from the left.`;
+  }
   if (s.type === 'valves') return `Turn the ${s.colors.map((c) => colorDef(c).name).join(' valve, then the ')} valve.`;
   const h = lock.code.slice(0, -2);
   return `Set the hands to ${h}:${lock.code.slice(-2)}.`;
@@ -139,6 +146,19 @@ function codeSteps(room: Room, lock: Lock): string[] {
     const where = o ? the(room, o.areaId) : 'the house';
     return [`The arrow lock on ${at} wants a route. Has anyone walked through the dust lately?`, `Follow the footprints on the floor of ${where} from where they start. Up means towards the back wall.`, answer(lock)];
   }
+  if (s.type === 'ink') {
+    const poster = room.objects.find((o) => o.container?.contents.some((c) => c.id === s.clueId));
+    const where = poster ? `${ref(poster)} of ${the(room, poster.areaId)}` : 'a scribbled poster';
+    return [`The number pad on ${at} wants ${lock.code.length} numbers. Have you seen numbers anywhere, even half hidden?`, `Under the red scribbles on ${where} there is writing in blue. Look at it through the red glass lens.`, answer(lock)];
+  }
+  if (s.type === 'volumes') {
+    const row = objectById(room, s.rowId);
+    const where = row ? the(room, row.areaId) : 'the house';
+    return [`The number pad on ${at} wants ${lock.code.length} numbers. Is anything around the house numbered?`, `Some of the books on the shelf in ${where} stick out further than the rest. Read their numbers from left to right.`, answer(lock)];
+  }
+  if (s.type === 'piano') {
+    return ['Someone has played this piano, not long ago. Look closely at the keys.', 'Only some keys are clean of dust. The sheet music gives the order: its lowest note is the leftmost clean key, its highest the rightmost.', answer(lock)];
+  }
   if (s.type === 'valves') {
     const panel = objectById(room, s.panelId);
     const basin = room.objects.find((o) => o.kind === 'basin');
@@ -162,6 +182,10 @@ function revealSteps(room: Room, o: RoomObject): string[] {
   const how = o.kind === 'painting' ? `Lift ${ref(o)} off the wall.` : o.kind === 'rug' ? `Lift ${ref(o)}.` : o.kind === 'floorboard' ? `Pry up the loose floorboard ${place(o)} of ${where}.` : `Push ${ref(o)} aside.`;
   if (marks.some((c) => c.kind === 'photo')) return ['Put the torn pieces of the photo together. What is circled?', `The photo is of ${where}, with ${ref(o)} circled.`, how];
   if (marks.some((c) => c.kind === 'map')) return ['The plan of the house has an X on it. Which room, and where in it?', `The X is in ${where}, on the floor ${place(o).replace('on the floor ', '')}.`, how];
+  if (marks.some((c) => c.kind === 'gaze')) {
+    const portrait = room.objects.find((x) => x.gaze && x.surface.some((id) => o.markedBy?.includes(id)));
+    return [`One of the portraits in ${where} is not looking straight out.`, `Follow the eyes of ${portrait ? ref(portrait) : 'the portrait'}: they are on ${ref(o)}.`, how];
+  }
   if (marks.some((c) => c.kind === 'scene')) return [`One of the paintings shows a room in this house. Is anything different in the real room?`, `In the painting, ${ref(o)} of ${where} has been moved.`, how];
   if (o.kind === 'rug') return [`Something on the floor of ${where} is not lying flat.`, `One corner of ${ref(o)} is turned up.`, how];
   if (o.tilt) return [`One of the paintings in ${where} hangs a little crooked.`, `Look at how ${ref(o)} hangs.`, how];
@@ -197,6 +221,10 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
       if (!lock || !item) return null;
       const at = lockName(room, lock);
       const area = lockArea(room, lock, before.currentArea);
+      if (item.kind === 'lens') {
+        const poster = lock.guard.type === 'container' ? objectById(room, lock.guard.objectId) : undefined;
+        return { area, steps: ['You have a red glass lens. Is there anything you could not make out?', `Look at ${poster ? `${ref(poster)} of ${the(room, poster.areaId)}` : 'the scribbled poster'} through it.`, 'Tap the lens below the room, then tap the scribbled poster.'] };
+      }
       if (item.kind === 'fuse') {
         const box = lock.guard.type === 'remote' ? objectById(room, lock.guard.panelId) : undefined;
         const darkRoom = lock.guard.type === 'remote' && lock.guard.areaId ? the(room, lock.guard.areaId) : 'one room';

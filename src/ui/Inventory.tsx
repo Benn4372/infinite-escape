@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Clue, ItemDef, Room, RoomState } from '../core/types';
 import { MapView, PhotoView } from './Papers';
+import { SheetMusic } from './Parlour';
 import { PipesDrawing } from './Systems';
 import { ItemArt, NoteArt, PhotoScrap, SlideArt } from './Things';
 
@@ -47,6 +48,7 @@ function labelOf(h: Held): string {
   if (c.kind === 'slide') return c.layer === 'pictures' ? 'A glass slide etched with small pictures' : 'A glass slide etched with colored rings';
   if (c.kind === 'card') return `A picture card: a ${c.motif}, numbered ${c.digit}`;
   if (c.kind === 'map') return `A folded plan of the house${c.route ? ', with a dotted route drawn on it' : ''}${c.areaId ? `${c.route ? ' and' : ','} an X marked on it` : ''}`;
+  if (c.kind === 'sheet') return `A page of sheet music: ${c.notes.length} notes, each at its own height`;
   if (c.kind === 'pipes') return 'A drawing of pipes: water from a basin runs through colored valves, one after another, to a drain';
   if (c.kind === 'tile') return `A small ${c.color} tile with ${c.pips} dot${c.pips === 1 ? '' : 's'}`;
   return c.kind === 'herring' ? `A scrap of paper: ${c.text}` : 'A note';
@@ -68,6 +70,7 @@ function Art({ h, room, large = false }: { h: Held; room: Room; large?: boolean 
     );
   }
   if (h.kind === 'clue' && h.clue.kind === 'map' && large) return <MapView room={room} clue={h.clue} x={-56} y={-39} w={112} />;
+  if (h.kind === 'clue' && h.clue.kind === 'sheet' && large) return <SheetMusic notes={h.clue.notes} x={-56} y={-40} w={112} />;
   if (h.kind === 'clue' && h.clue.kind === 'pipes' && large) {
     const panelId = h.clue.panelId;
     const board = room.objects.find((o) => o.id === panelId);

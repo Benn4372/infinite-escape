@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { COLORS, colorDef, MOTIFS } from '../core/markers';
 import type { CodeLock, Room } from '../core/types';
 import { MotifIcon, Pips } from './Locks';
+import { Keyboard } from './Parlour';
 import { ValveBoardArt } from './Systems';
 
 interface PanelProps {
@@ -330,8 +331,99 @@ function ValvePanel({ lock, room, onSolved }: PanelProps) {
   );
 }
 
+/**
+ * A number pad: a little window and twelve buttons. Each press shows its
+ * number in the window; with the last one the lock opens or the window
+ * clears.
+ */
+function KeypadPanel({ lock, onSolved }: PanelProps) {
+  const n = lock.code.length;
+  const [typed, setTyped] = useState('');
+  const [miss, setMiss] = useState(0);
+  useEffect(() => {
+    if (typed.length < n) return;
+    if (typed === lock.code) {
+      onSolved(typed);
+      return;
+    }
+    const t = setTimeout(() => {
+      setTyped('');
+      setMiss((m) => m + 1);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [typed]);
+  const push = (d: string) => setTyped((t) => (t.length >= n ? t : t + d));
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', ''];
+  return (
+    <svg class="puzzle-svg" viewBox="0 0 300 400" role="group" aria-label={`A number pad with a window for ${n} numbers`}>
+      <rect x="4" y="4" width="292" height="392" rx="14" fill="url(#g-brass)" stroke="#4A3410" stroke-width="3" />
+      <g key={miss} class={miss ? 'arrow-miss' : undefined}>
+        <rect x="34" y="24" width="232" height="58" rx="6" fill="#22301F" stroke="#4A3410" stroke-width="2.5" />
+        <text x="150" y="67" text-anchor="middle" font-size="36" font-family="'Courier New', monospace" letter-spacing="10" fill="#B8E0A0">
+          {typed.padEnd(n, '·')}
+        </text>
+      </g>
+      {keys.map((k, i) => {
+        if (!k) return null;
+        const x = 40 + (i % 3) * 80;
+        const y = 104 + Math.floor(i / 3) * 70;
+        return (
+          <g key={k} {...press(() => push(k))} aria-label={`Press ${k}`}>
+            <rect x={x} y={y + 3} width="60" height="56" rx="8" fill="#000" opacity="0.2" />
+            <rect x={x} y={y} width="60" height="56" rx="8" fill="#F6F0DE" stroke="#4A3410" stroke-width="2" />
+            <text x={x + 30} y={y + 38} text-anchor="middle" font-size="28" font-family="Georgia, serif" fill="#2B2118">
+              {k}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** The piano's keys, up close. Each press plays a key; after the last note of the tune the lid opens, or nothing happens. */
+function PianoPanel({ lock, room, onSolved }: PanelProps) {
+  const s = lock.scheme.type === 'piano' ? lock.scheme : null;
+  const piano = room?.objects.find((o) => o.id === s?.pianoId);
+  const n = lock.code.length;
+  const [seq, setSeq] = useState<number[]>([]);
+  const [down, setDown] = useState<number | null>(null);
+  const [miss, setMiss] = useState(0);
+  useEffect(() => {
+    if (seq.length < n) return;
+    if (seq.join('') === lock.code) {
+      onSolved(lock.code);
+      return;
+    }
+    const t = setTimeout(() => {
+      setSeq([]);
+      setMiss((m) => m + 1);
+    }, 600);
+    return () => clearTimeout(t);
+  }, [seq]);
+  useEffect(() => {
+    if (down === null) return;
+    const t = setTimeout(() => setDown(null), 220);
+    return () => clearTimeout(t);
+  }, [down, seq]);
+  const play = (i: number) => {
+    setDown(i);
+    setSeq((q) => (q.length >= n ? q : [...q, i]));
+  };
+  return (
+    <svg class="puzzle-svg" viewBox="0 0 640 260" role="group" aria-label="The piano's keys">
+      <rect x="4" y="4" width="632" height="252" rx="10" fill="#3A2216" stroke="#24140C" stroke-width="3" />
+      <g key={miss} class={miss ? 'arrow-miss' : undefined}>
+        <Keyboard k={{ x: 30, y: 30, w: 580, h: 200 }} clean={piano?.clean} pressed={down} onKey={play} />
+      </g>
+    </svg>
+  );
+}
+
 export function PuzzlePanel(props: PanelProps) {
   const t = props.lock.scheme.type;
+  if (t === 'ink' || t === 'volumes') return <KeypadPanel {...props} />;
+  if (t === 'piano') return <PianoPanel {...props} />;
   if (t === 'valves') return <ValvePanel {...props} />;
   if (t === 'count' || t === 'tiles') return <DialPanel {...props} />;
   if (t === 'clock') return <ClockPanel {...props} />;

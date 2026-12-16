@@ -45,6 +45,8 @@ export function lockFamily(lock: Lock): string {
   if (lock.kind === 'item') return lock.fixture === 'gears' ? 'gears' : lock.fixture === 'fuse' ? 'fuse' : 'item';
   const t = lock.scheme.type;
   if (t === 'valves') return 'valves';
+  if (t === 'ink' || t === 'volumes') return 'keypad';
+  if (t === 'piano') return 'piano';
   if (t === 'count' || t === 'tiles') return 'dials';
   if (t === 'trail' || t === 'route') return 'arrows';
   if (t === 'shelf' || t === 'slidecolor') return 'colorwheels';
@@ -93,6 +95,25 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     if (!o?.trail || !state.visitedAreas.includes(o.areaId)) return null;
     return o.trail.join('');
   }
+  if (s.type === 'ink') {
+    const ink = room.clues.find((c) => c.id === s.clueId);
+    return ink?.kind === 'ink' && state.knownClues.includes(ink.id) ? ink.digits : null;
+  }
+  if (s.type === 'volumes') {
+    const row = room.objects.find((o) => o.id === s.rowId);
+    if (!row?.books || !state.visitedAreas.includes(row.areaId)) return null;
+    return row.books.filter((b) => b.out).map((b) => String(b.n)).join('');
+  }
+  if (s.type === 'piano') {
+    // Which keys from the dust; in what order from the notes, lowest note on the leftmost clean key.
+    const piano = room.objects.find((o) => o.id === s.pianoId);
+    const sheet = room.clues.find((c) => c.id === s.sheetId);
+    if (!piano?.clean || sheet?.kind !== 'sheet' || !state.visitedAreas.includes(piano.areaId) || !state.knownClues.includes(sheet.id)) return null;
+    const keys = [...piano.clean].sort((a, b) => a - b);
+    const heights = [...new Set(sheet.notes)].sort((a, b) => a - b);
+    if (keys.length !== heights.length) return null;
+    return sheet.notes.map((n) => String(keys[heights.indexOf(n)])).join('');
+  }
   if (s.type === 'valves') {
     // Along the pipe on the panel, or on the drawing of the boxed-in pipes.
     const panel = room.objects.find((x) => x.id === s.panelId);
@@ -131,7 +152,7 @@ export function uniquenessProblems(room: Room): string[] {
   const codeLocks = room.locks.filter((l): l is CodeLock => l.kind === 'code');
   const countAreas = codeLocks.flatMap((l) => (l.scheme.type === 'count' ? [l.scheme.areaId] : []));
   if (countAreas.length > 1) problems.push('more than one count puzzle in the room');
-  for (const f of ['dials', 'arrows', 'colorwheels', 'wheels', 'clock', 'valves']) if (codeLocks.filter((l) => lockFamily(l) === f).length > 1) problems.push(`more than one ${f} lock`);
+  for (const f of ['dials', 'arrows', 'colorwheels', 'wheels', 'clock', 'valves', 'keypad', 'piano']) if (codeLocks.filter((l) => lockFamily(l) === f).length > 1) problems.push(`more than one ${f} lock`);
   for (const lock of codeLocks) {
     const s = lock.scheme;
     if (s.type === 'tiles') {
@@ -159,6 +180,16 @@ export function uniquenessProblems(room: Room): string[] {
     const byX = [...o.valves].sort((a, b) => a.x - b.x || a.y - b.y).map((v) => v.color).join();
     if (byX === o.valves.map((v) => v.color).join() || byX === [...o.valves].reverse().map((v) => v.color).join()) problems.push(`panel ${o.id}: the valves run in reading order`);
     if (new Set(o.valves.map((v) => v.color)).size !== o.valves.length) problems.push(`panel ${o.id}: two valves of one color`);
+  }
+  if (room.objects.filter((o) => o.books?.some((b) => b.out)).length > 1) problems.push('two shelves of books sticking out');
+  if (room.objects.filter((o) => o.gaze).length > 1) problems.push('two portraits looking aside');
+  for (const o of room.objects) {
+    if (o.books && new Set(o.books.map((b) => b.n)).size !== o.books.length) problems.push(`row ${o.id}: two volumes with one number`);
+    if (o.gaze) {
+      // Eyes turned to the hiding place right beside the portrait.
+      const marked = room.objects.filter((x) => x.markedBy?.some((id) => o.surface.includes(id)));
+      if (marked.length !== 1 || marked[0]?.areaId !== o.areaId || marked[0].slot !== o.slot + (o.gaze === 'L' ? -1 : 1)) problems.push(`portrait ${o.id} does not look at its hiding place`);
+    }
   }
   for (const l of room.locks) {
     if (l.guard.type !== 'remote') continue;

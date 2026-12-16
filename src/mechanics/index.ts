@@ -8,7 +8,8 @@
 // and the house plan, and dropped matching key shapes; v10 added the
 // dumbwaiter; v11 let each kind of lock take more than one kind of clue, and
 // one clue serve two locks; v12 added the house's own systems: a fuse box that
-// lights a dark room, and valves that drain a basin.
+// lights a dark room, and valves that drain a basin; v13 added the number pad
+// (hidden ink or numbered volumes), the piano, and the portrait's gaze.
 
 export type MechanicId =
   | 'count-code'
@@ -24,10 +25,14 @@ export type MechanicId =
   | 'pipe-code'
   | 'pipe-plan'
   | 'power-lock'
+  | 'ink-code'
+  | 'volume-code'
+  | 'piano-code'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
   | 'ladder-lock'
+  | 'gaze-spot'
   | 'hidden-object'
   | 'secret-spot'
   | 'rug-spot'
@@ -50,6 +55,9 @@ export type LockMechanic =
   | 'pipe-code'
   | 'pipe-plan'
   | 'power-lock'
+  | 'ink-code'
+  | 'volume-code'
+  | 'piano-code'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
@@ -80,6 +88,9 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'pipe-code', introducedIn: 12, minRoom: 1, weight: 0, cost: 5 },
   { id: 'pipe-plan', introducedIn: 12, minRoom: 1, weight: 0, cost: 5 },
   { id: 'power-lock', introducedIn: 12, minRoom: 1, weight: 0, cost: 4 },
+  { id: 'ink-code', introducedIn: 13, minRoom: 1, weight: 10, cost: 5 },
+  { id: 'volume-code', introducedIn: 13, minRoom: 1, weight: 10, cost: 4 },
+  { id: 'piano-code', introducedIn: 13, minRoom: 1, weight: 0, cost: 5 },
   { id: 'key-lock', introducedIn: 1, minRoom: 1, weight: 9, cost: 1 },
   { id: 'tool-lock', introducedIn: 3, minRoom: 1, weight: 8, cost: 1 },
   { id: 'gear-lock', introducedIn: 9, minRoom: 1, weight: 14, cost: 4 },
@@ -90,6 +101,7 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'photo-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
   { id: 'scene-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
   { id: 'map-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
+  { id: 'gaze-spot', introducedIn: 13, minRoom: 1, weight: 0, cost: 3 },
   { id: 'lift-spot', introducedIn: 10, minRoom: 1, weight: 0, cost: 3 },
 ];
 
