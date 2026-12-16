@@ -10,19 +10,54 @@ import { slotCenter, STAGE_H, STAGE_W } from './theme';
 type PhotoClue = Extract<Clue, { kind: 'photo' }>;
 type MapClue = Extract<Clue, { kind: 'map' }>;
 
+/** The jagged swing of a torn edge either side of where it runs. */
+const SWING = 40;
+
+/**
+ * Where each tear runs across the photo: evenly spaced, except that no tear
+ * cuts through the circle, so the circle is whole on exactly one piece.
+ */
+export function tearLines(of: number, circle?: { from: number; to: number }): number[] {
+  const tears = Array.from({ length: of + 1 }, (_, k) => (STAGE_W * k) / of);
+  if (!circle) return tears;
+  const a = circle.from - SWING;
+  const b = circle.to + SWING;
+  for (let k = 1; k < of; k++) {
+    const t = tears[k] as number;
+    if (t > a && t < b) tears[k] = t - a < b - t ? a : b;
+  }
+  return tears;
+}
+
 /** The x of a torn edge at height y: a ragged line, the same every time for edge k. */
-function edgeX(k: number, of: number, y: number): number {
-  if (k <= 0) return 0;
-  if (k >= of) return STAGE_W;
-  const base = (STAGE_W * k) / of;
+function edgeX(tears: number[], k: number, y: number): number {
+  const base = tears[k] as number;
+  if (k <= 0 || k >= tears.length - 1) return base;
   return base + Math.sin(y / 60 + k * 2.1) * 26 + Math.sin(y / 23 + k) * 10;
 }
 
-function piecePath(i: number, of: number): string {
+function piecePath(tears: number[], i: number): string {
+  const of = tears.length - 1;
   const ys = Array.from({ length: 21 }, (_, j) => (STAGE_H * j) / 20);
-  const left = ys.map((y) => `${edgeX(i, of, y).toFixed(1)} ${y.toFixed(1)}`);
-  const right = [...ys].reverse().map((y) => `${(edgeX(i + 1, of, y) - (i + 1 < of ? 8 : 0)).toFixed(1)} ${y.toFixed(1)}`);
+  const left = ys.map((y) => `${edgeX(tears, i, y).toFixed(1)} ${y.toFixed(1)}`);
+  const right = [...ys].reverse().map((y) => `${(edgeX(tears, i + 1, y) - (i + 1 < of ? 8 : 0)).toFixed(1)} ${y.toFixed(1)}`);
   return `M${left.join(' L')} L${right.join(' L')} Z`;
+}
+
+/** The circle drawn round the marked thing, in stage units. */
+export function photoCircle(room: Room, clue: PhotoClue) {
+  const mark = room.objects.find((o) => o.id === clue.markId);
+  if (!mark) return undefined;
+  const mb = boxFor(mark, slotCenter(mark.slot));
+  return { cx: mb.x + mb.w / 2, cy: mb.y + mb.h / 2, rx: mb.w * 0.72, ry: mb.h * 0.72 };
+}
+
+/** Which piece of the photo has the circle on it. */
+export function circledPiece(room: Room, clue: PhotoClue): number | undefined {
+  const c = photoCircle(room, clue);
+  if (!c) return undefined;
+  const tears = tearLines(clue.of, { from: c.cx - c.rx, to: c.cx + c.rx });
+  return tears.findIndex((t, k) => k > 0 && c.cx < t) - 1;
 }
 
 /**
@@ -34,28 +69,33 @@ export function PhotoView({ room, pieces, x, y, w }: { room: Room; pieces: Photo
   const first = pieces[0];
   if (!first) return null;
   const h = (w * STAGE_H) / STAGE_W;
-  const mark = room.objects.find((o) => o.id === first.markId);
-  const mb = mark ? boxFor(mark, slotCenter(mark.slot)) : null;
-  const id = `photo-${first.areaId}`;
+  const c = photoCircle(room, first);
+  const tears = tearLines(first.of, c ? { from: c.cx - c.rx, to: c.cx + c.rx } : undefined);
+  const missing = Array.from({ length: first.of }, (_, k) => k).filter((k) => !pieces.some((p) => p.piece === k));
+  const id = `photo-${first.areaId}-${pieces.map((p) => p.piece).join('')}`;
   return (
     <svg x={x} y={y} width={w} height={h} viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} aria-hidden="true">
       <defs>
         <clipPath id={`${id}-clip`}>
           {pieces.map((p) => (
-            <path key={p.piece} d={piecePath(p.piece, p.of)} />
+            <path key={p.piece} d={piecePath(tears, p.piece)} />
           ))}
         </clipPath>
       </defs>
+      {/* Where a piece is still missing: an empty torn outline, so she knows there is more to find. */}
+      {missing.map((k) => (
+        <path key={`gap${k}`} d={piecePath(tears, k)} fill="#000" fill-opacity="0.25" stroke="#F3EAD2" stroke-width="6" stroke-dasharray="26 18" opacity="0.7" />
+      ))}
       <g clip-path={`url(#${id}-clip)`}>
         <AreaPicture room={room} areaId={first.areaId} id={id} depth={1} />
         {/* Old print: faded to brown, darker at the corners. */}
         <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="#8A6A3A" opacity="0.45" style={{ mixBlendMode: 'color' }} />
         <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="#C9A66B" opacity="0.25" />
         <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="url(#g-in-side)" opacity="0.4" />
-        {mb && <ellipse cx={mb.x + mb.w / 2} cy={mb.y + mb.h / 2} rx={mb.w * 0.72} ry={mb.h * 0.72} fill="none" stroke="#9E1F18" stroke-width="16" stroke-dasharray="80 10" opacity="0.85" />}
+        {c && <ellipse cx={c.cx} cy={c.cy} rx={c.rx} ry={c.ry} fill="none" stroke="#9E1F18" stroke-width="16" stroke-dasharray="80 10" opacity="0.85" />}
       </g>
       {pieces.map((p) => (
-        <path key={p.piece} d={piecePath(p.piece, p.of)} fill="none" stroke="#F3EAD2" stroke-width="10" />
+        <path key={p.piece} d={piecePath(tears, p.piece)} fill="none" stroke="#F3EAD2" stroke-width="10" />
       ))}
     </svg>
   );

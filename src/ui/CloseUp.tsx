@@ -91,7 +91,7 @@ function lockHint(fixture: Fixture, on: ObjectKind | undefined): string {
     case 'gears':
       return 'The gears stand still. Some of the pegs are empty.';
     case 'lens':
-      return 'Red scribbles cover it so thickly that you cannot make out anything underneath.';
+      return 'Red scribbles cover it thickly. Underneath, here and there, there are marks in another color, but the red hides them.';
     case 'fuse':
       return 'One fuse holder is empty. You push the lever up and it drops straight back down.';
     case 'socket':

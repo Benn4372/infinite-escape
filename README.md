@@ -81,7 +81,7 @@ Done:
   | color wheels | the one shelf with one bottle of each color, left to right, **or** the glass slides (the ring around each wheel's picture) |
   | clock face (tap or drag the hands) | a stopped wall clock, **or** a painting of a room showing a clock (the real clock there just ticks) |
   | arrow lock | footprints through the dust (every step turns; up is towards the back wall), **or** a dotted route on the plan of the house (up and down a floor) |
-  | number pad (four numbers, v13) | numbers written in blue under thick red scribbles on a poster, which only show through a red glass lens hidden elsewhere, **or** the volume numbers of the four books sticking out of a shelf, left to right |
+  | number pad (four numbers, v13) | numbers written in blue under thick red scribbles on a poster, which only show through a red glass lens hidden elsewhere (hold the lens, then tap the poster up close), **or** the volume numbers of the four books sticking out of a shelf, left to right |
   | piano (v13) | its clean keys among the dusty ones (which keys), and a page of sheet music found elsewhere (in what order: the lowest note is the leftmost clean key). The piano's top lid opens on what it hides |
 
   One clue can serve two locks: the same glass slides can set both the
@@ -115,7 +115,10 @@ Done:
   - a rug with one corner turned up rolls back (plain rugs lie flat and hide
     nothing)
   - a torn photograph in three pieces, found in different places: together
-    they show one room with one thing circled
+    they show one room with one thing circled. The tears never cut the
+    circle, so it is whole on exactly one piece; the other two show which
+    room it is. Held up, the pieces she has so far sit in place, with empty
+    torn outlines where pieces are still missing
   - a painting of a room in the house that differs from the real room in one
     thing: a piece of furniture slid aside, or a painting lifted
   - a dumbwaiter: a key in its car, wound up by a winch whose handle is
