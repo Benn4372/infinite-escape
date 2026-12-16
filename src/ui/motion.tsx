@@ -129,8 +129,8 @@ function rollback(room: Room, rs: RoomState, ids: LockId[]): RoomState {
   let s: RoomState = { ...rs, openedLocks: rs.openedLocks.filter((id) => !ids.includes(id)) };
   for (const id of ids) {
     const lock = room.locks.find((l) => l.id === id);
-    if (lock?.guard.type === 'container') {
-      const oid = lock.guard.objectId;
+    if (lock?.guard.type === 'container' || (lock?.guard.type === 'remote' && lock.guard.objectId)) {
+      const oid = lock.guard.objectId ?? '';
       const o = room.objects.find((x) => x.id === oid);
       const inside = (o?.container?.contents ?? []).map((c) => c.id);
       s = { ...s, openedContainers: s.openedContainers.filter((x) => x !== oid), revealed: s.revealed.filter((x) => !inside.includes(x)) };
@@ -208,7 +208,7 @@ export function lockSpot(room: Room, rs: RoomState, areaId: AreaId, lock: Lock):
     const right = p.way === 'right';
     return { x: b.x + b.w * (right ? 0.29 : 0.73), y: b.y + b.h * 0.48, s: (b.w / 230) * 1.3 };
   }
-  const o = room.objects.find((x) => x.id === g.objectId);
+  const o = room.objects.find((x) => x.id === (g.type === 'remote' ? g.panelId : g.objectId));
   if (!o || o.areaId !== areaId) return null;
   const box = boxFor(o, slotCenter(o.slot));
   const v = variantFor(room, o);

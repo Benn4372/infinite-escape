@@ -54,14 +54,14 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v11): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v12): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
   out as long corridors, towers, or spread both ways, and from room 2 on some
-  loop back on themselves. Rooms 1-3 have 5-6 areas and about 10 locks
-  (around 44 actions, half again the hand-made house), rising to 8 areas and
-  about 12 locks from room 26 (`src/generator/params.ts`). The exit door carries 3-4 locks, and each
+  loop back on themselves. Rooms 1-3 have 6-7 areas and about 13 locks
+  (about a quarter longer than before v12), rising to 9 areas and about 14
+  locks from room 26 (`src/generator/params.ts`). The exit door carries 3-4 locks, and each
   heads its own line of clues built by backward chaining, so several lines are
   open at once and converge at (or a few steps before) the door. A trapdoor
   is padlocked from above; a hatch in a ceiling needs the house's one folding
@@ -93,6 +93,20 @@ Done:
     springs open once the last one is fitted
   - keys: keys differ only in look (long, small, bent...); she tries them,
     and each fits exactly one lock. No shapes to match
+- The house's own systems (generator v12), each worked in one room and felt
+  in another (`src/ui/Systems.tsx`):
+  - power: a side room with one way in can be pitch dark. She can walk in,
+    but sees only shapes by the doorway and can touch nothing ("the power
+    must be off"). A steel fuse box elsewhere has one empty fuse holder; the
+    fuse is hidden somewhere in the house, and fitting it lights the room.
+    Everything in the dark room waits on it. About two houses in three.
+  - water: a stone basin of murky water with something glinting at the
+    bottom, too deep to reach. A board of colored valves, usually in another
+    room, drains it when the valves are turned in the order the water runs
+    through them. Either the pipe winds across the board from valve to valve
+    (never in reading order), or the pipes are boxed in and a drawing of them
+    is hidden elsewhere. A wrong order gurgles and the valves spin back. About
+    nine houses in ten, nearly half of them boxed in.
 - Hiding places, each kind at most once per house except the first:
   - a crooked painting lifts off the wall; furniture with drag marks slides
     aside
@@ -107,6 +121,7 @@ Done:
     the key can be seen through the shaft's grille
   - a folded plan of the whole house, every room in place but none named,
     with an X over one loose floorboard
+  - the bottom of the murky basin, drained by the valves
   Every tell hides something, and nothing is hidden without one.
 - Plus loose parts (an old handle that fits a bare spindle), tool locks
   (screwdriver on a screwed panel, crowbar on a nailed barrel) and drawers
@@ -125,7 +140,8 @@ Done:
   onto what she clicked, zooming evenly as it goes, so a painting's
   close-up is all wall, a trapdoor's is floor, and neighbours show at the
   edges. The close-up only adds targets on top of the room. Clicking a puzzle
-  lock opens its panel over the view (dials, clock, picture wheels, arrows). Back,
+  lock opens its panel over the view (dials, clock, picture wheels, arrows,
+  the valve board). Back,
   Esc or clicking elsewhere glides back out one level. Nothing scrolls.
 - Locks show themselves opening, then what they held moves: a padlock drops
   away, a key slides in and turns, screws spin out, nails pop, a handle winds,
@@ -180,10 +196,9 @@ Done:
   with wood grain, all textured with SVG noise filters. Each area of a room
   gets its own scheme.
 
-Not yet (later milestones): the house's own systems (fuse box and power,
-valves and water, lights), which with more kinds of puzzle would let houses
-grow to the 20-30 minutes first planned (each puzzle kind appears once a
-house, which caps a house at about 12 locks today); story mode; the tutorial room; save
+Not yet (later milestones): more kinds of puzzle, so houses can grow to the
+20-30 minutes first planned (each kind appears at most once a house, which
+caps a house at about 14 locks today); story mode; the tutorial room; save
 codes; sound; offline/Home Screen support; fonts.
 
 ## Run it
@@ -197,7 +212,8 @@ Then open http://localhost:5173.
 
 For puzzle testing, the dev server can jump straight to any room:
 `http://localhost:5173/?seed=4242&room=14`. Add `&area=a3` to start in that
-area, and `&carry` to be handed every torn photo piece, plan, tile and slide. This
+area, and `&carry` to be handed every torn photo piece, plan, tile, slide and
+pipe drawing. This
 only works in `npm run dev`, never in the published build.
 
 ## Test it
@@ -217,9 +233,10 @@ house. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v11): 10,000 rooms, 0 unfair, 0 fallbacks, 1.95 attempts
-per room on average, slowest room 24 ms. Each way of feeding a lock appears in
-about half of rooms (44-52%), the dumbwaiter in 41%.
+Last run (generator v12): 10,000 rooms, 0 unfair, 0 fallbacks, 2.57 attempts
+per room on average, slowest room 60 ms. Each way of feeding a lock appears in
+about half of rooms (45-53%), the dumbwaiter in 40%, the dark room in 70% and
+the valves in 87% (47% along the pipe, 40% from a drawing).
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.

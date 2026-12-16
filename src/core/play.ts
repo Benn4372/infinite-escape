@@ -15,7 +15,8 @@ export type PlayAction =
   | { type: 'use-item'; lockId: LockId; itemId: string }
   | { type: 'enter-code'; lockId: LockId; code: string };
 
-export type Outcome = 'ok' | 'locked' | 'wrong' | 'invalid' | 'nothing';
+/** 'dark': she is in a room with no light, and cannot make anything out. */
+export type Outcome = 'ok' | 'locked' | 'wrong' | 'invalid' | 'nothing' | 'dark';
 
 export interface PlayResult {
   state: RoomState;
@@ -47,12 +48,20 @@ export function holderOf(room: Room, contentId: string): RoomObject | undefined 
   );
 }
 
-/** Locks on an object: the exit door can carry several. */
+/** Locks worked on an object: the exit door can carry several; a fuse box or valve panel works one from afar. */
 export function locksOn(room: Room, o: RoomObject): Lock[] {
   if (o.kind === 'exit-door') return room.exitLockIds.map((id) => lockById(room, id)).filter((l): l is Lock => !!l);
+  const remote = room.locks.filter((l) => l.guard.type === 'remote' && l.guard.panelId === o.id);
+  if (remote.length) return remote;
   const id = o.container?.lockId;
   const l = id ? lockById(room, id) : undefined;
-  return l ? [l] : [];
+  // A basin drained from elsewhere has no lock of its own to work.
+  return l && l.guard.type === 'container' ? [l] : [];
+}
+
+/** Is this area dark: its lights wait on a fuse box that has not been mended? */
+export function isDark(room: Room, state: RoomState, areaId: AreaId): boolean {
+  return room.locks.some((l) => l.guard.type === 'remote' && l.guard.areaId === areaId && !state.openedLocks.includes(l.id));
 }
 
 export const partKey = (objectId: ObjectId, part: number) => `${objectId}:${part}`;
@@ -120,7 +129,7 @@ export function itemsFor(lock: Lock): string[] {
 export function lockIsHere(room: Room, lock: Lock, areaId: AreaId): boolean {
   const g = lock.guard;
   if (g.type === 'connector') return lockSides(room, lock).includes(areaId);
-  const o = objectById(room, g.objectId);
+  const o = objectById(room, g.type === 'remote' ? g.panelId : g.objectId);
   return !!o && o.areaId === areaId;
 }
 
@@ -146,8 +155,8 @@ function unlock(room: Room, state: RoomState, lock: Lock): PlayResult {
   const g = lock.guard;
   if (g.type === 'exit') {
     if (room.exitLockIds.every((id) => next.openedLocks.includes(id))) next = { ...next, escaped: true };
-  } else if (g.type === 'container') {
-    const o = objectById(room, g.objectId);
+  } else if (g.type === 'container' || (g.type === 'remote' && g.objectId)) {
+    const o = objectById(room, g.objectId ?? '');
     if (o?.container) {
       revealed = o.container.contents;
       next = uncover({ ...next, openedContainers: addUnique(next.openedContainers, [o.id]) }, revealed);
@@ -157,6 +166,7 @@ function unlock(room: Room, state: RoomState, lock: Lock): PlayResult {
 }
 
 const invalid = (state: RoomState): PlayResult => ({ state, outcome: 'invalid', revealed: [] });
+const dark = (state: RoomState): PlayResult => ({ state, outcome: 'dark', revealed: [] });
 
 export function applyAction(room: Room, state: RoomState, action: PlayAction): PlayResult {
   if (state.escaped) return invalid(state);
@@ -165,17 +175,20 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       const exit = exitsFrom(room, state.currentArea).find((e) => e.to === action.areaId);
       if (!exit) return invalid(state);
       if (!isConnectorOpen(state, exit.connector)) return { state, outcome: 'locked', revealed: [] };
+      // In the dark she gets in, but sees nothing: the room only counts as seen once it is lit.
+      const lit = !isDark(room, state, action.areaId);
       const next: RoomState = {
         ...state,
         currentArea: action.areaId,
-        visitedAreas: addUnique(state.visitedAreas, [action.areaId]),
-        knownClues: addUnique(state.knownClues, surfaceCluesIn(room, action.areaId)),
+        visitedAreas: lit ? addUnique(state.visitedAreas, [action.areaId]) : state.visitedAreas,
+        knownClues: lit ? addUnique(state.knownClues, surfaceCluesIn(room, action.areaId)) : state.knownClues,
       };
       return { state: next, outcome: 'ok', revealed: [] };
     }
     case 'search': {
       const o = objectById(room, action.objectId);
       if (!o || o.areaId !== state.currentArea || !o.searchable) return invalid(state);
+      if (isDark(room, state, o.areaId)) return dark(state);
       const parts = action.part === undefined ? Array.from({ length: o.parts }, (_, p) => p) : [action.part];
       if (parts.some((p) => p < 0 || p >= o.parts)) return invalid(state);
       const fresh = parts.filter((p) => !state.searched.includes(partKey(o.id, p)));
@@ -187,6 +200,7 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
     case 'open': {
       const o = objectById(room, action.objectId);
       if (!o || o.areaId !== state.currentArea || !o.container) return invalid(state);
+      if (isDark(room, state, o.areaId)) return dark(state);
       if (state.openedContainers.includes(o.id)) return { state, outcome: 'nothing', revealed: [] };
       const lockId = o.container.lockId;
       if (lockId && !state.openedLocks.includes(lockId)) return { state, outcome: 'locked', revealed: [] };
@@ -197,6 +211,7 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
     case 'reveal': {
       const o = objectById(room, action.objectId);
       if (!o || o.areaId !== state.currentArea) return invalid(state);
+      if (isDark(room, state, o.areaId)) return dark(state);
       if (state.moved.includes(o.id)) return { state, outcome: 'nothing', revealed: [] };
       const found = o.secret ?? [];
       // Only objects with a tell actually move; anything else stays put.
@@ -208,6 +223,7 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       if (!state.revealed.includes(action.contentId)) return invalid(state);
       const holder = holderOf(room, action.contentId);
       if (!holder || holder.areaId !== state.currentArea) return invalid(state);
+      if (isDark(room, state, holder.areaId)) return dark(state);
       const isItem = room.items.some((i) => i.id === action.contentId);
       const next: RoomState = {
         ...state,
@@ -223,6 +239,7 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       if (!lock || lock.kind !== 'item' || state.openedLocks.includes(lock.id)) return invalid(state);
       if (!lockIsHere(room, lock, state.currentArea)) return invalid(state);
       if (!state.inventory.includes(action.itemId)) return invalid(state);
+      if (isDark(room, state, state.currentArea)) return dark(state);
       const takes = itemsFor(lock);
       if (!takes.includes(action.itemId)) return { state, outcome: 'wrong', revealed: [] };
       if (takes.length > 1) {
@@ -238,6 +255,7 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       const lock = lockById(room, action.lockId);
       if (!lock || lock.kind !== 'code' || state.openedLocks.includes(lock.id)) return invalid(state);
       if (!lockIsHere(room, lock, state.currentArea)) return invalid(state);
+      if (isDark(room, state, state.currentArea)) return dark(state);
       if (action.code !== lock.code) return { state, outcome: 'wrong', revealed: [] };
       return unlock(room, state, lock);
     }

@@ -108,6 +108,9 @@ const KIND_NAMES: Record<ObjectKind, string> = {
   footprints: 'dusty floor',
   floorboard: 'floorboard',
   'gear-box': 'gear box',
+  'fuse-box': 'fuse box',
+  'valve-panel': 'valve board',
+  basin: 'stone basin',
 };
 // No color words: the art decides what color things are, and a wrong color would mislead.
 const QUALIFIERS = ['tall', 'small', 'old', 'narrow', 'scratched', 'wide', 'low', 'worn', 'heavy', 'chipped', 'plain', 'dusty'];
@@ -150,6 +153,8 @@ class Builder {
   /** The next tool lock uses this tool (the dumbwaiter's winch takes the handle). */
   nextTool: string | null = null;
   ladderPlaced = false;
+  /** The room left dark until the fuse box is mended, and the lock that lights it. */
+  dark: { areaId: AreaId; lockId: LockId } | null = null;
   /** Kinds of lock used so far: each at most once (dials, picture wheels, color wheels, clock, arrows). */
   families = new Set<string>();
   /** The two glass slides, once made: which picture sits in which ring. */
@@ -312,6 +317,11 @@ class Builder {
   }
 
   areaOf(guard: Guard): AreaId {
+    if (guard.type === 'remote') {
+      const panel = this.objects.find((x) => x.id === guard.panelId);
+      if (!panel) throw new Error('unknown panel');
+      return panel.areaId;
+    }
     if (guard.type === 'connector') {
       const c = this.connectors.find((x) => x.id === guard.connectorId);
       if (!c) throw new Error('unknown connector');
@@ -329,6 +339,8 @@ class Builder {
   areaGates(areaId: AreaId): LockId[] {
     if (!this.tree.has(areaId)) throw new Error(`unknown area ${areaId}`);
     const gates: LockId[] = [];
+    // Nothing in a dark room can be seen before the lights are on.
+    if (this.dark?.areaId === areaId) gates.push(this.dark.lockId);
     for (let a: AreaId | null = areaId; a; ) {
       const t = this.tree.get(a);
       if (!t?.conn) break;
@@ -525,6 +537,14 @@ class Builder {
       this.items.push(item);
       lock = { id, kind: 'item', guard, itemId: item.id, fixture };
       this.queue.push({ content: { type: 'item', id: item.id }, forLock: id, thread });
+    } else if (k === 'power-lock') {
+      // A fuse box with one holder empty: the fuse is somewhere in the house.
+      const item: ItemDef = { id: this.id('i'), kind: 'fuse', name: 'fuse', lockId: id };
+      this.items.push(item);
+      lock = { id, kind: 'item', guard, itemId: item.id, fixture: 'fuse' };
+      this.queue.push({ content: { type: 'item', id: item.id }, forLock: id, thread });
+    } else if (k === 'pipe-code' || k === 'pipe-plan') {
+      lock = this.newValveLock(id, guard, thread, k === 'pipe-plan');
     } else if (k === 'gear-lock') {
       // A gear train with empty pegs: the gears are spread around the house.
       this.gearPlaced = true;
@@ -561,6 +581,38 @@ class Builder {
     if (lock.kind === 'code') this.families.add(lockFamily(lock));
     this.locks.push(lock);
     return lock;
+  }
+
+  /**
+   * Colored valves on a board, turned in the order the water runs through
+   * them. The pipe winds across the board from valve to valve, never in
+   * reading order; or it is boxed in, and a drawing of it is somewhere else.
+   */
+  newValveLock(id: LockId, guard: Guard, thread: number, plan: boolean): CodeLock {
+    if (guard.type !== 'remote') throw new Error('valves are worked at a panel');
+    const panel = this.objects.find((o) => o.id === guard.panelId);
+    if (!panel) throw new Error('unknown panel');
+    const n = this.params.codeLength;
+    const colors = this.rng.shuffle(COLORS.map((c) => c.name)).slice(0, n) as PropColor[];
+    // Up and down in a zigzag, each at its own x: a straight run between any two never crosses a third.
+    const spots = n === 3 ? [[0.2, 0.3], [0.5, 0.7], [0.8, 0.3]] : [[0.15, 0.3], [0.39, 0.7], [0.62, 0.28], [0.86, 0.68]];
+    const reading = (vs: { color: PropColor; x: number; y: number }[]) => {
+      const byX = [...vs].sort((a, b) => a.x - b.x || a.y - b.y).map((v) => v.color).join();
+      return byX === vs.map((v) => v.color).join() || byX === [...vs].reverse().map((v) => v.color).join();
+    };
+    let valves: { color: PropColor; x: number; y: number }[] = [];
+    for (let tries = 0; tries < 50 && (!valves.length || reading(valves)); tries++) {
+      valves = this.rng.shuffle(spots.slice(0, n)).map(([x = 0.5, y = 0.5], i) => ({ color: colors[i] as PropColor, x, y }));
+    }
+    panel.valves = valves;
+    let diagramId: ClueId | undefined;
+    if (plan) {
+      panel.boxed = true;
+      const diagram = this.addClue({ kind: 'pipes', panelId: panel.id });
+      diagramId = diagram.id;
+      this.queue.push({ content: { type: 'clue', id: diagram.id }, forLock: id, thread });
+    }
+    return { id, kind: 'code', guard, code: colors.map((c) => String(COLORS.findIndex((x) => x.name === c))).join(''), scheme: { type: 'valves', panelId: panel.id, colors, ...(diagramId ? { diagramId } : {}) } };
   }
 
   /** Small colored tiles with dots, each found somewhere different; each dial takes its tile's dots. */
@@ -859,7 +911,7 @@ class Builder {
     if (budget >= 2) strategies.push('container', 'container', 'container');
     if (budget >= 1) strategies.push('search', 'search', 'join', 'secret', 'secret');
     if (budget >= 1 && !this.spots.has('rug')) strategies.push('rug', 'rug');
-    if (budget >= 2) for (const spot of ['photo', 'scene', 'map', 'lift']) if (!this.spots.has(spot)) strategies.push(spot, spot);
+    if (budget >= 2) for (const spot of ['photo', 'scene', 'map', 'lift', 'basin']) if (!this.spots.has(spot)) strategies.push(spot, spot);
     if (need.content.type === 'clue') strategies.push('surface', 'surface');
     strategies.push('drawer', 'join');
     const order = this.rng.shuffle(strategies);
@@ -888,7 +940,7 @@ class Builder {
         // Cross into another line: hide this in a container that line locks.
         const target = this.rng
           .shuffle(this.objectsIn(areaId))
-          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowedFor(need, [...gates, o.container.lockId]));
+          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.kind !== 'basin' && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowedFor(need, [...gates, o.container.lockId]));
         if (!target?.container?.lockId) continue;
         target.container.contents.push(need.content);
         this.addDepsFor(need, [...gates, target.container.lockId]);
@@ -1017,6 +1069,27 @@ class Builder {
         if (lift.container) lift.container.lockId = lock.id;
         this.spots.add('lift');
         this.mechanicsUsed.add('lift-spot');
+        return true;
+      }
+      if (s === 'basin') {
+        // At the bottom of a basin of murky water, drained by valves on a board
+        // in another room if there is one: which valves, and in what order, is the puzzle.
+        if (this.spots.has('basin') || this.families.has('valves')) return false;
+        // Small things only: a ladder or a crowbar would stick out of the water.
+        const big = this.items.find((i) => i.id === need.content.id);
+        if (big && (big.kind === 'ladder' || big.kind === 'crowbar')) return false;
+        const slot = this.freeSlotFor(areaId, 'basin');
+        if (slot === undefined) continue;
+        const boards = this.candidateAreas(this.locksOf(need)).filter((a) => this.freeSlots(a, ['wall']).length > 0);
+        const at = boards.find((a) => a !== areaId) ?? boards[0];
+        if (!at) continue;
+        const lockId = this.id('l');
+        const basin = this.addObject('basin', areaId, slot, { container: { contents: [need.content] } });
+        const board = this.addObject('valve-panel', at, this.rng.pick(this.freeSlots(at, ['wall'])));
+        this.addDepsFor(need, [...gates, lockId]);
+        const lock = this.newLock({ type: 'remote', panelId: board.id, objectId: basin.id }, this.areaGates(at), need.thread, this.rng.chance(1, 2) ? 'pipe-plan' : 'pipe-code', lockId);
+        if (basin.container) basin.container.lockId = lock.id;
+        this.spots.add('basin');
         return true;
       }
       if (s === 'rug') {
@@ -1292,6 +1365,9 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     }
     c.lockId = b.id('l');
   }
+  // The house's power: a side room with one way in is dark until its fuse box is mended.
+  const leaves = b.areas.filter((a) => a.id !== 'a0' && a.id !== exitArea.id && b.connectors.filter((c) => c.from === a.id || c.to === a.id).length === 1);
+  if (leaves.length && puzzles.chance(2, 3)) b.dark = { areaId: puzzles.pick(leaves).id, lockId: b.id('l') };
   // The exit door's locks first, so the door gets its pick of puzzles; the
   // doors on the way are already decided, so their gates are known.
   const exitGates = b.areaGates(exitArea.id);
@@ -1317,11 +1393,17 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   }
 
   for (const c of b.connectors) if (c.lockId) b.hungry.add(c.lockId);
+  if (b.dark) b.hungry.add(b.dark.lockId);
+  /** The line with the most budget left. */
+  const roomiest = () => {
+    let t = 0;
+    for (let i = 1; i < threads; i++) if ((b.threadTarget[i] ?? 0) - (b.threadSteps[i] ?? 0) > (b.threadTarget[t] ?? 0) - (b.threadSteps[t] ?? 0)) t = i;
+    return t;
+  };
   // Then the locks on the doors and hatches themselves.
   for (const c of order) {
     if (!c.lockId) continue;
-    let t = 0;
-    for (let i = 1; i < threads; i++) if ((b.threadTarget[i] ?? 0) - (b.threadSteps[i] ?? 0) > (b.threadTarget[t] ?? 0) - (b.threadSteps[t] ?? 0)) t = i;
+    const t = roomiest();
     const guard: Guard = { type: 'connector', connectorId: c.id };
     let kind: LockMechanic | null = null;
     if (c.kind === 'hatch') {
@@ -1338,6 +1420,15 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     }
     const lock = b.newLock(guard, b.areaGates(b.nearSide(c)), t, kind, c.lockId);
     b.finishCount(lock);
+  }
+
+  // The fuse box, somewhere she can get to without the lights.
+  if (b.dark) {
+    const dark = b.dark;
+    const at = b.candidateAreas(dark.lockId).find((a) => a !== dark.areaId && b.freeSlots(a, ['wall']).length > 0);
+    if (!at) throw new GenFail('nowhere for the fuse box');
+    const box = b.addObject('fuse-box', at, puzzles.pick(b.freeSlots(at, ['wall'])));
+    b.newLock({ type: 'remote', panelId: box.id, areaId: dark.areaId }, b.areaGates(at), roomiest(), 'power-lock', dark.lockId);
   }
 
   for (const l of exitLocks) b.addDeps(l.id, b.areaGates(exitArea.id));

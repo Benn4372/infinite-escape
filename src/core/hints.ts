@@ -41,6 +41,10 @@ function lockName(room: Room, lock: Lock): string {
     const o = objectById(room, g.objectId);
     return o ? ref(o) : 'the cupboard';
   }
+  if (g.type === 'remote') {
+    const o = objectById(room, g.panelId);
+    return o ? `${ref(o)} of ${the(room, o.areaId)}` : 'the panel';
+  }
   const c = room.connectors.find((x) => x.id === g.connectorId);
   if (!c) return 'a door';
   if (c.kind === 'hatch') return lock.kind === 'item' && lock.fixture === 'ladder' ? 'the hatch in the ceiling' : 'the trapdoor';
@@ -51,6 +55,7 @@ function lockName(room: Room, lock: Lock): string {
 function lockArea(room: Room, lock: Lock, fallback: AreaId): AreaId {
   const g = lock.guard;
   if (g.type === 'container' || g.type === 'exit') return objectById(room, g.objectId)?.areaId ?? fallback;
+  if (g.type === 'remote') return objectById(room, g.panelId)?.areaId ?? fallback;
   return fallback;
 }
 
@@ -78,6 +83,8 @@ function contentName(room: Room, id: string): string {
       return 'the picture card';
     case 'tile':
       return `the ${clue.color} tile`;
+    case 'pipes':
+      return 'the drawing of the pipes';
     default:
       return 'the note';
   }
@@ -94,6 +101,7 @@ function answer(lock: Lock): string {
   if (s.type === 'route') return `Press ${lock.code.split('').map((d) => ({ U: 'up', D: 'down', L: 'left', R: 'right' })[d as Dir]).join(', ')}.`;
   if (s.type === 'picture') return `Roll the wheels to ${lock.code.split('').map((d) => `the ${MOTIFS[Number(d)]}`).join(', ')}.`;
   if (s.type === 'trail') return `Press ${lock.code.split('').map((d) => DIR_WORDS[d as Dir]).join(', ')}.`;
+  if (s.type === 'valves') return `Turn the ${s.colors.map((c) => colorDef(c).name).join(' valve, then the ')} valve.`;
   const h = lock.code.slice(0, -2);
   return `Set the hands to ${h}:${lock.code.slice(-2)}.`;
 }
@@ -130,6 +138,13 @@ function codeSteps(room: Room, lock: Lock): string[] {
     const o = objectById(room, s.objectId);
     const where = o ? the(room, o.areaId) : 'the house';
     return [`The arrow lock on ${at} wants a route. Has anyone walked through the dust lately?`, `Follow the footprints on the floor of ${where} from where they start. Up means towards the back wall.`, answer(lock)];
+  }
+  if (s.type === 'valves') {
+    const panel = objectById(room, s.panelId);
+    const basin = room.objects.find((o) => o.kind === 'basin');
+    const why = basin ? ` Somewhere they drain ${ref(basin)} of ${the(room, basin.areaId)}.` : '';
+    if (panel?.boxed) return [`The valves on ${at} have to be turned in the right order.${why} Has anyone drawn the pipes?`, 'The drawing of the pipes shows the water coming in at the top and running through each valve to the drain. Turn them in that order.', answer(lock)];
+    return [`The valves on ${at} have to be turned in the right order.${why} Which way does the water run?`, 'Follow the pipe from where it comes in at the top, valve by valve, down to the drain. Turn them in that order.', answer(lock)];
   }
   if (s.type !== 'clock') return [];
   const clock = objectById(room, s.clockId);
@@ -182,6 +197,11 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
       if (!lock || !item) return null;
       const at = lockName(room, lock);
       const area = lockArea(room, lock, before.currentArea);
+      if (item.kind === 'fuse') {
+        const box = lock.guard.type === 'remote' ? objectById(room, lock.guard.panelId) : undefined;
+        const darkRoom = lock.guard.type === 'remote' && lock.guard.areaId ? the(room, lock.guard.areaId) : 'one room';
+        return { area, steps: [`The lights are out in ${darkRoom}. Where would the power come from?`, `${box ? cap(ref(box)) : 'The fuse box'} of ${box ? the(room, box.areaId) : 'the house'} has one empty fuse holder.`, `Tap the fuse below the room, then tap the fuse box.`] };
+      }
       if (item.kind === 'gear') return { area, steps: ['You are carrying a gear. Where would a gear go?', `The ${objectById(room, lock.guard.type === 'container' ? lock.guard.objectId : '')?.name ?? 'gear box'} has empty pegs.`, `Tap the ${item.name}, then tap ${at} to fit it.`] };
       return { area, steps: [`Something you are carrying opens a lock nearby.`, `Try the ${item.name} on ${at}.`, `Tap the ${item.name} below the room, then tap ${at}.`] };
     }

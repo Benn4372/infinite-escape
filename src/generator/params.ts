@@ -3,7 +3,8 @@
 //
 // Rooms are sized like a real escape room: several areas, 3 or more lines of
 // clues open at once that converge on the exit door's locks, and chains long
-// enough for 15+ minutes. Areas sit side by side and on floors above and below (v9).
+// enough for 15+ minutes. Areas sit side by side and on floors above and below (v9);
+// v12 made every tier about a quarter longer.
 
 export interface GenParams {
   areasLo: number;
@@ -27,13 +28,13 @@ export interface GenParams {
 
 export function paramsFor(roomNumber: number): GenParams {
   if (roomNumber <= 3) {
-    return { areasLo: 5, areasHi: 6, threadsLo: 4, threadsHi: 4, stepsLo: 24, stepsHi: 28, codeLength: 3, herrings: 1, lockedWalkwayOutOf4: 3, minLocks: 8, scoreLo: 65, scoreHi: 110 };
+    return { areasLo: 6, areasHi: 7, threadsLo: 4, threadsHi: 4, stepsLo: 38, stepsHi: 44, codeLength: 3, herrings: 1, lockedWalkwayOutOf4: 3, minLocks: 11, scoreLo: 90, scoreHi: 160 };
   }
   if (roomNumber <= 10) {
-    return { areasLo: 6, areasHi: 7, threadsLo: 4, threadsHi: 4, stepsLo: 28, stepsHi: 33, codeLength: 3, herrings: 2, lockedWalkwayOutOf4: 3, minLocks: 9, scoreLo: 72, scoreHi: 125 };
+    return { areasLo: 7, areasHi: 8, threadsLo: 4, threadsHi: 4, stepsLo: 38, stepsHi: 44, codeLength: 3, herrings: 2, lockedWalkwayOutOf4: 3, minLocks: 11, scoreLo: 95, scoreHi: 165 };
   }
   if (roomNumber <= 25) {
-    return { areasLo: 7, areasHi: 8, threadsLo: 4, threadsHi: 4, stepsLo: 32, stepsHi: 37, codeLength: 4, herrings: 2, lockedWalkwayOutOf4: 3, minLocks: 9, scoreLo: 82, scoreHi: 135 };
+    return { areasLo: 8, areasHi: 9, threadsLo: 4, threadsHi: 4, stepsLo: 42, stepsHi: 48, codeLength: 4, herrings: 2, lockedWalkwayOutOf4: 3, minLocks: 12, scoreLo: 105, scoreHi: 180 };
   }
-  return { areasLo: 8, areasHi: 8, threadsLo: 4, threadsHi: 4, stepsLo: 34, stepsHi: 38, codeLength: 4, herrings: 3, lockedWalkwayOutOf4: 3, minLocks: 10, scoreLo: 88, scoreHi: 140 };
+  return { areasLo: 9, areasHi: 9, threadsLo: 4, threadsHi: 4, stepsLo: 44, stepsHi: 50, codeLength: 4, herrings: 3, lockedWalkwayOutOf4: 3, minLocks: 12, scoreLo: 110, scoreHi: 190 };
 }

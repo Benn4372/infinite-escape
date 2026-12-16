@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 11;
+export const GENERATOR_VERSION = 12;
 
 export type AreaId = string;
 export type LockId = string;
@@ -44,10 +44,16 @@ export interface Connector {
 export type Guard =
   | { type: 'exit'; objectId: ObjectId }
   | { type: 'container'; objectId: ObjectId }
-  | { type: 'connector'; connectorId: string };
+  | { type: 'connector'; connectorId: string }
+  /**
+   * Worked at a panel in one place, felt somewhere else: a fuse box that
+   * brings the lights back on in a dark room (`areaId`), or valves that drain
+   * a basin (`objectId`, opened like a container).
+   */
+  | { type: 'remote'; panelId: ObjectId; objectId?: ObjectId; areaId?: AreaId };
 
 /** What an item lock looks like, and so what kind of item opens it. */
-export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears';
+export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears' | 'fuse';
 
 /** Opened by using one item on it: a key in a keyhole, a screwdriver on screws, a crowbar on nails. */
 export interface ItemLock {
@@ -93,7 +99,13 @@ export type CodeScheme =
   | { type: 'picture'; motifs: Motif[]; areaId: AreaId; rings?: PropColor[] }
   | { type: 'clock'; clockId: ObjectId }
   /** Arrow lock: press the way the footprints in the dust go, step by step. Code letters are U, D, L, R. */
-  | { type: 'trail'; objectId: ObjectId };
+  | { type: 'trail'; objectId: ObjectId }
+  /**
+   * Colored valves turned in the order the water runs through them: followed
+   * along the pipe on the panel, or (pipes boxed in) on a drawing of them.
+   * Code digits are COLORS indices.
+   */
+  | { type: 'valves'; panelId: ObjectId; colors: PropColor[]; diagramId?: ClueId };
 
 /** A step on a trail of footprints, as seen from the doorway: up is away, towards the back wall. */
 export type Dir = 'U' | 'D' | 'L' | 'R';
@@ -111,7 +123,7 @@ export type Lock = ItemLock | CodeLock;
 
 export interface ItemDef {
   id: ItemId;
-  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder' | 'gear';
+  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder' | 'gear' | 'fuse';
   /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
@@ -144,7 +156,9 @@ export type Clue =
   /** A small tile in one color with dots on it, like a domino half. */
   | { id: ClueId; kind: 'tile'; color: PropColor; pips: number }
   /** A painting of a room that differs from the room in one thing (the painting is the clue). */
-  | { id: ClueId; kind: 'scene' };
+  | { id: ClueId; kind: 'scene' }
+  /** A drawing of the pipes behind a valve panel's boxing: where the water runs, valve by valve. */
+  | { id: ClueId; kind: 'pipes'; panelId: ObjectId };
 
 /** One spot on a pair of glass slides: a picture, a ring, or both (when laid together). */
 export interface SlideMark {
@@ -182,7 +196,13 @@ export type ObjectKind =
   | 'footprints'
   | 'floorboard'
   /** A wooden case on the wall with a gear train in it; gears are missing. */
-  | 'gear-box';
+  | 'gear-box'
+  /** A fuse box on the wall: one fuse holder stands empty and the power is off. */
+  | 'fuse-box'
+  /** Colored valves on a pipe, on a board on the wall. */
+  | 'valve-panel'
+  /** A stone basin full of murky water, drained by valves somewhere. */
+  | 'basin';
 
 /** Something tucked into one part of a searchable object (one drawer, one shelf). */
 export interface Hidden {
@@ -232,6 +252,10 @@ export interface RoomObject {
   markedBy?: ClueId[];
   /** Footprints: the way they go, step by step. */
   trail?: Dir[];
+  /** Valve panels: each valve's color and place on the board, in the order the pipe runs through them. */
+  valves?: { color: PropColor; x: number; y: number }[];
+  /** Valve panels: the pipes are boxed in, so only a drawing shows where they run. */
+  boxed?: boolean;
 }
 
 /** A painting of an area: its own furniture, with some things open and every clock at one time. */

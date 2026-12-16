@@ -65,6 +65,8 @@ export type GameAction =
   /** Dev-only: start a run at a given room. */
   | { type: 'jump'; runSeed: number; roomNumber: number; areaId?: string; carry?: boolean }
   | { type: 'tick'; ms: number }
+  /** Show a line of text without doing anything (feeling about in a dark room). */
+  | { type: 'say'; text: string }
   | { type: 'settings'; settings: Partial<Settings> };
 
 export const DEFAULT_SETTINGS: Settings = { sound: true, reducedMotion: false, textScale: 1 };
@@ -143,6 +145,8 @@ export function describeContent(room: Room, c: Content): string {
       return 'a folded plan of the house';
     case 'tile':
       return `a small ${clue.color} tile with dots on it`;
+    case 'pipes':
+      return 'a drawing of some pipes';
     default:
       return 'a scrap of paper';
   }
@@ -153,14 +157,19 @@ function exitProgress(room: Room, state: RoomState): string {
   return left === 1 ? 'One lock left on the exit door.' : `${left} locks left on the exit door.`;
 }
 
+/** What she finds in a room with no light. */
+export const DARK_TEXT = "It's pitch dark in here. You feel for the light switch by the door and flick it: nothing. The power must be off.";
+
 function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: string, revealed: Content[]): string | null {
   const name = (id: string) => objectById(room, id)?.name ?? 'it';
+  if (outcome === 'dark') return DARK_TEXT;
   const lockIsExit = (lockId: string) => room.exitLockIds.includes(lockId);
   switch (action.type) {
     case 'search':
       if (outcome === 'nothing') return 'Nothing in there.';
       return 'Something is tucked in there.';
     case 'open':
+      if (outcome === 'locked' && objectById(room, action.objectId)?.kind === 'basin') return 'You roll up a sleeve, but the water is far too deep and murky. Something glints at the bottom.';
       if (outcome === 'locked') return `The ${name(action.objectId)} won't open.`;
       if (outcome === 'nothing') return null;
       return revealed.length ? null : `The ${name(action.objectId)} is empty.`;
@@ -182,6 +191,11 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       if (outcome !== 'ok') return null;
       if (state.escaped) return 'The last lock gives. The door swings open.';
       const guard = lock?.guard.type === 'container' ? objectById(room, lock.guard.objectId) : undefined;
+      if (lock?.kind === 'item' && lock.fixture === 'fuse') {
+        const g = lock.guard;
+        const where = g.type === 'remote' && g.areaId ? room.areas.find((a) => a.id === g.areaId)?.name.toLowerCase() : null;
+        return `The fuse clicks into its holder and the lever stays up. A lamp on the box glows${where ? `, and the lights come on in the ${where}` : ''}.`;
+      }
       if (lock?.kind === 'item' && lock.fixture === 'gears') {
         return state.openedLocks.includes(lock.id) ? 'The last gear meshes. The whole train turns, and the little drawer springs open.' : `The ${item?.name ?? 'gear'} fits onto a peg. Nothing turns yet.`;
       }
@@ -201,6 +215,12 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       if (outcome === 'wrong') return "The lock doesn't give. Wrong combination.";
       if (outcome !== 'ok') return null;
       if (state.escaped) return 'The last lock gives. The door swings open.';
+      const code = room.locks.find((l) => l.id === action.lockId);
+      if (code?.kind === 'code' && code.scheme.type === 'valves') {
+        const basin = code.guard.type === 'remote' && code.guard.objectId ? objectById(room, code.guard.objectId) : undefined;
+        const where = basin ? room.areas.find((a) => a.id === basin.areaId)?.name.toLowerCase() : null;
+        return `Water rushes through the pipe, valve after valve, and away down the drain.${where ? ` Somewhere in the ${where}, a basin gurgles as it drains.` : ''}`;
+      }
       return lockIsExit(action.lockId) ? `A lock clicks open. ${exitProgress(room, state)}` : 'It clicks open.';
     }
     case 'move':
@@ -273,7 +293,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
       return enterRoom(state, state.runSeed, state.roomNumber + 1, state.recentRooms);
     case 'jump': {
       const s = enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf }, action.runSeed, action.roomNumber, []);
-      const papers = action.carry ? (s.room?.clues ?? []).filter((c) => ['photo', 'map', 'tile', 'slide'].includes(c.kind)).map((c) => c.id) : [];
+      const papers = action.carry ? (s.room?.clues ?? []).filter((c) => ['photo', 'map', 'tile', 'slide', 'pipes'].includes(c.kind)).map((c) => c.id) : [];
       if (s.roomState && papers.length) s.roomState = { ...s.roomState, pickedUp: papers, knownClues: [...s.roomState.knownClues, ...papers] };
       const area = s.room?.areas.find((a) => a.id === action.areaId);
       if (!area || !s.room || !s.roomState) return s;
@@ -286,6 +306,8 @@ export function reduce(state: GameState, action: GameAction): GameState {
       return { ...state, roomElapsedMs: state.roomElapsedMs + action.ms };
     case 'settings':
       return { ...state, settings: { ...state.settings, ...action.settings } };
+    case 'say':
+      return { ...state, ui: { ...state.ui, message: action.text, messageSeq: state.ui.messageSeq + 1, lastOutcome: null } };
   }
 }
 

@@ -7,7 +7,8 @@
 // v9 added floors, footprints, gears, rugs, torn photos, paintings of rooms
 // and the house plan, and dropped matching key shapes; v10 added the
 // dumbwaiter; v11 let each kind of lock take more than one kind of clue, and
-// one clue serve two locks.
+// one clue serve two locks; v12 added the house's own systems: a fuse box that
+// lights a dark room, and valves that drain a basin.
 
 export type MechanicId =
   | 'count-code'
@@ -20,6 +21,9 @@ export type MechanicId =
   | 'picture-code'
   | 'clock-code'
   | 'trail-code'
+  | 'pipe-code'
+  | 'pipe-plan'
+  | 'power-lock'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
@@ -43,6 +47,9 @@ export type LockMechanic =
   | 'scene-clock'
   | 'trail-code'
   | 'route-code'
+  | 'pipe-code'
+  | 'pipe-plan'
+  | 'power-lock'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
@@ -69,6 +76,10 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'shelf-code', introducedIn: 11, minRoom: 1, weight: 10, cost: 3 },
   { id: 'scene-clock', introducedIn: 11, minRoom: 1, weight: 9, cost: 4 },
   { id: 'route-code', introducedIn: 11, minRoom: 1, weight: 9, cost: 4 },
+  // The house's systems are placed by the generator itself, never picked for a lock.
+  { id: 'pipe-code', introducedIn: 12, minRoom: 1, weight: 0, cost: 5 },
+  { id: 'pipe-plan', introducedIn: 12, minRoom: 1, weight: 0, cost: 5 },
+  { id: 'power-lock', introducedIn: 12, minRoom: 1, weight: 0, cost: 4 },
   { id: 'key-lock', introducedIn: 1, minRoom: 1, weight: 9, cost: 1 },
   { id: 'tool-lock', introducedIn: 3, minRoom: 1, weight: 8, cost: 1 },
   { id: 'gear-lock', introducedIn: 9, minRoom: 1, weight: 14, cost: 4 },

@@ -7,7 +7,7 @@ import { COLORS, MOTIFS } from '../core/markers';
 // 2. Uniqueness check: every code has exactly one reading, every key fits
 //    exactly one lock.
 
-import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, itemsFor, lockIsHere, partKey, type PlayAction } from '../core/play';
+import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, isDark, itemsFor, lockIsHere, partKey, type PlayAction } from '../core/play';
 import type { AreaId, CodeLock, Lock, Room, RoomObject, RoomState } from '../core/types';
 import { mechanicCost } from '../mechanics';
 
@@ -42,8 +42,9 @@ function slideMarks(room: Room, state: RoomState) {
 
 /** Which lock a puzzle is worked on: two puzzles may share clues, never a kind of lock. */
 export function lockFamily(lock: Lock): string {
-  if (lock.kind === 'item') return lock.fixture === 'gears' ? 'gears' : 'item';
+  if (lock.kind === 'item') return lock.fixture === 'gears' ? 'gears' : lock.fixture === 'fuse' ? 'fuse' : 'item';
   const t = lock.scheme.type;
+  if (t === 'valves') return 'valves';
   if (t === 'count' || t === 'tiles') return 'dials';
   if (t === 'trail' || t === 'route') return 'arrows';
   if (t === 'shelf' || t === 'slidecolor') return 'colorwheels';
@@ -92,6 +93,13 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     if (!o?.trail || !state.visitedAreas.includes(o.areaId)) return null;
     return o.trail.join('');
   }
+  if (s.type === 'valves') {
+    // Along the pipe on the panel, or on the drawing of the boxed-in pipes.
+    const panel = room.objects.find((x) => x.id === s.panelId);
+    if (!panel?.valves) return null;
+    if (panel.boxed ? !s.diagramId || !state.knownClues.includes(s.diagramId) : !state.visitedAreas.includes(panel.areaId)) return null;
+    return panel.valves.map((v) => String(colorIndex(v.color))).join('');
+  }
   if (s.type === 'picture' && s.rings) {
     // Two glass slides laid together: each ring holds a picture.
     const marks = slideMarks(room, state);
@@ -123,7 +131,7 @@ export function uniquenessProblems(room: Room): string[] {
   const codeLocks = room.locks.filter((l): l is CodeLock => l.kind === 'code');
   const countAreas = codeLocks.flatMap((l) => (l.scheme.type === 'count' ? [l.scheme.areaId] : []));
   if (countAreas.length > 1) problems.push('more than one count puzzle in the room');
-  for (const f of ['dials', 'arrows', 'colorwheels', 'wheels', 'clock']) if (codeLocks.filter((l) => lockFamily(l) === f).length > 1) problems.push(`more than one ${f} lock`);
+  for (const f of ['dials', 'arrows', 'colorwheels', 'wheels', 'clock', 'valves']) if (codeLocks.filter((l) => lockFamily(l) === f).length > 1) problems.push(`more than one ${f} lock`);
   for (const lock of codeLocks) {
     const s = lock.scheme;
     if (s.type === 'tiles') {
@@ -144,6 +152,19 @@ export function uniquenessProblems(room: Room): string[] {
     }
   }
   if (room.locks.filter((l) => l.kind === 'item' && l.fixture === 'gears').length > 1) problems.push('more than one gear train');
+  if (room.locks.filter((l) => l.kind === 'item' && l.fixture === 'fuse').length > 1) problems.push('more than one fuse box');
+  for (const o of room.objects) {
+    if (!o.valves) continue;
+    // Read left to right (or right to left) the valves would give the order away without the pipe.
+    const byX = [...o.valves].sort((a, b) => a.x - b.x || a.y - b.y).map((v) => v.color).join();
+    if (byX === o.valves.map((v) => v.color).join() || byX === [...o.valves].reverse().map((v) => v.color).join()) problems.push(`panel ${o.id}: the valves run in reading order`);
+    if (new Set(o.valves.map((v) => v.color)).size !== o.valves.length) problems.push(`panel ${o.id}: two valves of one color`);
+  }
+  for (const l of room.locks) {
+    if (l.guard.type !== 'remote') continue;
+    const g = l.guard;
+    if (g.areaId && room.objects.find((o) => o.id === g.panelId)?.areaId === g.areaId) problems.push(`lock ${l.id}: the fuse box is in the dark room`);
+  }
   if (room.objects.filter((o) => o.kind === 'clock').length > codeLocks.filter((l) => l.scheme.type === 'clock').length) problems.push('a clock that is not a puzzle');
   const motifsUsed = codeLocks.flatMap((l) => (l.scheme.type === 'picture' && !l.scheme.rings ? l.scheme.motifs : []));
   if (new Set(motifsUsed).size !== motifsUsed.length) problems.push('two picture codes share a picture');
@@ -271,6 +292,8 @@ export function solve(room: Room, from?: RoomState): SolveReport {
     const dist = distances(room, state);
     const areas = [...room.areas].sort((x, y) => (dist.get(x.id) ?? 99) - (dist.get(y.id) ?? 99) || x.floor - y.floor || x.column - y.column);
     for (const area of areas) {
+      // A dark room is no use until its lights are back on.
+      if (isDark(room, state, area.id)) continue;
       const path = pathTo(room, state, area.id);
       if (!path) continue;
       const before = state;
@@ -380,7 +403,8 @@ function without(room: Room, lock: Lock): Room {
  */
 export function lockedDoorProblems(room: Room): string[] {
   for (const lock of room.locks) {
-    if (lock.guard.type !== 'connector') continue;
+    // Doors and hatches, and the lights in a dark room.
+    if (lock.guard.type !== 'connector' && !(lock.guard.type === 'remote' && lock.guard.areaId)) continue;
     if (solve(without(room, lock)).solved) return [`lock ${lock.id} guards nothing she needs`];
   }
   return [];

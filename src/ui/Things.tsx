@@ -4,6 +4,7 @@
 import { colorDef } from '../core/markers';
 import type { Clue, ItemDef, SlideMark } from '../core/types';
 import { EmblemShape, GearShape, HandleArt, MotifIcon, Pips } from './Locks';
+import { FuseShape } from './Systems';
 
 const rim = '#4A3410';
 
@@ -35,6 +36,7 @@ export function ItemArt({ item, x, y, s = 1 }: { item: ItemDef; x: number; y: nu
       </g>
     );
   }
+  if (item.kind === 'fuse') return <FuseShape x={x} y={y} s={1.2 * s} angle={-12} />;
   if (item.kind === 'ladder') {
     // A folding ladder, folded flat: two rails and their rungs.
     return (
@@ -151,6 +153,16 @@ export function NoteArt({ clue, x, y, s = 1 }: { clue: Clue; x: number; y: numbe
         {[[-26, -16], [-8, -16], [-26, 4], [8, 4]].map(([rx = 0, ry = 0], i) => (
           <rect key={i} x={rx} y={ry} width="16" height="12" fill="none" stroke="#3A5A7A" stroke-width="1.6" />
         ))}
+      </g>
+    );
+  }
+  if (clue.kind === 'pipes') {
+    // A folded sheet with a wiggly line of pipe and a few little circles on it.
+    return (
+      <g transform={`translate(${x} ${y}) scale(${s}) rotate(3)`} aria-hidden="true">
+        <rect x="-32" y="-24" width="64" height="48" fill="#EFE6CC" stroke="#9C8A62" stroke-width="2" />
+        <path d="M-24 -20 V-8 C-10 -16 4 10 12 2 S22 14 24 20" fill="none" stroke="#2B3A4C" stroke-width="2.5" />
+        {[[-12, -8], [6, 4], [18, 12]].map(([cx = 0, cy = 0]) => <circle key={cx} cx={cx} cy={cy} r="4.5" fill="#EFE6CC" stroke="#2B3A4C" stroke-width="2" />)}
       </g>
     );
   }

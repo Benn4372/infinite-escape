@@ -56,10 +56,10 @@ describe('generator', () => {
   it('follows the difficulty table for areas', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const sizes = [generateRoom(seed, 2), generateRoom(seed, 7), generateRoom(seed, 40)].map((r) => (r.fallback ? -1 : r.areas.length));
-      expect(sizes[0]).toBeGreaterThanOrEqual(5);
-      expect(sizes[0]).toBeLessThanOrEqual(6);
-      expect(sizes[1]).toBeGreaterThanOrEqual(6);
-      expect(sizes[2]).toBeGreaterThanOrEqual(7);
+      expect(sizes[0]).toBeGreaterThanOrEqual(6);
+      expect(sizes[0]).toBeLessThanOrEqual(7);
+      expect(sizes[1]).toBeGreaterThanOrEqual(7);
+      expect(sizes[2]).toBeGreaterThanOrEqual(8);
     }
   });
 

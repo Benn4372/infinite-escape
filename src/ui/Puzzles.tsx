@@ -4,11 +4,14 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { COLORS, colorDef, MOTIFS } from '../core/markers';
-import type { CodeLock } from '../core/types';
+import type { CodeLock, Room } from '../core/types';
 import { MotifIcon, Pips } from './Locks';
+import { ValveBoardArt } from './Systems';
 
 interface PanelProps {
   lock: CodeLock;
+  /** The room, for locks drawn from what is around them (a valve board's pipe). */
+  room?: Room;
   onSolved: (code: string) => void;
   onClose: () => void;
 }
@@ -293,8 +296,43 @@ function ColorWheelPanel({ lock, onSolved }: PanelProps) {
   );
 }
 
+/**
+ * The valve board itself, up close. Each valve turns once; when every one has
+ * been turned the water either runs right through and drains away, or stops
+ * with a gurgle and the valves spin back.
+ */
+function ValvePanel({ lock, room, onSolved }: PanelProps) {
+  const s = lock.scheme.type === 'valves' ? lock.scheme : null;
+  const board = room?.objects.find((o) => o.id === s?.panelId);
+  const valves = board?.valves ?? [];
+  const [seq, setSeq] = useState<number[]>([]);
+  const [miss, setMiss] = useState(0);
+  useEffect(() => {
+    if (seq.length < valves.length || !valves.length) return;
+    const code = seq.map((i) => String(COLORS.findIndex((c) => c.name === valves[i]?.color))).join('');
+    if (code === lock.code) {
+      onSolved(code);
+      return;
+    }
+    const t = setTimeout(() => {
+      setSeq([]);
+      setMiss((m) => m + 1);
+    }, 700);
+    return () => clearTimeout(t);
+  }, [seq]);
+  const turn = (i: number) => setSeq((q) => (q.includes(i) || q.length >= valves.length ? q : [...q, i]));
+  return (
+    <svg class="puzzle-svg" viewBox="0 0 460 500" role="group" aria-label={`A board with ${valves.length} valves on a pipe${board?.boxed ? ', the pipe boxed in' : ''}`}>
+      <g key={miss} class={miss ? 'arrow-miss' : undefined}>
+        <ValveBoardArt b={{ x: 40, y: 70, w: 380, h: 380 }} valves={valves} boxed={board?.boxed} turned={valves.map((_, i) => seq.includes(i))} onValve={turn} />
+      </g>
+    </svg>
+  );
+}
+
 export function PuzzlePanel(props: PanelProps) {
   const t = props.lock.scheme.type;
+  if (t === 'valves') return <ValvePanel {...props} />;
   if (t === 'count' || t === 'tiles') return <DialPanel {...props} />;
   if (t === 'clock') return <ClockPanel {...props} />;
   if (t === 'trail' || t === 'route') return <ArrowPanel {...props} />;

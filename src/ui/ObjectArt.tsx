@@ -9,6 +9,7 @@ import { colorDef } from '../core/markers';
 import type { Dir, Emblem, Motif, ObjectKind, Scene } from '../core/types';
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
 import { ArrowLock, ClockLock, ColorWheelLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
+import { BasinArt, bowlOf, FuseBoxArt, fuseSlot, ValveBoardArt, type Valve } from './Systems';
 import { FLOOR_Y, LAB } from './theme';
 
 export { Keyhole, Padlock };
@@ -43,6 +44,9 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   'wall-panel': { w: 111, h: 140, wall: true },
   dumbwaiter: { w: 170, h: 170, wall: true },
   'gear-box': { w: 160, h: 170, wall: true },
+  'fuse-box': { w: 130, h: 170, wall: true },
+  'valve-panel': { w: 176, h: 180, wall: true },
+  basin: { w: 200, h: 130, wall: false },
   rug: { w: 300, h: 100, wall: false, ground: true },
   footprints: { w: 350, h: 128, wall: false, ground: true },
   floorboard: { w: 150, h: 30, wall: false, ground: true },
@@ -116,6 +120,7 @@ function gearDoor(b: Box): Box {
 export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
   if (kind === 'dumbwaiter') return hatchOf(box);
   if (kind === 'gear-box') return gearDoor(box);
+  if (kind === 'basin') return bowlOf(box);
   const piece = pieceFor(kind, variant);
   const d = piece?.door;
   const b = piece ? fitRect(piece, box) : box;
@@ -125,6 +130,8 @@ export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
 /** Where a lock fixture sits, in a given box. */
 export function lockPoint(kind: ObjectKind, box: Box, variant = 0): { x: number; y: number } {
   if (kind === 'gear-box') return { x: box.x + box.w / 2, y: box.y + box.h * 0.36 };
+  if (kind === 'fuse-box') return fuseSlot(box);
+  if (kind === 'valve-panel') return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
   const piece = pieceFor(kind, variant);
   const l = piece?.lock;
   const b = piece ? fitRect(piece, box) : box;
@@ -243,7 +250,7 @@ function Daylight({ r }: { r: Box }) {
   );
 }
 
-export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'colorwheels' | 'arrows' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears';
+export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'colorwheels' | 'arrows' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears' | 'fuse' | 'valves';
 
 export interface ArtProps {
   kind: ObjectKind;
@@ -281,6 +288,9 @@ export interface ArtProps {
   trail?: Dir[];
   /** Gear boxes: each peg, the gear that goes on it, and whether it is on. */
   gears?: { name: string; fitted: boolean }[];
+  /** Valve boards: the valves in the pipe's order, and whether the pipe is boxed in. */
+  valves?: Valve[];
+  boxed?: boolean;
   /** What has only just happened, so it moves into place instead of appearing. */
   fresh?: { open?: boolean; moved?: boolean; parts?: boolean[] };
 }
@@ -779,6 +789,9 @@ function Floorboard({ b, moved, fresh }: { b: Box; moved?: boolean; fresh?: bool
 
 function FlatArt(props: ArtProps) {
   const { kind, box: b, motif, tilt, moved, time, clockStyle, scene } = props;
+  if (kind === 'fuse-box') return <FuseBoxArt b={b} on={props.open} fresh={props.fresh?.open} />;
+  if (kind === 'valve-panel') return <ValveBoardArt b={b} valves={props.valves ?? []} boxed={props.boxed} turned={(props.valves ?? []).map(() => props.open)} />;
+  if (kind === 'basin') return <BasinArt b={b} drained={props.open} fresh={props.fresh?.open} />;
   if (kind === 'gear-box') return <GearBox b={b} open={props.open} gears={props.gears} fresh={props.fresh?.open} />;
   if (kind === 'rug') return <Rug b={b} variant={props.variant} tilt={tilt} moved={moved} fresh={props.fresh?.moved} />;
   if (kind === 'footprints') return <Footprints b={b} trail={props.trail} />;

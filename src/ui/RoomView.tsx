@@ -1,6 +1,6 @@
 import { useRef } from 'preact/hooks';
-import { partKey } from '../core/play';
-import type { GameAction } from '../core/state';
+import { isDark, partKey } from '../core/play';
+import { DARK_TEXT, type GameAction } from '../core/state';
 import type { Lock, Room, RoomObject, RoomState } from '../core/types';
 import { lockSpot, UnlockEffect, useCamera } from './motion';
 import { artStateFor } from './artState';
@@ -112,6 +112,9 @@ export function RoomView({ room, rs, dispatch, arrivedFrom, camera, focusLayers,
   // Looking closer, the room is only scenery: the close-up's targets take the clicks.
   const scenery = focused ? { 'pointer-events': 'none' as const } : {};
   const tab = focused ? -1 : 0;
+  // With the power off, a dark room shows only shapes near the way back out, and nothing can be looked at.
+  const dark = isDark(room, rs, area.id);
+  const doorway = passages[0]?.box;
 
   return (
     <svg ref={svg} class={`stage ${anim} ${shake}`} key={area.id} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label={`Room ${room.roomNumber}`}>
@@ -147,7 +150,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom, camera, focusLayers,
             role="button"
             aria-label={o.name}
             {...scenery}
-            {...activate(() => dispatch({ type: 'inspect', overlay: { kind: 'object', objectId: o.id } }))}
+            {...activate(() => (dark ? dispatch({ type: 'say', text: DARK_TEXT }) : dispatch({ type: 'inspect', overlay: { kind: 'object', objectId: o.id } })))}
           >
             <FocusRing b={b} />
             <ObjectArt
@@ -177,6 +180,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom, camera, focusLayers,
           </g>
         );
       })}
+      {dark && <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="url(#no-light)" pointer-events="none" />}
       {unlocking.map((l) => {
         const at = lockSpot(room, rs, area.id, l);
         return at ? <UnlockEffect key={l.id} lock={l} {...at} /> : null;
@@ -191,6 +195,11 @@ export function RoomView({ room, rs, dispatch, arrivedFrom, camera, focusLayers,
       {/* Below ground it is dim, lit from the trapdoor above. */}
       {area.floor < 0 && <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="url(#cellar-dark)" pointer-events="none" />}
       <defs>
+        <radialGradient id="no-light" gradientUnits="userSpaceOnUse" cx={doorway ? doorway.x + doorway.w / 2 : STAGE_W / 2} cy={doorway ? doorway.y + doorway.h / 2 : STAGE_H / 2} r="700">
+          <stop offset="0" stop-color="#05070A" stop-opacity="0.45" />
+          <stop offset="0.3" stop-color="#05070A" stop-opacity="0.88" />
+          <stop offset="1" stop-color="#05070A" stop-opacity="0.97" />
+        </radialGradient>
         <radialGradient id="cellar-dark" cx="0.3" cy="0.1" r="1.1">
           <stop offset="0" stop-color="#000" stop-opacity="0.15" />
           <stop offset="1" stop-color="#000" stop-opacity="0.6" />

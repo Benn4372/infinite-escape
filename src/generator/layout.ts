@@ -9,7 +9,7 @@ export const SLOTS_PER_AREA = 7;
 
 export type Layer = 'wall' | 'floor' | 'ground';
 
-export const WALL_KINDS_ALL: ObjectKind[] = ['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel', 'dumbwaiter', 'gear-box'];
+export const WALL_KINDS_ALL: ObjectKind[] = ['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel', 'dumbwaiter', 'gear-box', 'fuse-box', 'valve-panel'];
 export const GROUND_KINDS: ObjectKind[] = ['rug', 'footprints', 'floorboard'];
 const TALL: ObjectKind[] = ['locker', 'bookshelf', 'specimen-tank', 'exit-door'];
 

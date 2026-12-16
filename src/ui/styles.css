@@ -1165,3 +1165,42 @@ button.tile-restart:hover:not(:disabled) {
 .reduced-motion .arrow-miss {
   animation: none;
 }
+
+/* Something at the bottom of the murky basin catches the light now and then. */
+.glint {
+  animation: glint 2.6s ease-in-out infinite;
+}
+
+@keyframes glint {
+  0%,
+  60%,
+  100% {
+    opacity: 0.15;
+  }
+  75% {
+    opacity: 1;
+  }
+}
+
+/* The basin drains: the empty bowl shows through as the water sinks away. */
+.basin-drain {
+  animation: basin-drain 1500ms ease-in;
+}
+
+@keyframes basin-drain {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glint,
+  .basin-drain {
+    animation: none;
+  }
+}
+
+.reduced-motion .glint,
+.reduced-motion .basin-drain {
+  animation: none;
+}

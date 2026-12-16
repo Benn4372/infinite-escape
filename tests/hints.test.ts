@@ -56,7 +56,7 @@ describe('hints', () => {
           const h = hintFor(room, rs);
           const lock = room.locks.find((l) => l.id === a.lockId);
           if (h && lock?.kind === 'code' && h.key === JSON.stringify(a)) {
-            expect(h.steps[2]).toMatch(/Turn the dials|Turn the color wheels|Roll the wheels|Press|Set the hands/);
+            expect(h.steps[2]).toMatch(/Turn the dials|Turn the color wheels|Roll the wheels|Press|Set the hands|Turn the \w+ valve, then/);
             checked++;
           }
         }

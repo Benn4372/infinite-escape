@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Clue, ItemDef, Room, RoomState } from '../core/types';
 import { MapView, PhotoView } from './Papers';
+import { PipesDrawing } from './Systems';
 import { ItemArt, NoteArt, PhotoScrap, SlideArt } from './Things';
 
 type PhotoClue = Extract<Clue, { kind: 'photo' }>;
@@ -46,6 +47,7 @@ function labelOf(h: Held): string {
   if (c.kind === 'slide') return c.layer === 'pictures' ? 'A glass slide etched with small pictures' : 'A glass slide etched with colored rings';
   if (c.kind === 'card') return `A picture card: a ${c.motif}, numbered ${c.digit}`;
   if (c.kind === 'map') return `A folded plan of the house${c.route ? ', with a dotted route drawn on it' : ''}${c.areaId ? `${c.route ? ' and' : ','} an X marked on it` : ''}`;
+  if (c.kind === 'pipes') return 'A drawing of pipes: water from a basin runs through colored valves, one after another, to a drain';
   if (c.kind === 'tile') return `A small ${c.color} tile with ${c.pips} dot${c.pips === 1 ? '' : 's'}`;
   return c.kind === 'herring' ? `A scrap of paper: ${c.text}` : 'A note';
 }
@@ -66,6 +68,11 @@ function Art({ h, room, large = false }: { h: Held; room: Room; large?: boolean 
     );
   }
   if (h.kind === 'clue' && h.clue.kind === 'map' && large) return <MapView room={room} clue={h.clue} x={-56} y={-39} w={112} />;
+  if (h.kind === 'clue' && h.clue.kind === 'pipes' && large) {
+    const panelId = h.clue.panelId;
+    const board = room.objects.find((o) => o.id === panelId);
+    return <PipesDrawing valves={board?.valves ?? []} x={-56} y={-42} w={112} />;
+  }
   if (h.kind === 'pair' && h.a.kind === 'slide' && h.b.kind === 'slide') {
     return (
       <>

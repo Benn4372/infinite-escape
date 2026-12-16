@@ -45,6 +45,9 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
   rug: 'A worn rug on the floorboards.',
   footprints: 'The dust on the floor here has not been swept for years. Someone has walked through it.',
   floorboard: 'Old floorboards, worn smooth.',
+  'fuse-box': 'A steel fuse box, its little door hanging open. One of the three fuse holders is empty, and the lever hangs down.',
+  'valve-panel': 'A board on the wall with a pipe winding across it. There is a valve on the pipe at every turn.',
+  basin: 'A stone basin full of murky green water. Something glints at the bottom, too deep to reach.',
 };
 
 /** Heavy furniture can be pushed; only pieces with drag marks actually move. */
@@ -84,6 +87,8 @@ function lockHint(fixture: Fixture, on: ObjectKind | undefined): string {
       return 'A hatch in the ceiling, far out of reach.';
     case 'gears':
       return 'The gears stand still. Some of the pegs are empty.';
+    case 'fuse':
+      return 'One fuse holder is empty. You push the lever up and it drops straight back down.';
     case 'socket':
       return on === 'dumbwaiter' ? 'A winch with a bare spindle. Its rope runs down the shaft.' : 'The latch has no handle. A bare spindle sticks out where one should turn it.';
   }
@@ -281,7 +286,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
     if (o.container && !art.open) {
       const lock = locks[0];
       layers.push(
-        <g key="open" {...hot(`Open the ${o.name}`, () => (lock && !rs.openedLocks.includes(lock.id) ? useLock(lock) : play({ type: 'open', objectId: o.id })))}>
+        <g key="open" {...hot(o.kind === 'basin' ? 'Reach into the basin' : `Open the ${o.name}`, () => (lock && !rs.openedLocks.includes(lock.id) ? useLock(lock) : play({ type: 'open', objectId: o.id })))}>
           <rect x={pr.x} y={pr.y} width={pr.w} height={pr.h} fill="transparent" />
         </g>,
       );
@@ -355,11 +360,26 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
       const item = room.items.find((i) => i.id === sp.id);
       const clue = room.clues.find((c) => c.id === sp.id);
       layers.push(
-        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : clue?.kind === 'photo' ? 'Take the torn photo' : clue?.kind === 'map' ? 'Take the folded paper' : clue?.kind === 'tile' ? 'Take the tile' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
+        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : clue?.kind === 'photo' ? 'Take the torn photo' : clue?.kind === 'map' ? 'Take the folded paper' : clue?.kind === 'tile' ? 'Take the tile' : clue?.kind === 'pipes' ? 'Take the drawing' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
           <rect x={sp.x - 70 * u} y={sp.y - 45 * u} width={140 * u} height={90 * u} fill="transparent" />
         </g>,
       );
     }
+    // A fuse box or valve board: the whole thing is the lock.
+    if ((o.kind === 'fuse-box' || o.kind === 'valve-panel') && locks[0] && !rs.openedLocks.includes(locks[0].id)) {
+      const lock = locks[0];
+      layers.push(
+        <g key="panel" {...hot(o.kind === 'fuse-box' ? 'Fuse holder' : 'Valves', () => useLock(lock))}>
+          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="transparent" />
+        </g>,
+      );
+    }
+    if (o.kind === 'fuse-box' && art.open) caption = 'The fuse box hums quietly. All three fuses are in, the lever is up and a little lamp glows.';
+    if (o.kind === 'valve-panel') {
+      if (o.boxed) caption = 'A board on the wall with colored valves sticking out of wooden casing. The pipes behind are boxed in.';
+      if (art.open) caption = 'Every valve has been turned. Somewhere, water has drained away.';
+    }
+    if (o.kind === 'basin' && art.open) caption = 'The basin has drained. Only a green ring shows where the water stood.';
     if (o.kind === 'painting' && o.tilt && !moved) caption = 'A small framed painting. It hangs a little crooked.';
     if (o.kind === 'painting' && o.scene) caption = 'An oil painting of a room in this house.';
     // The bottom of a dumbwaiter's shaft: the car can be seen, not reached.
@@ -382,7 +402,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
     <>
       {keypadLock && (
         <div class="lock-zoom" onClick={(e) => e.target === e.currentTarget && back()}>
-          <PuzzlePanel key={keypadLock.id} lock={keypadLock} onSolved={(code) => play({ type: 'enter-code', lockId: keypadLock.id, code })} onClose={back} />
+          <PuzzlePanel key={keypadLock.id} room={room} lock={keypadLock} onSolved={(code) => play({ type: 'enter-code', lockId: keypadLock.id, code })} onClose={back} />
         </div>
       )}
       <button class="closeup-back" aria-label={keypadLock ? 'Step back from the lock' : `Step back from the ${title.toLowerCase()}`} onClick={back}>

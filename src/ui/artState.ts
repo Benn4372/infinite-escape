@@ -13,7 +13,7 @@ export function keypadMarks(lock: Lock): KeypadMark[] {
   // Color wheels: plain, or each with a small picture above it.
   if (s.type === 'shelf') return s.colors.map(() => null);
   if (s.type === 'slidecolor') return s.motifs.map((motif) => ({ motif }));
-  if (s.type === 'trail' || s.type === 'route') return [];
+  if (s.type === 'trail' || s.type === 'route' || s.type === 'valves') return [];
   if (s.type === 'picture') return s.rings ? s.rings.map((color) => ({ color })) : s.motifs.map((motif) => ({ motif }));
   return [{ clock: true }];
 }
@@ -30,6 +30,7 @@ export function lookOf(lock: Lock): FixtureLook {
   const t = lock.scheme.type;
   if (t === 'count' || t === 'tiles') return 'dials';
   if (t === 'trail' || t === 'route') return 'arrows';
+  if (t === 'valves') return 'valves';
   if (t === 'shelf' || t === 'slidecolor') return 'colorwheels';
   return t === 'clock' ? 'clockface' : 'wheels';
 }
@@ -52,11 +53,15 @@ function liftIsDown(room: Room, rs: RoomState, liftId: string): boolean {
 export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtProps, 'kind' | 'box'> {
   const locks = locksOn(room, o);
   const first = locks.at(0);
-  const open = o.kind === 'exit-door' ? rs.escaped : rs.openedContainers.includes(o.id);
+  // A fuse box or valve board is "open" once its lock has been worked.
+  const panel = first?.guard.type === 'remote';
+  const open = o.kind === 'exit-door' ? rs.escaped : panel && first ? rs.openedLocks.includes(first.id) : rs.openedContainers.includes(o.id);
   const timeClue = o.kind === 'clock' ? o.surface.map((id) => room.clues.find((c) => c.id === id)).find((c) => c?.kind === 'time') : undefined;
   return {
     open,
     lock: o.kind === 'exit-door' || !first ? null : lookOf(first),
+    valves: o.valves,
+    boxed: o.boxed,
     emblem: first?.kind === 'item' ? first.emblem : undefined,
     marks: first ? keypadMarks(first) : undefined,
     variant: variantFor(room, o),

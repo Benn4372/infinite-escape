@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, initialState, lockSides } from '../src/core/play';
+import { applyAction, initialState, isDark, lockSides } from '../src/core/play';
 import type { RoomState } from '../src/core/types';
 import type { CodeLock, Room } from '../src/core/types';
 import { generateRoom } from '../src/generator/generate';
@@ -99,7 +99,9 @@ describe('puzzles that use the house', () => {
       expect(gears.length).toBeGreaterThanOrEqual(2);
       const box = room.objects.find((o) => o.id === (lock.guard as { objectId: string }).objectId);
       if (!box) throw new Error('no gear box');
-      let rs = { ...initialState(room), currentArea: box.areaId, inventory: [...gears] };
+      // With the lights on everywhere, in case the gear box is in the dark room.
+      const lights = room.locks.filter((l) => l.guard.type === 'remote' && l.guard.areaId).map((l) => l.id);
+      let rs = { ...initialState(room), currentArea: box.areaId, inventory: [...gears], openedLocks: lights };
       gears.forEach((id, i) => {
         rs = applyAction(room, rs, { type: 'use-item', lockId: lock.id, itemId: id }).state;
         expect(rs.openedLocks.includes(lock.id)).toBe(i === gears.length - 1);
@@ -248,5 +250,82 @@ describe('one kind of lock, several kinds of clue; one clue, several locks', () 
     expect(slides).toBeGreaterThan(5);
     expect(painting).toBeGreaterThan(5);
     expect(plan).toBeGreaterThan(5);
+  });
+});
+
+describe("the house's own systems", () => {
+  const darkRooms = rooms.filter((r) => r.locks.some((l) => l.guard.type === 'remote' && l.guard.areaId));
+  const valveRooms = rooms.filter((r) => r.locks.some((l) => l.kind === 'code' && l.scheme.type === 'valves'));
+
+  it('turns up often, in both kinds', () => {
+    expect(darkRooms.length / rooms.length).toBeGreaterThan(0.4);
+    expect(valveRooms.length / rooms.length).toBeGreaterThan(0.4);
+    const boxed = valveRooms.filter((r) => r.objects.some((o) => o.kind === 'valve-panel' && o.boxed)).length;
+    expect(boxed).toBeGreaterThan(valveRooms.length * 0.25);
+    expect(boxed).toBeLessThan(valveRooms.length * 0.75);
+  });
+
+  it('a dark side room shows nothing until a fuse is fitted in a fuse box somewhere else', () => {
+    for (const room of darkRooms) {
+      const lock = room.locks.find((l) => l.guard.type === 'remote' && l.guard.areaId);
+      if (!lock || lock.guard.type !== 'remote' || !lock.guard.areaId || lock.kind !== 'item') throw new Error('no power lock');
+      const darkId = lock.guard.areaId;
+      const box = room.objects.find((o) => o.id === (lock.guard as { panelId: string }).panelId);
+      expect(box?.kind).toBe('fuse-box');
+      expect(box?.areaId).not.toBe(darkId);
+      expect(lock.fixture).toBe('fuse');
+      expect(room.items.find((i) => i.id === lock.itemId)?.kind).toBe('fuse');
+      // A side room with one way in, never the start or the way out.
+      expect(room.connectors.filter((c) => c.from === darkId || c.to === darkId)).toHaveLength(1);
+      expect(darkId).not.toBe(room.startArea);
+      expect(room.objects.find((o) => o.id === room.exitObjectId)?.areaId).not.toBe(darkId);
+
+      // In the dark: she gets in, but cannot see or touch a thing.
+      const thing = room.objects.find((o) => o.areaId === darkId && o.searchable);
+      const s: RoomState = { ...initialState(room), currentArea: darkId };
+      expect(isDark(room, s, darkId)).toBe(true);
+      if (thing) expect(applyAction(room, s, { type: 'search', objectId: thing.id }).outcome).toBe('dark');
+      // Lit, everything works again.
+      const lit: RoomState = { ...s, openedLocks: [lock.id] };
+      expect(isDark(room, lit, darkId)).toBe(false);
+      if (thing) expect(applyAction(room, lit, { type: 'search', objectId: thing.id }).outcome).not.toBe('dark');
+    }
+  });
+
+  it('valves drain a basin: turned in the order the water runs, along the pipe or on a drawing of it', () => {
+    for (const room of valveRooms) {
+      const lock = room.locks.find((l): l is CodeLock => l.kind === 'code' && l.scheme.type === 'valves');
+      if (!lock || lock.scheme.type !== 'valves' || lock.guard.type !== 'remote') throw new Error('no valve lock');
+      const g = lock.guard;
+      const board = room.objects.find((o) => o.id === g.panelId);
+      const basin = room.objects.find((o) => o.id === g.objectId);
+      expect(board?.kind).toBe('valve-panel');
+      expect(basin?.kind).toBe('basin');
+      if (!board?.valves || !basin) throw new Error('missing pieces');
+      // Never in reading order, so the pipe (or the drawing) has to be followed.
+      const byX = [...board.valves].sort((a, b) => a.x - b.x).map((v) => v.color).join();
+      expect(byX).not.toBe(board.valves.map((v) => v.color).join());
+      expect(byX).not.toBe([...board.valves].reverse().map((v) => v.color).join());
+      expect(lock.code).toBe(board.valves.map((v) => String(COLORS.findIndex((c) => c.name === v.color))).join(''));
+      // A boxed-in board needs its drawing; an open one only needs looking at.
+      const seen: RoomState = { ...initialState(room), visitedAreas: room.areas.map((a) => a.id) };
+      if (board.boxed) {
+        expect(lock.scheme.diagramId).toBeTruthy();
+        expect(deduceCode(room, seen, lock)).toBeNull();
+        expect(deduceCode(room, { ...seen, knownClues: [lock.scheme.diagramId as string] }, lock)).toBe(lock.code);
+      } else {
+        expect(deduceCode(room, seen, lock)).toBe(lock.code);
+      }
+      // The basin cannot be reached into; the valves drain it from where they are.
+      const atBasin: RoomState = { ...initialState(room), currentArea: basin.areaId };
+      expect(applyAction(room, atBasin, { type: 'open', objectId: basin.id }).outcome).toBe(isDark(room, atBasin, basin.areaId) ? 'dark' : 'locked');
+      const atBoard: RoomState = { ...initialState(room), currentArea: board.areaId, openedLocks: room.locks.filter((l) => l.guard.type === 'remote' && l.guard.areaId).map((l) => l.id) };
+      const res = applyAction(room, atBoard, { type: 'enter-code', lockId: lock.id, code: lock.code });
+      expect(res.outcome).toBe('ok');
+      expect(res.state.openedContainers).toContain(basin.id);
+      expect(res.revealed.map((c) => c.id)).toEqual(basin.container?.contents.map((c) => c.id));
+      // Only small things lie at the bottom.
+      for (const c of basin.container?.contents ?? []) expect(['ladder', 'crowbar']).not.toContain(room.items.find((i) => i.id === c.id)?.kind);
+    }
   });
 });
