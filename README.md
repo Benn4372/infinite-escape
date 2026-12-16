@@ -54,18 +54,27 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v9): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v10): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
   out as long corridors, towers, or spread both ways, and from room 2 on some
-  loop back on themselves. Rooms 1-3 have 4-5 areas, rising to 7-8 from room
-  26 (`src/generator/params.ts`). The exit door carries 3-4 locks, and each
+  loop back on themselves. Rooms 1-3 have 5-6 areas and about 10 locks
+  (around 44 actions, half again the hand-made house), rising to 8 areas and
+  about 12 locks from room 26 (`src/generator/params.ts`). The exit door carries 3-4 locks, and each
   heads its own line of clues built by backward chaining, so several lines are
   open at once and converge at (or a few steps before) the door. A trapdoor
   is padlocked from above; a hatch in a ceiling needs the house's one folding
   ladder brought to it. Only doors that are the sole way through get locks,
   and every locked door must have something she needs behind it.
+- Every house belongs to someone, and its name says what its puzzles lean
+  on: The Watchmaker's House always has the clock and the gear box, the
+  Photographer's the torn photo and the painting of a room, the Mapmaker's
+  the house plan and the footprints, the Painter's the picture wheels and the
+  painting of a room, the Apothecary's the bottles and hidden drawers, the
+  Engineer's the dumbwaiter and the gear box. One ground-floor room is the
+  owner's own (Workshop, Darkroom, Map room...). The name shows as she walks
+  in and on the escape screen.
 - Puzzles never state their method, and none has a number pad or arithmetic.
   No room has two puzzles of the same kind. Each lock is a mechanism worked by
   hand (`src/ui/Puzzles.tsx`) that springs open when set right:
@@ -93,6 +102,9 @@ Done:
     they show one room with one thing circled
   - a painting of a room in the house that differs from the real room in one
     thing: a piece of furniture slid aside, or a painting lifted
+  - a dumbwaiter: a key in its car, wound up by a winch whose handle is
+    missing (it is loose on some furniture elsewhere); from the floor below,
+    the key can be seen through the shaft's grille
   - a folded plan of the whole house, every room in place but none named,
     with an X over one loose floorboard
   Every tell hides something, and nothing is hidden without one.
@@ -147,8 +159,7 @@ Done:
   ladder (fixed, or one she brings: a `ladder` lock). The room slides up or
   down when she climbs. A dumbwaiter is a container opened by its winch, with
   the bottom of its shaft (`shaftOf`) showing the car until it is wound up.
-  The generator uses both kinds of hatch; the dumbwaiter is only in the house
-  so far.
+  The generator uses both kinds of hatch and the dumbwaiter.
 - Furniture art from the Glitch set by Tiny Speck (CC0): 18 hand-painted SVGs
   in `public/art/glitch/`, mapped to object kinds in `src/ui/glitchArt.ts`.
   Each piece's drawers, doors and lock spot are defined there once and used by
@@ -169,9 +180,10 @@ Done:
   with wood grain, all textured with SVG noise filters. Each area of a room
   gets its own scheme.
 
-Not yet (later milestones): the dumbwaiter and loose-handle winch in generated
-houses; puzzles themed on each house's name; the house's own systems (fuse box
-and power, valves and water, lights); story mode; the tutorial room; save
+Not yet (later milestones): the house's own systems (fuse box and power,
+valves and water, lights), which with more kinds of puzzle would let houses
+grow to the 20-30 minutes first planned (each puzzle kind appears once a
+house, which caps a house at about 12 locks today); story mode; the tutorial room; save
 codes; sound; offline/Home Screen support; fonts.
 
 ## Run it
@@ -205,9 +217,9 @@ house. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v9): 10,000 rooms, 0 unfair, 0 fallbacks, 1.90 attempts
-per room on average, slowest room 98 ms. Every mechanic appears in at least
-58% of rooms (gear boxes) and up to 94% (footprints).
+Last run (generator v10): 10,000 rooms, 0 unfair, 0 fallbacks, 2.38 attempts
+per room on average, slowest room 124 ms. Every mechanic appears in at least
+51% of rooms (the dumbwaiter) and up to 95% (bottles, footprints).
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.

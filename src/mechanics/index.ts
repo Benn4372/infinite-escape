@@ -5,7 +5,8 @@
 // v2 replaced direct clues with deductions; v3 added tool locks; v7 replaced
 // instruction-giving puzzles with observation (pictures, clock, secret spots);
 // v9 added floors, footprints, gears, rugs, torn photos, paintings of rooms
-// and the house plan, and dropped matching key shapes.
+// and the house plan, and dropped matching key shapes; v10 added the
+// dumbwaiter and house themes.
 
 export type MechanicId =
   | 'count-code'
@@ -21,7 +22,8 @@ export type MechanicId =
   | 'rug-spot'
   | 'photo-spot'
   | 'scene-spot'
-  | 'map-spot';
+  | 'map-spot'
+  | 'lift-spot';
 
 export type LockMechanic = 'count-code' | 'picture-code' | 'clock-code' | 'trail-code' | 'key-lock' | 'tool-lock' | 'gear-lock' | 'ladder-lock';
 
@@ -50,6 +52,7 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'photo-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
   { id: 'scene-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
   { id: 'map-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
+  { id: 'lift-spot', introducedIn: 10, minRoom: 1, weight: 0, cost: 3 },
 ];
 
 export function mechanicsFor(generatorVersion: number, roomNumber: number): MechanicInfo[] {

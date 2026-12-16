@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 9;
+export const GENERATOR_VERSION = 10;
 
 export type AreaId = string;
 export type LockId = string;
@@ -107,7 +107,7 @@ export interface ItemDef {
   /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
-  /** Keys: the shape of the bow, matching the emblem on its lock's plate. */
+  /** Rooms made before generator v9 only: the shape of the bow. Kept so an old saved room still draws. */
   emblem?: Emblem;
 }
 
@@ -251,6 +251,8 @@ export interface Room {
   seed: number;
   attempts: number;
   theme: 'lab';
+  /** Generated houses: whose house it is, e.g. "The Watchmaker's House". Its puzzles lean that way. */
+  title?: string;
   areas: Area[];
   connectors: Connector[];
   objects: RoomObject[];

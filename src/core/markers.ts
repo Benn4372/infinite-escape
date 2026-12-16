@@ -1,4 +1,4 @@
-import type { Emblem, Motif, PropColor } from './types';
+import type { Motif, PropColor } from './types';
 
 // Count puzzles tie keypad slots to colored props. Every color also has its own
 // shape and name, so no clue relies on color alone.
@@ -38,4 +38,3 @@ export const TOOLS = [
 
 export const MOTIFS: Motif[] = ['sun', 'moon', 'boat', 'tree', 'house', 'bird', 'fish', 'flower'];
 
-export const EMBLEMS: Emblem[] = ['star', 'heart', 'diamond', 'ring', 'triangle', 'cross'];

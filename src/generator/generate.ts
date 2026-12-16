@@ -49,6 +49,25 @@ const GROUND_NAMES = ['Parlour', 'Study', 'Hall', 'Library', 'Kitchen', 'Pantry'
 const UPSTAIRS_NAMES = ['Landing', 'Bedroom', 'Nursery', 'Sewing room', 'Bathroom', 'Dressing room'];
 const ATTIC_NAMES = ['Attic', 'Loft', 'Box room', 'Lumber room'];
 const GEAR_NAMES = ['small gear', 'large gear', 'middle gear'];
+
+/**
+ * Whose house it is. The name says what the puzzles lean on: both of a
+ * theme's puzzles are always in the house, and one ground-floor room is the
+ * owner's own (a workshop, a darkroom...).
+ */
+export interface Theme {
+  title: string;
+  signature: MechanicId[];
+  room: string;
+}
+export const THEMES: Theme[] = [
+  { title: "The Watchmaker's House", signature: ['clock-code', 'gear-lock'], room: 'Workshop' },
+  { title: "The Photographer's House", signature: ['photo-spot', 'scene-spot'], room: 'Darkroom' },
+  { title: "The Mapmaker's House", signature: ['map-spot', 'trail-code'], room: 'Map room' },
+  { title: "The Painter's House", signature: ['picture-code', 'scene-spot'], room: 'Studio' },
+  { title: "The Apothecary's House", signature: ['count-code', 'hidden-object'], room: 'Stillroom' },
+  { title: "The Engineer's House", signature: ['lift-spot', 'gear-lock'], room: 'Engine room' },
+];
 const LANDMARKS: ObjectKind[] = ['specimen-tank', 'workbench', 'bookshelf', 'specimen-tank', 'workbench'];
 /** Heavy furniture that can hide something behind it (with drag marks as the tell). */
 const SLIDING_KINDS: ObjectKind[] = ['bookshelf', 'desk', 'cabinet'];
@@ -142,6 +161,11 @@ class Builder {
   clockPlaced = false;
   trailPlaced = false;
   gearPlaced = false;
+  /** The next tool lock uses this tool (the dumbwaiter's winch takes the handle). */
+  nextTool: string | null = null;
+  /** Whose house it is: its puzzles are weighted up. */
+  theme: Theme | null = null;
+  themed = (id: string) => (this.theme?.signature.includes(id as MechanicId) ? (this.mechanicUses.includes(id as MechanicId) ? 1 : 12) : 1);
   ladderPlaced = false;
   /** Hiding places of which a room has at most one: rug, torn photo, painting of a room, house plan. */
   spots = new Set<string>();
@@ -376,7 +400,7 @@ class Builder {
     const allowed = this.lockOptions(guard, lockId);
     const options = mechanicsFor(GENERATOR_VERSION, this.roomNumber).filter((m) => allowed.includes(m.id as LockMechanic));
     if (!options.length) throw new GenFail('no lock types left');
-    return this.rng.weighted(options, (x) => recentPenaltyWeight(x, this.recent)).id as LockMechanic;
+    return this.rng.weighted(options, (x) => recentPenaltyWeight(x, this.recent) * this.themed(x.id)).id as LockMechanic;
   }
 
   randomCode(lo: number, hi: number): string {
@@ -407,7 +431,9 @@ class Builder {
       let fixture: Fixture;
       const hatch = guard.type === 'connector' && this.connectors.find((x) => x.id === guard.connectorId)?.kind === 'hatch';
       if (k === 'tool-lock') {
-        const tool = this.rng.pick(TOOLS.filter((t) => !this.usedTools.includes(t.kind)));
+        const free = TOOLS.filter((t) => !this.usedTools.includes(t.kind));
+        const tool = free.find((t) => t.kind === this.nextTool) ?? this.rng.pick(free);
+        this.nextTool = null;
         this.usedTools.push(tool.kind);
         item = { id: this.id('i'), kind: tool.kind, name: tool.name, lockId: id };
         fixture = tool.fixture;
@@ -550,7 +576,11 @@ class Builder {
     if (budget >= 2) strategies.push('container', 'container', 'container');
     if (budget >= 1) strategies.push('search', 'search', 'join', 'secret', 'secret');
     if (budget >= 1 && !this.spots.has('rug')) strategies.push('rug', 'rug');
-    if (budget >= 2) for (const spot of ['photo', 'scene', 'map']) if (!this.spots.has(spot)) strategies.push(spot, spot);
+    if (budget >= 2) for (const spot of ['photo', 'scene', 'map', 'lift']) if (!this.spots.has(spot)) strategies.push(spot, spot);
+    // The house's own hiding places go in first, while there is room for them.
+    for (const spot of ['photo', 'scene', 'map', 'lift']) {
+      if (!this.spots.has(spot) && this.themed(`${spot}-spot`) > 1 && this.tryStrategy(spot, need)) return;
+    }
     if (need.content.type === 'clue') strategies.push('surface', 'surface');
     strategies.push('drawer', 'join');
     const order = this.rng.shuffle(strategies);
@@ -579,7 +609,7 @@ class Builder {
         // Cross into another line: hide this in a container that line locks.
         const target = this.rng
           .shuffle(this.objectsIn(areaId))
-          .find((o) => o.container?.lockId && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowed(need.forLock, [...gates, o.container.lockId]));
+          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowed(need.forLock, [...gates, o.container.lockId]));
         if (!target?.container?.lockId) continue;
         target.container.contents.push(need.content);
         this.addDeps(need.forLock, [...gates, target.container.lockId]);
@@ -683,6 +713,31 @@ class Builder {
         this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 1;
         this.mechanicsUsed.add('secret-spot');
         this.addDeps(need.forLock, gates);
+        return true;
+      }
+      if (s === 'lift') {
+        // A key in a dumbwaiter: wound up from this floor by its winch, whose
+        // handle is missing; from the floor below the key can be seen in the car.
+        if (this.spots.has('lift') || this.usedTools.includes('handle')) return false;
+        const item = this.items.find((i) => i.id === need.content.id);
+        if (item?.kind !== 'key') return false;
+        const up = this.areas.find((a) => a.id === areaId);
+        const down = this.areas.find((a) => up && a.column === up.column && a.floor === up.floor - 1);
+        if (!up || !down) continue;
+        const below = this.freeSlots(down.id, ['wall']);
+        const slots = this.freeSlots(areaId, ['wall']).filter((x) => below.includes(x));
+        if (!slots.length) continue;
+        const slot = this.rng.pick(slots);
+        const lockId = this.id('l');
+        const lift = this.addObject('dumbwaiter', areaId, slot, { container: { contents: [need.content] } });
+        const shaft = this.addObject('dumbwaiter', down.id, slot, { shaftOf: lift.id });
+        shaft.name = 'bottom of a shaft';
+        this.addDeps(need.forLock, [...gates, lockId]);
+        this.nextTool = 'handle';
+        const lock = this.newLock({ type: 'container', objectId: lift.id }, gates, need.thread, 'tool-lock', lockId);
+        if (lift.container) lift.container.lockId = lock.id;
+        this.spots.add('lift');
+        this.mechanicsUsed.add('lift-spot');
         return true;
       }
       if (s === 'rug') {
@@ -900,7 +955,7 @@ function pickExitArea(b: Builder, rng: Rng): Area {
   return rng.pick(ok.filter((a) => b.depth(a.id) >= far - 1));
 }
 
-function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: RecentRoom[]): Room {
+function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: RecentRoom[], theme: Theme): Room {
   const params = paramsFor(roomNumber);
   const layout = stream(seed, 'layout');
   const puzzles = stream(seed, 'puzzles');
@@ -912,6 +967,10 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   // doors and by hatches with ladders. Some houses are a long corridor, some
   // a tower, some spread both ways, and some loop back on themselves.
   layOut(b, layout, names, params, roomNumber);
+  b.theme = theme;
+  // The owner's own room, on the ground floor.
+  const own = names.pick(b.areas.filter((a) => a.floor === 0));
+  if (own) own.name = b.theme.room;
   const exitArea = pickExitArea(b, layout);
   const exitDoor = b.addObject('exit-door', exitArea.id, SLOTS_PER_AREA - 1);
   const landmarks = layout.shuffle(LANDMARKS);
@@ -962,7 +1021,7 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     const info = mechanicsFor(GENERATOR_VERSION, roomNumber);
     const kind = puzzles.weighted(pick, (k) => {
       const m = info.find((x) => x.id === k);
-      return m ? recentPenaltyWeight(m, recent) : 1;
+      return (m ? recentPenaltyWeight(m, recent) : 1) * b.themed(k);
     });
     const lock = b.newLock({ type: 'exit', objectId: exitDoor.id }, exitGates, t, kind);
     b.finishCount(lock);
@@ -1039,6 +1098,10 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     }
   }
 
+  // A house is named for what it holds: both of its theme's puzzles are in it.
+  const used = new Set<string>([...b.mechanicUses, ...b.mechanicsUsed]);
+  if (b.theme && !b.theme.signature.every((m) => used.has(m))) throw new GenFail('theme puzzles missing');
+
   // Every room has at least two hands-on puzzles, not just keys.
   if (b.locks.filter((l) => l.kind === 'code').length < 2) throw new GenFail('too few puzzles');
 
@@ -1059,6 +1122,7 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     seed,
     attempts: 0,
     theme: 'lab',
+    title: b.theme?.title,
     areas: b.areas,
     connectors: b.connectors,
     objects: b.objects,
@@ -1070,7 +1134,7 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     exitObjectId: exitDoor.id,
     exitLockIds: exitLocks.map((l) => l.id),
     mechanics: b.mechanicUses
-      .concat((['hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot'] as MechanicId[]).filter((m) => b.mechanicsUsed.has(m)))
+      .concat((['hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot'] as MechanicId[]).filter((m) => b.mechanicsUsed.has(m)))
       .sort(),
     difficulty: 0,
     fallback: false,
@@ -1116,11 +1180,16 @@ export function buildFallbackRoom(runSeed: number, roomNumber: number, seed: num
   };
 }
 
+/** Whose house a room is: fixed for the room, so a retry keeps it. */
+export function themeFor(runSeed: number, roomNumber: number): Theme {
+  return stream(mixSeed(runSeed, roomNumber, 'theme'), 'theme').pick(THEMES);
+}
+
 /** One generation attempt with its validation, for calibration and debugging. */
 export function sampleCandidate(runSeed: number, roomNumber: number, attempt: number) {
   const seed = mixSeed(runSeed, roomNumber, attempt, GENERATOR_VERSION);
   try {
-    const room = buildRoom(runSeed, roomNumber, seed, []);
+    const room = buildRoom(runSeed, roomNumber, seed, [], themeFor(runSeed, roomNumber));
     const report = validateRoom(room);
     return { room, report, error: null as string | null };
   } catch (e) {
@@ -1139,7 +1208,7 @@ export function generateRoom(runSeed: number, roomNumber: number, recent: Recent
     const seed = mixSeed(runSeed, roomNumber, attempt, GENERATOR_VERSION);
     let room: Room;
     try {
-      room = buildRoom(runSeed, roomNumber, seed, recent.slice(-3));
+      room = buildRoom(runSeed, roomNumber, seed, recent.slice(-3), themeFor(runSeed, roomNumber));
     } catch (e) {
       if (e instanceof GenFail) continue;
       throw e;

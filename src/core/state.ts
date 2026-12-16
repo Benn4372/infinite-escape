@@ -87,7 +87,10 @@ export function emptyState(): GameState {
 }
 
 function enterRoom(state: GameState, runSeed: number, roomNumber: number, recent: RecentRoom[]): GameState {
-  return showRoom({ ...state, mode: 'infinite' }, generateRoom(runSeed, roomNumber, recent), runSeed, roomNumber, recent);
+  const s = showRoom({ ...state, mode: 'infinite' }, generateRoom(runSeed, roomNumber, recent), runSeed, roomNumber, recent);
+  // Each house says whose it is as she walks in.
+  const title = s.room?.title;
+  return title ? { ...s, ui: { ...s.ui, message: `Room ${roomNumber}: ${title}`, messageSeq: s.ui.messageSeq + 1 } } : s;
 }
 
 function enterHouse(state: GameState): GameState {

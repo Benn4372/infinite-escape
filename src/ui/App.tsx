@@ -55,7 +55,8 @@ function GameTile({ mode, title, blurb, progress, onOpen, onRestart }: { mode: M
 function progressOf(g: Shelved | undefined, mode: Mode): string | null {
   if (!g?.room) return null;
   if (mode === 'house') return g.roomState?.escaped ? 'Escaped' : 'In progress';
-  return g.roomState?.escaped ? `Room ${g.roomNumber} escaped` : `Room ${g.roomNumber}`;
+  const name = g.room.title ? `: ${g.room.title}` : '';
+  return g.roomState?.escaped ? `Room ${g.roomNumber} escaped` : `Room ${g.roomNumber}${name}`;
 }
 
 function newSeed(): number {
@@ -206,6 +207,7 @@ export function App() {
       <main class={`${rootClass} escaped-screen`} style={rootStyle}>
         <div class="door-card">
           {house ? <h1>You escaped {HOUSE_TITLE}</h1> : <h1>Room {room.roomNumber} escaped</h1>}
+          {!house && room.title && <p class="house-name">You got out of {room.title}.</p>}
           <p>Time: {formatTime(state.roomElapsedMs)}</p>
           {house ? (
             <div class="actions column">
@@ -250,7 +252,7 @@ export function App() {
           </p>
         )}
         <div class="frame-corner">
-          <span class="timer" aria-label={`${house ? HOUSE_TITLE : `Room ${room.roomNumber}`}, time ${formatTime(state.roomElapsedMs)}`}>
+          <span class="timer" aria-label={`${house ? HOUSE_TITLE : `Room ${room.roomNumber}${room.title ? `, ${room.title}` : ''}`}, time ${formatTime(state.roomElapsedMs)}`}>
             {formatTime(state.roomElapsedMs)}
           </span>
           <HintButton room={room} rs={rs} />

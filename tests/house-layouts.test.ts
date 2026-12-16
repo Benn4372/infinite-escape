@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, initialState, lockSides } from '../src/core/play';
 import type { CodeLock, Room } from '../src/core/types';
-import { generateRoom } from '../src/generator/generate';
+import { generateRoom, THEMES } from '../src/generator/generate';
 import { cellsOf } from '../src/generator/layout';
 
 const rooms: Room[] = Array.from({ length: 150 }, (_, i) => generateRoom(500 + i, 1 + (i % 40))).filter((r) => !r.fallback);
@@ -160,5 +160,42 @@ describe('puzzles that use the house', () => {
       const markers = room.objects.flatMap((o) => (o.markedBy?.length ? [room.clues.find((c) => c.id === o.markedBy?.[0])?.kind] : []));
       expect(new Set(markers).size).toBe(markers.length);
     }
+  });
+});
+
+describe('whose house it is', () => {
+  it('every house has a name, and both of its theme\'s puzzles are in it', () => {
+    const titles = new Set<string>();
+    for (const room of rooms) {
+      const theme = THEMES.find((t) => t.title === room.title);
+      if (!theme) throw new Error(`no theme: ${room.title}`);
+      titles.add(theme.title);
+      for (const m of theme.signature) expect(room.mechanics, `${theme.title} has ${m}`).toContain(m);
+      // The owner's own room is on the ground floor.
+      expect(room.areas.some((a) => a.name === theme.room && a.floor === 0)).toBe(true);
+    }
+    expect(titles.size).toBe(THEMES.length);
+  });
+
+  it('a dumbwaiter holds a key, wound up by a missing handle, with its shaft right below', () => {
+    let n = 0;
+    for (const room of rooms) {
+      const lift = room.objects.find((o) => o.kind === 'dumbwaiter' && o.container);
+      if (!lift) continue;
+      const shaft = room.objects.find((o) => o.shaftOf === lift.id);
+      const up = room.areas.find((a) => a.id === lift.areaId);
+      const down = room.areas.find((a) => a.id === shaft?.areaId);
+      expect(down?.column).toBe(up?.column);
+      expect(down?.floor).toBe((up?.floor ?? 0) - 1);
+      expect(shaft?.slot).toBe(lift.slot);
+      const inside = lift.container?.contents ?? [];
+      expect(inside).toHaveLength(1);
+      expect(room.items.find((i) => i.id === inside[0]?.id)?.kind).toBe('key');
+      const lock = room.locks.find((l) => l.id === lift.container?.lockId);
+      expect(lock?.kind === 'item' && lock.fixture).toBe('socket');
+      expect(room.items.find((i) => lock?.kind === 'item' && i.id === lock.itemId)?.kind).toBe('handle');
+      n++;
+    }
+    expect(n).toBeGreaterThan(20);
   });
 });
