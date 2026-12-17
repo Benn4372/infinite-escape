@@ -106,6 +106,11 @@ function answer(lock: Lock): string {
   if (s.type === 'count' || s.type === 'tiles') return `Turn the dials to ${s.colors.map((c, i) => `${lock.code.charAt(i)} on the ${colorDef(c).name}`).join(', ')}.`;
   if (s.type === 'shelf' || s.type === 'slidecolor' || s.type === 'bloom') return `Turn the color wheels to ${lock.code.split('').map((d) => COLORS[Number(d)]?.name).join(', ')}.`;
   if (s.type === 'route') return `Press ${lock.code.split('').map((d) => ({ U: 'up', D: 'down', L: 'left', R: 'right' })[d as Dir]).join(', ')}.`;
+  if (s.type === 'mirror') {
+    if (s.face === 'wheels') return `Roll the wheels to ${lock.code.split('').map((d) => `the ${MOTIFS[Number(d)]}`).join(', ')}.`;
+    if (s.face === 'arrows') return `Press ${lock.code.split('').map((d) => ({ U: 'up', D: 'down', L: 'left', R: 'right' })[d as Dir]).join(', ')}.`;
+    return `Press ${lock.code.split('').join(', ')}.`;
+  }
   if (s.type === 'picture') return `Roll the wheels to ${lock.code.split('').map((d) => `the ${MOTIFS[Number(d)]}`).join(', ')}.`;
   if (s.type === 'trail') return `Press ${lock.code.split('').map((d) => DIR_WORDS[d as Dir]).join(', ')}.`;
   if (s.type === 'ink' || s.type === 'volumes') return `Press ${lock.code.split('').join(', ')}.`;
@@ -133,6 +138,13 @@ function codeSteps(room: Room, lock: Lock, state: RoomState): string[] {
     const shelf = objectById(room, s.shelfId);
     const where = shelf ? the(room, shelf.areaId) : 'the house';
     return [`The wheels on ${at} turn through colours. Is there a row of colours somewhere?`, `Look for the shelf in ${where} with one bottle of each colour, and read it from left to right.`, answer(lock)];
+  }
+  if (s.type === 'mirror') {
+    const boil = (room.uses ?? []).find((u) => u.shows?.includes(s.clueId));
+    const mirror = room.objects.find((o) => boil?.sets?.includes(`steam:${o.id}`));
+    const where = mirror ? `${ref(mirror)} of ${the(room, mirror.areaId)}` : 'the mirror';
+    const what = s.face === 'keypad' ? 'numbers' : s.face === 'arrows' ? 'a way to go' : 'pictures';
+    return [`${cap(at)} wants ${what}. Has anyone drawn some, somewhere you could not see it?`, `Look at the drawing in the steam on ${where}, from left to right.`, answer(lock)];
   }
   if (s.type === 'bloom') {
     const pot = objectById(room, s.potId);
@@ -218,6 +230,7 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
     case 'take': {
       const h = holderOf(room, a.contentId);
       if (!h) return null;
+      if (h.kind === 'fireplace') return { area: h.areaId, steps: ['Something went down the chimney. Where does a chimney come out?', `It landed in the ash of ${ref(h)} of ${the(room, h.areaId)}, on a floor below.`, `Take ${contentName(room, a.contentId)} from the fireplace.`] };
       return { area: h.areaId, steps: ['You have found something but not picked it up yet.', `Look at ${ref(h)} again.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
     }
     case 'search': {
@@ -260,6 +273,11 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
       if (item.kind === 'gear') return { area, steps: ['You are carrying a gear. Where would a gear go?', `The ${objectById(room, lock.guard.type === 'container' ? lock.guard.objectId : '')?.name ?? 'gear box'} has empty pegs.`, `Tap the ${item.name}, then tap ${at} to fit it.`] };
       return { area, steps: [`Something you are carrying opens a lock nearby.`, `Try the ${item.name} on ${at}.`, `Tap the ${item.name} below the room, then tap ${at}.`] };
     }
+    case 'use-on': {
+      const use = (room.uses ?? []).find((u) => u.item === a.itemId && u.target === a.objectId && !(before.usesDone ?? []).includes(u.id));
+      const o = objectById(room, a.objectId);
+      return use && o ? { area: o.areaId, steps: [...use.hint] } : null;
+    }
     case 'enter-code': {
       const lock = lockById(room, a.lockId);
       if (!lock) return null;
@@ -283,6 +301,7 @@ export function hintFor(room: Room, rs: RoomState): Hint | null {
       a.type === 'reveal' ||
       a.type === 'use-item' ||
       a.type === 'enter-code' ||
+      a.type === 'use-on' ||
       ((a.type === 'search' || a.type === 'open') && res.revealed.length > 0);
     if (useful) {
       const s = stepsFor(room, state, a);

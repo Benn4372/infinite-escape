@@ -2,6 +2,7 @@
 // A key's bow is shaped like the emblem on the lock it opens: nothing is labelled.
 
 import { CanShape, WinderShape } from './Curios';
+import { BroomShape, KettleShape, MatchesShape, TapHandleShape } from './Household';
 import { colorDef } from '../core/markers';
 import type { Clue, ItemDef, SlideMark } from '../core/types';
 import { EmblemShape, GearShape, HandleArt, MotifIcon, Pips } from './Locks';
@@ -38,6 +39,10 @@ export function ItemArt({ item, x, y, s = 1 }: { item: ItemDef; x: number; y: nu
       </g>
     );
   }
+  if (item.kind === 'kettle' || item.kind === 'kettle-full') return <KettleShape x={x - 4 * s} y={y + 2 * s} s={1.1 * s} full={item.kind === 'kettle-full'} />;
+  if (item.kind === 'matches') return <MatchesShape x={x} y={y} s={1.2 * s} />;
+  if (item.kind === 'broom') return <BroomShape x={x} y={y} s={1.1 * s} />;
+  if (item.kind === 'tap-handle') return <TapHandleShape x={x} y={y} s={1.3 * s} />;
   if (item.kind === 'winder') return <WinderShape x={x} y={y} s={1.2 * s} />;
   if (item.kind === 'can') return <CanShape x={x - 4 * s} y={y} s={1.1 * s} />;
   if (item.kind === 'lens') return <LensShape x={x} y={y} s={1.1 * s} />;

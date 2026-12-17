@@ -2,7 +2,7 @@
 // call this, so they always show the same state.
 
 import { locksOn, partKey } from '../core/play';
-import type { Lock, Room, RoomObject, RoomState } from '../core/types';
+import type { Lock, Room, RoomObject, RoomState, Use } from '../core/types';
 import type { KeypadMark } from './Locks';
 import type { ArtProps, DoorFixture, FixtureLook } from './ObjectArt';
 
@@ -15,6 +15,7 @@ export function keypadMarks(lock: Lock): KeypadMark[] {
   if (s.type === 'bloom') return lock.code.split('').map(() => null);
   if (s.type === 'slidecolor') return s.motifs.map((motif) => ({ motif }));
   if (s.type === 'trail' || s.type === 'route' || s.type === 'valves' || s.type === 'ink' || s.type === 'volumes' || s.type === 'piano') return [];
+  if (s.type === 'mirror') return lock.code.split('').map(() => null);
   if (s.type === 'picture') return s.rings ? s.rings.map((color) => ({ color })) : s.motifs.map((motif) => ({ motif }));
   return [{ clock: true }];
 }
@@ -29,6 +30,7 @@ export function doorFixture(room: Room, lockId: string | undefined): DoorFixture
 export function lookOf(lock: Lock): FixtureLook {
   if (lock.kind === 'item') return lock.fixture;
   const t = lock.scheme.type;
+  if (lock.scheme.type === 'mirror') return lock.scheme.face === 'keypad' ? 'keypad' : lock.scheme.face;
   if (t === 'count' || t === 'tiles') return 'dials';
   if (t === 'trail' || t === 'route') return 'arrows';
   if (t === 'valves') return 'valves';
@@ -51,6 +53,27 @@ export function variantFor(room: Room, o: RoomObject): number {
 function liftIsDown(room: Room, rs: RoomState, liftId: string): boolean {
   const lockId = room.objects.find((x) => x.id === liftId)?.container?.lockId;
   return !!lockId && !rs.openedLocks.includes(lockId);
+}
+
+/** How a set piece looks now: the tap running, the stove lit, steam on the mirror, the vase filled, the ledge empty. */
+function houseState(room: Room, rs: RoomState, o: RoomObject): ArtProps['house'] {
+  const uses = room.uses ?? [];
+  if (!uses.length) return undefined;
+  const flags = rs.flags ?? [];
+  const done = (u: Use) => (rs.usesDone ?? []).includes(u.id);
+  if (o.kind === 'sink') {
+    const mend = uses.find((u) => u.target === o.id && u.sets?.includes(`running:${o.id}`));
+    return { bare: !!mend && !done(mend), running: !!mend && done(mend) };
+  }
+  if (o.kind === 'cookstove') return { lit: flags.includes(`lit:${o.id}`) };
+  if (o.kind === 'mirror') {
+    const boil = uses.find((u) => u.sets?.includes(`steam:${o.id}`));
+    const c = room.clues.find((x) => x.id === boil?.shows?.[0]);
+    return { steam: flags.includes(`steam:${o.id}`), drawing: c?.kind === 'steam' ? { motifs: c.motifs, dirs: c.dirs, digits: c.digits } : undefined };
+  }
+  if (o.kind === 'urn') return { full: uses.some((u) => u.target === o.id && done(u)) };
+  if (o.kind === 'chimney') return { ledge: !flags.includes(`fell:${o.id}`) };
+  return undefined;
 }
 
 export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtProps, 'kind' | 'box'> {
@@ -81,6 +104,7 @@ export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtP
       const c = o.container?.contents.map((x) => room.clues.find((y) => y.id === x.id)).find((y) => y?.kind === 'bloom');
       return c?.kind === 'bloom' ? { stems: c.colors.length, bloom: c.colors } : {};
     })(),
+    house: houseState(room, rs, o),
     emblem: first?.kind === 'item' ? first.emblem : undefined,
     marks: first ? keypadMarks(first) : undefined,
     variant: variantFor(room, o),

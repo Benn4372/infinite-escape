@@ -88,7 +88,8 @@ describe('puzzles that use the house', () => {
       for (let i = 1; i < t.length; i++) expect(['U', 'D'].includes(t[i] as string)).toBe(!['U', 'D'].includes(t[i - 1] as string));
       n++;
     }
-    expect(n).toBeGreaterThan(50);
+    // The arrow lock also takes the drawing in the steam (v17), so footprints come up a little less.
+    expect(n).toBeGreaterThan(35);
   });
 
   it('a gear box opens only when every gear is on its peg', () => {
@@ -203,10 +204,11 @@ describe('one kind of lock, several kinds of clue; one clue, several locks', () 
 
   it('each kind of lock is fed by more than one kind of clue', () => {
     expect(kindsOf('dials')).toEqual(['count', 'tiles']);
-    expect(kindsOf('wheels')).toEqual(['paintings', 'slides']);
+    // The drawing in the steam on a mirror can feed the picture wheels, the arrows or the number pad.
+    expect(kindsOf('wheels')).toEqual(['mirror', 'paintings', 'slides']);
     expect(kindsOf('colorwheels')).toEqual(['shelf', 'slidecolor']);
     expect(kindsOf('clock')).toEqual(['painting', 'stopped']);
-    expect(kindsOf('arrows')).toEqual(['route', 'trail']);
+    expect(kindsOf('arrows')).toEqual(['mirror', 'route', 'trail']);
   });
 
   it('every new code can be worked out from its clues', () => {
@@ -423,5 +425,74 @@ describe('the keyholes', () => {
       }
     }
     expect(peeked).toBeGreaterThan(20);
+  });
+});
+
+describe('set pieces: hold this, click that', () => {
+  const codes = (room: Room) => room.locks.filter((l): l is CodeLock => l.kind === 'code');
+  const big = Array.from({ length: 200 }, (_, i) => generateRoom(1300 + i, 1 + (i % 30))).filter((r) => !r.fallback);
+  const lit = (room: Room) => room.locks.filter((x) => x.guard.type === 'remote' && x.guard.areaId).map((x) => x.id);
+
+  it('every use is needed, and the solver gets out', () => {
+    let uses = 0;
+    for (const room of big) {
+      uses += room.uses?.length ?? 0;
+      const rep = solve(room);
+      expect(rep.problems.filter((p) => p.startsWith('use '))).toEqual([]);
+      expect(rep.solved).toBe(true);
+    }
+    expect(uses).toBeGreaterThan(200);
+  });
+
+  it('one kettle of water serves both the vase and the stove', () => {
+    let both = 0;
+    for (const room of big) {
+      const full = room.items.filter((i) => i.kind === 'kettle-full');
+      expect(full.length).toBeLessThanOrEqual(1);
+      const f = full[0];
+      if (!f) continue;
+      const targets = (room.uses ?? []).filter((u) => u.item === f.id).map((u) => room.objects.find((o) => o.id === u.target)?.kind);
+      for (const t of targets) expect(['urn', 'cookstove']).toContain(t);
+      if (targets.includes('urn') && targets.includes('cookstove')) both++;
+      // The water comes from the one sink, filled from the empty kettle.
+      const fill = (room.uses ?? []).find((u) => u.gives?.includes(f.id));
+      expect(room.objects.find((o) => o.id === fill?.target)?.kind).toBe('sink');
+    }
+    expect(both).toBeGreaterThan(10);
+  });
+
+  it('a thing knocked down the chimney lands in a fireplace on a lower floor, right below', () => {
+    let n = 0;
+    for (const room of big) {
+      for (const c of room.objects.filter((o) => o.kind === 'chimney')) {
+        n++;
+        const fire = room.objects.find((o) => o.id === c.fallsTo);
+        const up = room.areas.find((a) => a.id === c.areaId);
+        const down = room.areas.find((a) => a.id === fire?.areaId);
+        expect(fire?.kind).toBe('fireplace');
+        expect(down?.column).toBe(up?.column);
+        expect((down?.floor ?? 0) < (up?.floor ?? 0)).toBe(true);
+        const knock = (room.uses ?? []).find((u) => u.target === c.id);
+        expect(room.items.find((i) => i.id === knock?.item)?.kind).toBe('broom');
+        expect(knock?.reveals).toEqual(fire?.held);
+      }
+    }
+    expect(n).toBeGreaterThan(30);
+  });
+
+  it('the drawing in the steam feeds the picture wheels, the arrow lock or the number pad, and only shows once the kettle boils', () => {
+    const faces = new Set<string>();
+    for (const room of big) {
+      for (const l of codes(room)) {
+        if (l.scheme.type !== 'mirror') continue;
+        faces.add(l.scheme.face);
+        const boil = (room.uses ?? []).find((u) => u.shows?.includes((l.scheme as { clueId: string }).clueId));
+        expect(boil?.needs?.length).toBe(1);
+        const seen = { ...initialState(room), visitedAreas: room.areas.map((a) => a.id), openedLocks: lit(room) };
+        expect(deduceCode(room, seen, l)).toBeNull();
+        expect(deduceCode(room, { ...seen, knownClues: boil?.shows ?? [] }, l)).toBe(l.code);
+      }
+    }
+    expect([...faces].sort()).toEqual(['arrows', 'keypad', 'wheels']);
   });
 });

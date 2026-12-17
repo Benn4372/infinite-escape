@@ -33,6 +33,12 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
   poster: 'A notice, curling at the corners.',
   'music-box': 'A wooden music box on a little stand. There is a small winding hole in its side.',
   flowerpot: 'A plant in a clay pot, wilted. The soil is dry and cracked.',
+  sink: 'A stone sink with a brass tap.',
+  cookstove: 'An iron cooking stove. The firebox is laid with kindling, but it is cold.',
+  mirror: 'An old mirror in a carved frame. There are a few faint smudges on the glass.',
+  urn: 'A tall vase with a narrow neck. Far down inside, something floats on a little water.',
+  chimney: 'A chimney breast. Where a stove pipe once went in there is a dark opening, with a brick ledge inside.',
+  fireplace: 'A brick fireplace, long cold, with grey ash in the grate.',
   clock: 'A wall clock. It stopped long ago and nobody wound it again.',
   whiteboard: 'A chalk board.',
   plant: 'A vase of pale roses.',
@@ -57,6 +63,9 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
 };
 
 /** Heavy furniture can be pushed; only pieces with drag marks actually move. */
+/** The house at work: these answer every click, used or not. */
+const SET_PIECES: ObjectKind[] = ['sink', 'cookstove', 'mirror', 'urn', 'chimney', 'fireplace'];
+
 const PUSHABLE: ObjectKind[] = ['bookshelf', 'desk', 'cabinet', 'locker', 'filing-cabinet', 'specimen-tank', 'workbench'];
 
 function hot(label: string, onClick: () => void) {
@@ -348,6 +357,28 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
       if (o.kind === 'rug' && o.tilt && !moved) caption = 'A worn rug on the floorboards. One corner is turned up.';
     } else if (o.kind === 'poster' || o.kind === 'whiteboard') {
       layers.push(<Notice key="notice" room={room} o={o} b={b} u={u} />);
+    }
+    // Set pieces: whatever she holds is tried on the thing; with empty hands, she looks.
+    if ((room.uses ?? []).some((u) => u.target === o.id) || SET_PIECES.includes(o.kind)) {
+      const held = ui.selectedItem && rs.inventory.includes(ui.selectedItem) ? room.items.find((i) => i.id === ui.selectedItem) : undefined;
+      const h = art.house ?? {};
+      const look =
+        o.kind === 'sink' ? (h.bare ? 'You try the tap, but there is no handle to turn: only a bare square spindle.' : 'You turn the tap. Water runs, and you turn it off again.')
+        : o.kind === 'cookstove' ? (h.lit ? 'The stove is hot. The firebox glows.' : 'Cold iron. The kindling in the firebox is ready to light.')
+        : o.kind === 'mirror' ? (h.steam ? 'The drawing in the steam is already fading at its edges.' : 'You wipe the glass with your sleeve. Just your reflection, and the smudges again as it dries.')
+        : o.kind === 'urn' ? 'You reach in, but your hand will not go past the neck.'
+        : o.kind === 'chimney' ? (h.ledge ? 'You reach in, but the ledge is too far back. Your fingers just brush the bricks. Something is lying on it.' : 'The ledge is bare now.')
+        : 'Cold ash.';
+      layers.push(
+        <g key="use" {...hot(held ? `Use the ${held.name} on the ${o.name}` : `Look at the ${o.name}`, () => (held ? play({ type: 'use-on', itemId: held.id, objectId: o.id }) : setHint(look)))}>
+          <rect x={pr.x} y={pr.y} width={pr.w} height={pr.h} fill="transparent" />
+        </g>,
+      );
+      if (o.kind === 'sink' && h.bare) caption = 'A stone sink with a brass tap. The tap has no handle, only a bare square spindle.';
+      if (o.kind === 'cookstove' && h.lit) caption = 'The stove is lit, ticking with heat.';
+      if (o.kind === 'mirror' && h.steam) caption = 'The mirror has clouded over in the steam, and a drawing shows clear where a finger once traced it.';
+      if (o.kind === 'urn' && h.full) caption = 'The vase is full to the neck.';
+      if (o.kind === 'chimney') caption += h.ledge ? ' Something is lying on the ledge, just out of reach.' : ' The ledge is empty now.';
     }
     // Containers: clicking anywhere tries its lock, or opens it.
     if (o.container && !art.open) {

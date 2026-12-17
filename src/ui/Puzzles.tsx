@@ -423,6 +423,10 @@ function PianoPanel({ lock, room, onSolved }: PanelProps) {
 
 export function PuzzlePanel(props: PanelProps) {
   const t = props.lock.scheme.type;
+  if (props.lock.scheme.type === 'mirror') {
+    const f = props.lock.scheme.face;
+    return f === 'keypad' ? <KeypadPanel {...props} /> : f === 'arrows' ? <ArrowPanel {...props} /> : <WheelPanel {...props} />;
+  }
   if (t === 'ink' || t === 'volumes') return <KeypadPanel {...props} />;
   if (t === 'piano') return <PianoPanel {...props} />;
   if (t === 'valves') return <ValvePanel {...props} />;

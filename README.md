@@ -54,7 +54,7 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v16): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v17): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
@@ -109,6 +109,24 @@ Done:
     (never in reading order), or the pipes are boxed in and a drawing of them
     is hidden elsewhere. A wrong order gurgles and the valves spin back. About
     nine houses in ten, nearly half of them boxed in.
+- Set pieces (generator v17, `src/ui/Household.tsx`, design in
+  `docs/set-pieces.md`): puzzles worked by holding something and clicking
+  something else, where the leap is an unexpected use or an effect somewhere
+  else, not a key for a lock:
+  - water: an empty kettle somewhere, and a stone sink whose tap may have lost
+    its handle (the handle is elsewhere). Filled at the tap, the kettle of
+    water serves both the vase and the stove, so finding it never says which.
+  - the vase: something floats far down a narrow-necked vase. Pour the kettle
+    in and it bobs up to be taken.
+  - steam on the mirror: a mirror with faint smudges, by a cold stove. Light
+    the stove (the matches are elsewhere), boil the kettle on it, and a finger
+    drawing shows in the steam: pictures for the picture wheels, arrows for
+    the arrow lock, or numbers for the number pad.
+  - down the chimney: something lies on the ledge inside a chimney breast,
+    out of reach. Knock it off with a broom and it falls down the chimney to
+    the fireplace of the room right below, a floor or more down.
+  Each house carries a few of these in place of filler: about 11 locks
+  instead of 13, with the uses counted as steps of their own.
 - Hiding places, each kind at most once per house except the first:
   - a crooked painting lifts off the wall; furniture with drag marks slides
     aside
@@ -201,11 +219,13 @@ Done:
   with wood grain, all textured with SVG noise filters. Each area of a room
   gets its own scheme.
 
-Not yet (later milestones): more kinds of puzzle, so houses can grow to the
-20-30 minutes first planned (each kind appears at most once a house). Next
-up: a hidden room behind a bookcase, a house plan showing a room that cannot
-be found, a lighthouse blinking a pattern, a shadow on the wall, a mannequin
-to dress like a portrait, steam on a mirror, a toy train and a chessboard; story mode; the tutorial room; save
+Not yet (later milestones): more set pieces, so houses stop repeating and
+some take far longer to work out: combining things in her bag (a magnet on a
+cord to fish something out), a chandelier wound down to two heights, a
+pierced lampshade's shadow on the wall, a rug whose pattern only reads from
+above, a room on the plan that is not in the house (behind a bookcase), and
+harder versions of each (longer chains, things that work on the wrong
+thing); story mode; the tutorial room; save
 codes; sound; offline/Home Screen support; fonts.
 
 ## Run it
@@ -240,8 +260,10 @@ house. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v16): 10,000 rooms, no unfair rooms, under 1% fallbacks
-and under 3 attempts per room. The clock read through a keyhole appears in
+Last run (generator v17): 10,000 rooms, no unfair rooms, under 1% fallbacks
+and under 3 attempts per room. In a 300-house sample, the water chain was in
+87% of houses, the vase in 66%, the chimney in 59% and the steamed mirror in
+51%. The clock read through a keyhole appears in
 about 12-15% of houses: it needs a door that is already locked when its clock
 is placed. (Generator v13 measured each way of feeding a lock at 37-49% of
 rooms, the piano at 80%, the dark room at 68% and the valves at 80%.)

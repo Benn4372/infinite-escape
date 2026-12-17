@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 16;
+export const GENERATOR_VERSION = 17;
 
 /**
  * The piano's white keys, left to right, from middle C up two octaves. A
@@ -107,6 +107,11 @@ export type CodeScheme =
   | { type: 'shelf'; shelfId: ObjectId; colors: PropColor[] }
   /** Color wheels: set to the colors a watered plant blooms in, left to right. Code digits are COLORS indices. */
   | { type: 'bloom'; potId: ObjectId; clueId: ClueId }
+  /**
+   * The drawing in the steam on a mirror, read left to right: pictures for
+   * the picture wheels, arrows for the arrow lock, numbers for the number pad.
+   */
+  | { type: 'mirror'; clueId: ClueId; face: 'wheels' | 'arrows' | 'keypad' }
   /** Color wheels labelled with pictures: each set to the ring its picture sits in on the glass slides. Code digits are COLORS indices. */
   | { type: 'slidecolor'; motifs: Motif[] }
   /** Arrow lock: the route drawn on the plan of the house, room by room. Code letters are U, D, L, R (up and down a floor). */
@@ -150,7 +155,9 @@ export type Lock = ItemLock | CodeLock;
 
 export interface ItemDef {
   id: ItemId;
-  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder' | 'gear' | 'fuse' | 'lens' | 'winder' | 'can';
+  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder' | 'gear' | 'fuse' | 'lens' | 'winder' | 'can'
+    /** Set pieces (v17): the kettle, empty and full; matches; a broom; the handle off a tap. */
+    | 'kettle' | 'kettle-full' | 'matches' | 'broom' | 'tap-handle';
   /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
@@ -198,6 +205,8 @@ export type Clue =
   | { id: ClueId; kind: 'pins'; notes: number[] }
   /** The flowers a wilted plant puts out once watered: one per stem, left to right. */
   | { id: ClueId; kind: 'bloom'; colors: PropColor[] }
+  /** A drawing a finger left on a mirror, shown by steam: pictures, arrows or numbers. */
+  | { id: ClueId; kind: 'steam'; motifs?: Motif[]; dirs?: Dir[]; digits?: string }
   /** Where a portrait's eyes are looking: the hiding place beside it. */
   | { id: ClueId; kind: 'gaze' };
 
@@ -253,7 +262,19 @@ export type ObjectKind =
   /** A wooden music box on a little stand. Wound with its key, its lid lifts and its cylinder turns. */
   | 'music-box'
   /** A plant in a pot, wilted for want of water. */
-  | 'flowerpot';
+  | 'flowerpot'
+  /** A stone sink with a brass tap (v17). Its handle may be missing. */
+  | 'sink'
+  /** An iron cooking stove (v17), cold until lit. */
+  | 'cookstove'
+  /** A mirror on the wall (v17): faint smudges that steam would show. */
+  | 'mirror'
+  /** A tall, narrow-necked vase on the floor (v17). */
+  | 'urn'
+  /** A chimney breast in an upper room (v17), with a brick ledge inside. */
+  | 'chimney'
+  /** A fireplace (v17): things that fall down the chimney land in its ash. */
+  | 'fireplace';
 
 /** Something tucked into one part of a searchable object (one drawer, one shelf). */
 export interface Hidden {
@@ -313,6 +334,39 @@ export interface RoomObject {
   clean?: number[];
   /** Book rows: each volume's number, left to right, and whether it sticks out. */
   books?: { n: number; out: boolean }[];
+  /** Things only a use gets at (something floating in a vase, a key in the ash after it fell down the chimney). */
+  held?: Content[];
+  /** A chimney breast: the room below whose fireplace things fall into. */
+  fallsTo?: ObjectId;
+}
+
+/**
+ * A use: holding `item` and clicking `target` does something. Uses only ever
+ * add (flags, things in her bag, things to take, clues seen), so a greedy
+ * solver that applies whatever it can always finds the way.
+ */
+export interface Use {
+  id: string;
+  item: ItemId;
+  target: ObjectId;
+  /** Flags that must already be set, or the use does not work yet. */
+  needs?: string[];
+  /** Flags it sets: the stove lit, the tap running, steam on the mirror. */
+  sets?: string[];
+  /** Into her bag: the full kettle. */
+  gives?: ItemId[];
+  /** She keeps what she used (the kettle still has water in it). */
+  keep?: boolean;
+  /** Things that show at an object, to be taken there. */
+  reveals?: Content[];
+  /** Clues she sees there and then: the drawing in the steam. */
+  shows?: ClueId[];
+  /** What happens, said when it works. */
+  says: string;
+  /** Said when a need is missing ("The stove is cold."). */
+  not?: string;
+  /** Three hint steps, nudge first. */
+  hint: [string, string, string];
 }
 
 /** A painting of an area: its own furniture, with some things open and every clock at one time. */
@@ -360,6 +414,8 @@ export interface Room {
   difficulty: number;
   /** True when the 20-retry limit was hit and a simple room was built. */
   fallback: boolean;
+  /** Uses (from generator v17): hold this, click that. Older rooms have none. */
+  uses?: Use[];
 }
 
 /** What the player (or the solver) has done in the current room. */
@@ -382,4 +438,7 @@ export interface RoomState {
   /** Clues she picked up (found by searching or opening). These go in the notes tray. */
   pickedUp: ClueId[];
   escaped: boolean;
+  /** Uses done, and the flags they set (saves from before v17 have neither). */
+  usesDone?: string[];
+  flags?: string[];
 }

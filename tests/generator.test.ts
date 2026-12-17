@@ -14,7 +14,9 @@ function removeContent(room: Room, id: string) {
     if (o.secret) o.secret = o.secret.filter((c) => c.id !== id);
     if (o.loose) o.loose = o.loose.filter((c) => c.id !== id);
     if (o.container) o.container.contents = o.container.contents.filter((c) => c.id !== id);
+    if (o.held) o.held = o.held.filter((c) => c.id !== id);
   }
+  for (const u of room.uses ?? []) if (u.reveals) u.reveals = u.reveals.filter((c) => c.id !== id);
 }
 
 function codeLock(room: Room, type: CodeLock['scheme']['type']): CodeLock | undefined {
@@ -125,7 +127,10 @@ describe('observation puzzles', () => {
       for (const item of room.items) {
         expect(item.emblem).toBeUndefined();
         const fits = room.locks.filter((l) => l.kind === 'item' && (l.itemIds ?? [l.itemId]).includes(item.id));
-        expect(fits).toHaveLength(1);
+        // A set piece's things are used, not fitted: the kettle of water serves the vase and the stove.
+        const used = (room.uses ?? []).filter((u) => u.item === item.id);
+        if (used.length) expect(fits).toHaveLength(0);
+        else expect(fits).toHaveLength(1);
         if (item.kind === 'key') keys++;
       }
       for (const l of room.locks) if (l.kind === 'item') expect(l.emblem).toBeUndefined();

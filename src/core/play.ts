@@ -1,7 +1,7 @@
 // The rules of a room. The game reducer and the fairness solver both go
 // through applyAction, so the solver can never disagree with the game.
 
-import type { AreaId, Connector, Content, Lock, LockId, ObjectId, Room, RoomObject, RoomState } from './types';
+import type { AreaId, Connector, Content, Lock, LockId, ObjectId, Room, RoomObject, RoomState, Use } from './types';
 
 export type PlayAction =
   | { type: 'move'; areaId: AreaId }
@@ -15,7 +15,9 @@ export type PlayAction =
   | { type: 'use-item'; lockId: LockId; itemId: string }
   | { type: 'enter-code'; lockId: LockId; code: string }
   /** Look through the keyhole of a closed door into the room beyond. */
-  | { type: 'peek'; connectorId: string };
+  | { type: 'peek'; connectorId: string }
+  /** Hold something and click a thing in the room with it (set pieces). */
+  | { type: 'use-on'; itemId: string; objectId: ObjectId };
 
 /** 'dark': she is in a room with no light, and cannot make anything out. */
 export type Outcome = 'ok' | 'locked' | 'wrong' | 'invalid' | 'nothing' | 'dark';
@@ -46,6 +48,7 @@ export function holderOf(room: Room, contentId: string): RoomObject | undefined 
       o.container?.contents.some((c) => c.id === contentId) ||
       o.secret?.some((c) => c.id === contentId) ||
       o.loose?.some((c) => c.id === contentId) ||
+      o.held?.some((c) => c.id === contentId) ||
       o.surface.includes(contentId),
   );
 }
@@ -112,7 +115,21 @@ export function initialState(room: Room): RoomState {
     knownClues: surfaceCluesIn(room, room.startArea),
     pickedUp: [],
     escaped: false,
+    usesDone: [],
+    flags: [],
   };
+}
+
+/** The use that holding this and clicking that would do now, done or not. */
+export function useFor(room: Room, state: RoomState, itemId: string, objectId: ObjectId): Use | undefined {
+  const done = state.usesDone ?? [];
+  return (room.uses ?? []).find((u) => u.item === itemId && u.target === objectId && !done.includes(u.id));
+}
+
+/** Does this use have everything it needs? */
+export function useReady(state: RoomState, use: Use): boolean {
+  const flags = state.flags ?? [];
+  return (use.needs ?? []).every((f) => flags.includes(f));
 }
 
 export function isConnectorOpen(state: RoomState, c: Connector): boolean {
@@ -229,6 +246,25 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       const revealed = o.container.contents;
       const next = uncover({ ...state, openedContainers: [...state.openedContainers, o.id] }, revealed);
       return { state: next, outcome: 'ok', revealed };
+    }
+    case 'use-on': {
+      const o = objectById(room, action.objectId);
+      if (!o || o.areaId !== state.currentArea || !state.inventory.includes(action.itemId)) return invalid(state);
+      if (isDark(room, state, o.areaId)) return dark(state);
+      const use = useFor(room, state, action.itemId, action.objectId);
+      if (!use) return { state, outcome: 'wrong', revealed: [] };
+      if (!useReady(state, use)) return { state, outcome: 'locked', revealed: [] };
+      const inventory = (use.keep ? state.inventory : state.inventory.filter((id) => id !== use.item)).concat((use.gives ?? []).filter((id) => !state.inventory.includes(id)));
+      const next: RoomState = {
+        ...state,
+        inventory,
+        usedItems: use.keep ? state.usedItems : addUnique(state.usedItems, [use.item]),
+        usesDone: addUnique(state.usesDone ?? [], [use.id]),
+        flags: addUnique(state.flags ?? [], use.sets ?? []),
+        revealed: addUnique(state.revealed, (use.reveals ?? []).map((c) => c.id)),
+        knownClues: addUnique(state.knownClues, use.shows ?? []),
+      };
+      return { state: next, outcome: 'ok', revealed: use.reveals ?? [] };
     }
     case 'peek': {
       const exit = exitsFrom(room, state.currentArea).find((e) => e.connector.id === action.connectorId);

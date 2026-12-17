@@ -10,6 +10,7 @@ import type { Dir, Emblem, Motif, ObjectKind, PropColor, Scene } from '../core/t
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
 import { ArrowLock, ClockLock, ColorWheelLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
 import { cylinderOf, FlowerpotArt, MusicBoxArt, winderPoint } from './Curios';
+import { ChimneyArt, FireplaceArt, hearthOf, MirrorArt, SinkArt, StoveArt, UrnArt, urnNeck, type Drawing } from './Household';
 import { BookRowArt, InkScribbles, keyboardOf, KeypadLock, PianoArt, pianoLidOf, PortraitArt } from './Parlour';
 import { BasinArt, bowlOf, FuseBoxArt, fuseSlot, ValveBoardArt, type Valve } from './Systems';
 import { FLOOR_Y, LAB } from './theme';
@@ -54,6 +55,12 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   'book-row': { w: 180, h: 96, wall: true },
   'music-box': { w: 150, h: 190, wall: false },
   flowerpot: { w: 130, h: 200, wall: false },
+  sink: { w: 190, h: 150, wall: false },
+  cookstove: { w: 170, h: 200, wall: false },
+  mirror: { w: 110, h: 150, wall: true },
+  urn: { w: 96, h: 200, wall: false },
+  chimney: { w: 170, h: 420, wall: false },
+  fireplace: { w: 220, h: 170, wall: false },
   rug: { w: 300, h: 100, wall: false, ground: true },
   footprints: { w: 350, h: 128, wall: false, ground: true },
   floorboard: { w: 150, h: 30, wall: false, ground: true },
@@ -136,6 +143,8 @@ export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
     return { x: c.x, y: c.y - c.h * 0.6, w: c.w, h: c.h };
   }
   if (kind === 'flowerpot') return { x: box.x + box.w * 0.2, y: box.y + box.h * 0.5, w: box.w * 0.6, h: box.h * 0.12 };
+  if (kind === 'urn') return urnNeck(box);
+  if (kind === 'fireplace') return hearthOf(box);
   const piece = pieceFor(kind, variant);
   const d = piece?.door;
   const b = piece ? fitRect(piece, box) : box;
@@ -324,6 +333,8 @@ export interface ArtProps {
   /** Wilted plants: how many stems, and the flowers once watered. */
   stems?: number;
   bloom?: PropColor[];
+  /** Set pieces: the house at work, from the flags she has set. */
+  house?: { running?: boolean; bare?: boolean; lit?: boolean; steam?: boolean; drawing?: Drawing; full?: boolean; ledge?: boolean };
   /** What has only just happened, so it moves into place instead of appearing. */
   fresh?: { open?: boolean; moved?: boolean; parts?: boolean[] };
 }
@@ -828,6 +839,12 @@ function FlatArt(props: ArtProps) {
   if (kind === 'portrait') return <PortraitArt b={b} gaze={props.gaze} variant={props.variant} />;
   if (kind === 'piano') return <PianoArt b={b} clean={props.clean} open={props.open} fresh={props.fresh?.open} />;
   if (kind === 'book-row') return <BookRowArt b={b} books={props.books} />;
+  if (kind === 'sink') return <SinkArt b={b} running={!!props.house?.running} bare={!!props.house?.bare} />;
+  if (kind === 'cookstove') return <StoveArt b={b} lit={!!props.house?.lit} />;
+  if (kind === 'mirror') return <MirrorArt b={b} steam={!!props.house?.steam} drawing={props.house?.drawing} />;
+  if (kind === 'urn') return <UrnArt b={b} full={!!props.house?.full} />;
+  if (kind === 'chimney') return <ChimneyArt b={b} ledge={!!props.house?.ledge} />;
+  if (kind === 'fireplace') return <FireplaceArt b={b} />;
   if (kind === 'music-box') return <MusicBoxArt b={b} open={props.open} pins={props.pins} fresh={props.fresh?.open} />;
   if (kind === 'flowerpot') return <FlowerpotArt b={b} stems={props.stems ?? 3} bloom={props.open ? props.bloom : undefined} fresh={props.fresh?.open} />;
   if (kind === 'basin') return <BasinArt b={b} drained={props.open} fresh={props.fresh?.open} />;

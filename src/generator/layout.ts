@@ -9,9 +9,9 @@ export const SLOTS_PER_AREA = 7;
 
 export type Layer = 'wall' | 'floor' | 'ground';
 
-export const WALL_KINDS_ALL: ObjectKind[] = ['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel', 'dumbwaiter', 'gear-box', 'fuse-box', 'valve-panel', 'portrait', 'book-row'];
+export const WALL_KINDS_ALL: ObjectKind[] = ['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel', 'dumbwaiter', 'gear-box', 'fuse-box', 'valve-panel', 'portrait', 'book-row', 'mirror'];
 export const GROUND_KINDS: ObjectKind[] = ['rug', 'footprints', 'floorboard'];
-const TALL: ObjectKind[] = ['locker', 'bookshelf', 'specimen-tank', 'exit-door'];
+const TALL: ObjectKind[] = ['locker', 'bookshelf', 'specimen-tank', 'exit-door', 'chimney'];
 
 export function layerOf(kind: ObjectKind): Layer {
   if (GROUND_KINDS.includes(kind)) return 'ground';

@@ -15,6 +15,10 @@
 // octaves. v16 added keyholes to look through: a stopped clock may be read
 // through the keyhole of a door that is still locked. (A music box and a
 // wilted plant were built too, but are shelved: see USE_SHELVED_PIECES.)
+// v17 added set pieces built from uses (hold this, click that): water from a
+// tap in a kettle, a vase filled to float something up, a stove lit to boil
+// the kettle so a drawing shows in the steam on a mirror, and a chimney a
+// thing is knocked down to land in a fireplace below. See docs/set-pieces.md.
 
 export type MechanicId =
   | 'count-code'
@@ -36,11 +40,15 @@ export type MechanicId =
   | 'musicbox-tune'
   | 'bloom-color'
   | 'peep-clock'
+  | 'steam-code'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
   | 'ladder-lock'
   | 'gaze-spot'
+  | 'urn-spot'
+  | 'chimney-spot'
+  | 'water'
   | 'musicbox-spot'
   | 'hidden-object'
   | 'secret-spot'
@@ -69,6 +77,7 @@ export type LockMechanic =
   | 'piano-code'
   | 'bloom-color'
   | 'peep-clock'
+  | 'steam-code'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
@@ -106,6 +115,11 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'musicbox-tune', introducedIn: 16, minRoom: 1, weight: 0, cost: 4 },
   { id: 'bloom-color', introducedIn: 16, minRoom: 1, weight: 10, cost: 4 },
   { id: 'peep-clock', introducedIn: 16, minRoom: 1, weight: 10, cost: 4 },
+  // Set pieces (v17): uses that take thinking, not fetching.
+  { id: 'steam-code', introducedIn: 17, minRoom: 1, weight: 14, cost: 6 },
+  { id: 'urn-spot', introducedIn: 17, minRoom: 1, weight: 0, cost: 5 },
+  { id: 'chimney-spot', introducedIn: 17, minRoom: 1, weight: 0, cost: 6 },
+  { id: 'water', introducedIn: 17, minRoom: 1, weight: 0, cost: 2 },
   { id: 'key-lock', introducedIn: 1, minRoom: 1, weight: 9, cost: 1 },
   { id: 'tool-lock', introducedIn: 3, minRoom: 1, weight: 8, cost: 1 },
   { id: 'gear-lock', introducedIn: 9, minRoom: 1, weight: 14, cost: 4 },

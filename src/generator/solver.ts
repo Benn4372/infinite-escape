@@ -7,7 +7,7 @@ import { COLORS, MOTIFS } from '../core/markers';
 // 2. Uniqueness check: every code has exactly one reading, every key fits
 //    exactly one lock.
 
-import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, isDark, itemsFor, lockIsHere, partKey, peekClues, type PlayAction } from '../core/play';
+import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, isDark, itemsFor, lockIsHere, partKey, peekClues, useReady, type PlayAction } from '../core/play';
 import type { AreaId, CodeLock, Lock, Room, RoomObject, RoomState } from '../core/types';
 import { pianoKeyChar } from '../core/types';
 import { mechanicCost } from '../mechanics';
@@ -45,6 +45,7 @@ function slideMarks(room: Room, state: RoomState) {
 export function lockFamily(lock: Lock): string {
   if (lock.kind === 'item') return lock.fixture === 'gears' ? 'gears' : lock.fixture === 'fuse' ? 'fuse' : 'item';
   const t = lock.scheme.type;
+  if (t === 'mirror') return lock.scheme.face;
   if (t === 'valves') return 'valves';
   if (t === 'ink' || t === 'volumes') return 'keypad';
   if (t === 'piano') return 'piano';
@@ -79,6 +80,12 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     const shelf = room.objects.find((o) => o.id === s.shelfId);
     if (!shelf || !state.visitedAreas.includes(shelf.areaId)) return null;
     return room.props.filter((p) => p.holderId === shelf.id).map((p) => String(colorIndex(p.color))).join('');
+  }
+  if (s.type === 'mirror') {
+    // The drawing in the steam, read left to right, once she has seen it.
+    const c = room.clues.find((x) => x.id === s.clueId);
+    if (c?.kind !== 'steam' || !state.knownClues.includes(c.id)) return null;
+    return c.motifs ? c.motifs.map((m) => String(MOTIFS.indexOf(m))).join('') : c.dirs ? c.dirs.join('') : (c.digits ?? null);
   }
   if (s.type === 'bloom') {
     // The flowers, left to right, once the plant has been watered.
@@ -235,8 +242,9 @@ export function uniquenessProblems(room: Room): string[] {
   }
 
   for (const item of room.items) {
-    const fits = room.locks.filter((l) => itemsFor(l).includes(item.id));
-    if (fits.length !== 1) problems.push(`item ${item.id} fits ${fits.length} locks`);
+    const fits = room.locks.filter((l) => itemsFor(l).includes(item.id)).length + (room.uses ?? []).filter((u) => u.item === item.id).length;
+    // An item from a set piece may serve two uses (the kettle: the vase and the stove); a key fits one lock.
+    if (fits < 1 || (fits > 1 && !(room.uses ?? []).some((u) => u.item === item.id))) problems.push(`item ${item.id} fits ${fits} locks`);
   }
   if (new Set(room.items.map((i) => i.name)).size !== room.items.length) problems.push('two keys look the same');
   // A tell must always mean something, and something hidden must always have a tell.
@@ -308,6 +316,13 @@ export function solve(room: Room, from?: RoomState): SolveReport {
 
   const canOpen = (l: Lock) => (l.kind === 'item' ? itemsFor(l).some((id) => state.inventory.includes(id)) : deduceCode(room, state, l) !== null);
 
+  // Uses she can do in an area right now.
+  const readyUses = (areaId: AreaId) =>
+    (room.uses ?? []).filter((u) => {
+      const o = room.objects.find((x) => x.id === u.target);
+      return o?.areaId === areaId && !isDark(room, state, areaId) && state.inventory.includes(u.item) && !(state.usesDone ?? []).includes(u.id) && useReady(state, u);
+    });
+
   // Locked doors out of an area whose keyhole shows a clock not yet read.
   const peeks = (areaId: AreaId) =>
     exitsFrom(room, areaId)
@@ -352,7 +367,8 @@ export function solve(room: Room, from?: RoomState): SolveReport {
         state.revealed.some((id) => holderOf(room, id)?.areaId === area.id) ||
         room.objects.some((o) => o.areaId === area.id && tellKnown(state, o)) ||
         room.locks.some((l) => !state.openedLocks.includes(l.id) && lockIsHere(room, l, area.id) && canOpen(l)) ||
-        peeks(area.id).length > 0;
+        peeks(area.id).length > 0 ||
+        readyUses(area.id).length > 0;
       if (!hasWork) continue;
       for (const step of path) {
         act({ type: 'move', areaId: step });
@@ -373,6 +389,15 @@ export function solve(room: Room, from?: RoomState): SolveReport {
         if (tellKnown(state, o)) {
           act({ type: 'reveal', objectId: o.id });
           usefulSearches++;
+        }
+      }
+      // Uses here: whatever she can do with what she holds, again and again, as one use can ready the next.
+      for (let more = true; more; ) {
+        more = false;
+        for (const u of readyUses(area.id)) {
+          act({ type: 'use-on', itemId: u.item, objectId: u.target });
+          takeAll();
+          more = true;
         }
       }
       // Look through the keyhole of any locked door here that shows something not yet seen.
@@ -408,6 +433,7 @@ export function solve(room: Room, from?: RoomState): SolveReport {
   if (!solved) problems.push('exit cannot be reached by reasoning from discovered clues');
   // Every lock is on the way out: a lock she could skip would make its whole chain busywork.
   if (solved && !from) for (const l of room.locks) if (!state.openedLocks.includes(l.id)) problems.push(`lock ${l.id} is never needed`);
+  if (solved && !from) for (const u of room.uses ?? []) if (!(state.usesDone ?? []).includes(u.id)) problems.push(`use ${u.id} is never needed`);
 
   const locksOpened = state.openedLocks.length;
   const mechanics = room.mechanics.reduce((n, m) => n + mechanicCost(m), 0);
@@ -423,8 +449,8 @@ export function solve(room: Room, from?: RoomState): SolveReport {
   return { solved, fair: solved && problems.length === 0, problems, walkthrough, locksOpened, usefulSearches, deadEnds, areaMoves, maxCluesHeld, score };
 }
 
-/** Most return trips to one area a room may demand (walking back and forth is part of a real room, up to a point). */
-export const MAX_AREA_VISITS = 7;
+/** Most return trips to one area a room may demand (walking back and forth is part of a real room, up to a point; set pieces carry things between rooms, so v17 allows 9, up from 7). */
+export const MAX_AREA_VISITS = 9;
 
 /** The room with one lock made impossible to open: its item gone, or its code unreachable. */
 function without(room: Room, lock: Lock): Room {

@@ -1204,3 +1204,55 @@ button.tile-restart:hover:not(:disabled) {
 .reduced-motion .basin-drain {
   animation: none;
 }
+
+/* Set pieces: water running from the tap, the firebox flickering, steam rolling over the mirror. */
+.tap-run {
+  animation: tap-run 0.6s linear infinite;
+}
+
+@keyframes tap-run {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.fire-flicker {
+  animation: fire-flicker 1.3s ease-in-out infinite;
+}
+
+@keyframes fire-flicker {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  40% {
+    opacity: 0.75;
+  }
+  70% {
+    opacity: 0.5;
+  }
+}
+
+.steam-in {
+  animation: steam-in 2200ms ease-out;
+}
+
+@keyframes steam-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tap-run,
+  .fire-flicker,
+  .steam-in {
+    animation: none;
+  }
+}
+
+.reduced-motion .tap-run,
+.reduced-motion .fire-flicker,
+.reduced-motion .steam-in {
+  animation: none;
+}

@@ -243,6 +243,14 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       return null;
     case 'peek':
       return null;
+    case 'use-on': {
+      const item = room.items.find((i) => i.id === action.itemId);
+      const mine = (room.uses ?? []).filter((u) => u.item === action.itemId && u.target === action.objectId);
+      if (outcome === 'ok') return mine.find((u) => (state.usesDone ?? []).includes(u.id))?.says ?? null;
+      if (outcome === 'locked') return mine.find((u) => !(state.usesDone ?? []).includes(u.id))?.not ?? 'Not yet.';
+      if (outcome === 'wrong') return mine.length ? 'You have done that already.' : `You try the ${item?.name ?? 'thing'} on the ${name(action.objectId)}. Nothing comes of it.`;
+      return null;
+    }
   }
 }
 
