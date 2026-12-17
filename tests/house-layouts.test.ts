@@ -136,15 +136,10 @@ describe('puzzles that use the house', () => {
           expect(painting?.scene?.areaId).toBe(o.areaId);
           expect(painting?.scene?.moved).toEqual([o.id]);
           seen.add('scene');
-        } else if (first?.kind === 'gaze') {
-          const portrait = room.objects.find((p) => p.surface.includes(first.id));
-          expect(portrait?.kind).toBe('portrait');
-          expect(portrait?.gaze).toBeTruthy();
-          seen.add('gaze');
         } else throw new Error('unknown marker');
       }
     }
-    expect([...seen].sort()).toEqual(['gaze', 'map', 'photo', 'scene']);
+    expect([...seen].sort()).toEqual(['map', 'photo', 'scene']);
   });
 
   it('a rug with a turned-up corner hides something; plain rugs hide nothing', () => {
@@ -398,22 +393,13 @@ describe('the number pad, the piano and the portraits', () => {
     expect(n).toBeGreaterThan(15);
   });
 
-  it('a portrait looking aside watches the furniture beside it, which hides something; the others look straight out', () => {
-    let n = 0;
+  it('portraits only decorate: none looks aside or marks anything', () => {
     for (const room of rooms) {
-      const portraits = room.objects.filter((o) => o.kind === 'portrait');
-      const watching = portraits.filter((o) => o.gaze);
-      expect(watching.length).toBeLessThanOrEqual(1);
-      const p = watching[0];
-      if (!p) continue;
-      n++;
-      const target = room.objects.find((o) => o.markedBy?.some((id) => p.surface.includes(id)));
-      expect(target?.areaId).toBe(p.areaId);
-      expect(target?.slot).toBe(p.slot + (p.gaze === 'L' ? -1 : 1));
-      expect(target?.secret?.length).toBeGreaterThan(0);
+      for (const p of room.objects.filter((o) => o.kind === 'portrait')) {
+        expect(p.gaze).toBeFalsy();
+        expect(room.objects.some((o) => o.markedBy?.some((id) => p.surface.includes(id)))).toBe(false);
+      }
     }
-    expect(n).toBeGreaterThan(30);
-    // Plain portraits hang too, so a portrait is not a clue in itself.
-    expect(rooms.filter((r) => r.objects.some((o) => o.kind === 'portrait' && !o.gaze)).length).toBeGreaterThan(30);
+    expect(rooms.filter((r) => r.objects.some((o) => o.kind === 'portrait')).length).toBeGreaterThan(30);
   });
 });

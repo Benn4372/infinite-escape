@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 13;
+export const GENERATOR_VERSION = 14;
 
 export type AreaId = string;
 export type LockId = string;

@@ -54,7 +54,7 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v13): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v14): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
@@ -127,9 +127,6 @@ Done:
   - a folded plan of the whole house, every room in place but none named,
     with an X over one loose floorboard
   - the bottom of the murky basin, drained by the valves
-  - beside a portrait whose eyes are turned to one side (v13): it watches
-    the furniture next to it. Other portraits look straight out, so a
-    portrait is not a clue in itself
   Every tell hides something, and nothing is hidden without one.
 - Plus loose parts (an old handle that fits a bare spindle), tool locks
   (screwdriver on a screwed panel, crowbar on a nailed barrel) and drawers
@@ -248,8 +245,9 @@ validation rejects them.
 Last run (generator v13): 10,000 rooms, 0 unfair, 0 fallbacks, 2.52 attempts
 per room on average, slowest room 175 ms (about 6 minutes in all). Each way of
 feeding a lock appears in 37-49% of rooms (the number pad 45% from hidden ink,
-45% from the books), the piano in 80%, the portrait's gaze in 83%, the dark
-room in 68% and the valves in 80%.
+45% from the books), the piano in 80%, the dark
+room in 68% and the valves in 80%. Generator v14 (the portrait's gaze
+retired) passes the same 10,000-room check with no unfair rooms.
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.

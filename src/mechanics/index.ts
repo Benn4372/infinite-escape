@@ -9,7 +9,9 @@
 // dumbwaiter; v11 let each kind of lock take more than one kind of clue, and
 // one clue serve two locks; v12 added the house's own systems: a fuse box that
 // lights a dark room, and valves that drain a basin; v13 added the number pad
-// (hidden ink or numbered volumes), the piano, and the portrait's gaze.
+// (hidden ink or numbered volumes), the piano, and the portrait's gaze;
+// v14 retired the gaze, which was too vague a clue. Portraits still hang as
+// decoration, and rooms made before still play.
 
 export type MechanicId =
   | 'count-code'

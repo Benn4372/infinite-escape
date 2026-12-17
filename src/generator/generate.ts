@@ -989,7 +989,7 @@ class Builder {
     if (budget >= 2) strategies.push('container', 'container', 'container');
     if (budget >= 1) strategies.push('search', 'search', 'join', 'secret', 'secret');
     if (budget >= 1 && !this.spots.has('rug')) strategies.push('rug', 'rug');
-    if (budget >= 1 && !this.spots.has('gaze')) strategies.push('gaze', 'gaze');
+    // The portrait's gaze (v13) is retired: eyes turned aside did not say which piece, or that it moves.
     if (budget >= 2) for (const spot of ['photo', 'scene', 'map', 'lift', 'basin', 'piano']) if (!this.spots.has(spot)) strategies.push(spot, spot);
     if (need.content.type === 'clue') strategies.push('surface', 'surface');
     strategies.push('drawer', 'join');
