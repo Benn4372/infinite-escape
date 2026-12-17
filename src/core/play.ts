@@ -13,7 +13,9 @@ export type PlayAction =
   /** Pick up something uncovered: a key in a drawer, a note in a safe. */
   | { type: 'take'; contentId: string }
   | { type: 'use-item'; lockId: LockId; itemId: string }
-  | { type: 'enter-code'; lockId: LockId; code: string };
+  | { type: 'enter-code'; lockId: LockId; code: string }
+  /** Look through the keyhole of a closed door into the room beyond. */
+  | { type: 'peek'; connectorId: string };
 
 /** 'dark': she is in a room with no light, and cannot make anything out. */
 export type Outcome = 'ok' | 'locked' | 'wrong' | 'invalid' | 'nothing' | 'dark';
@@ -65,6 +67,23 @@ export function isDark(room: Room, state: RoomState, areaId: AreaId): boolean {
 }
 
 export const partKey = (objectId: ObjectId, part: number) => `${objectId}:${part}`;
+
+/** The stretch of the far wall a keyhole shows: the middle of the room. */
+export const PEEK_SLOTS = [2, 3, 4];
+
+/**
+ * What a keyhole shows of an area that counts as read: the time on a clock
+ * on the middle of the far wall. (She sees the rest too, but only a clock's
+ * face is small and plain enough to read through a keyhole.)
+ */
+export function peekClues(room: Room, areaId: AreaId): string[] {
+  return room.objects
+    .filter((o) => o.areaId === areaId && o.kind === 'clock' && PEEK_SLOTS.includes(o.slot))
+    .flatMap((o) => o.surface.filter((id) => room.clues.find((c) => c.id === id)?.kind === 'time'));
+}
+
+/** Clues read the moment a container opens, never picked up: writing under a lens, a cylinder's pins, a plant's flowers. */
+const SEEN_KINDS = ['ink', 'pins', 'bloom'];
 
 function surfaceCluesIn(room: Room, areaId: AreaId): string[] {
   const out: string[] = [];
@@ -157,13 +176,12 @@ function unlock(room: Room, state: RoomState, lock: Lock): PlayResult {
     if (room.exitLockIds.every((id) => next.openedLocks.includes(id))) next = { ...next, escaped: true };
   } else if (g.type === 'container' || (g.type === 'remote' && g.objectId)) {
     const o = objectById(room, g.objectId ?? '');
-    if (o?.container && lock.kind === 'item' && lock.fixture === 'lens') {
-      // Through the red glass the hidden writing shows: she reads it there and then.
-      const seen = o.container.contents.map((c) => c.id);
-      next = { ...next, openedContainers: addUnique(next.openedContainers, [o.id]), knownClues: addUnique(next.knownClues, seen) };
-    } else if (o?.container) {
-      revealed = o.container.contents;
-      next = uncover({ ...next, openedContainers: addUnique(next.openedContainers, [o.id]) }, revealed);
+    if (o?.container) {
+      // Some things are read there and then (writing under the lens, the pins, the flowers); the rest is there to take.
+      const isSeen = (c: Content) => c.type === 'clue' && SEEN_KINDS.includes(room.clues.find((x) => x.id === c.id)?.kind ?? '');
+      const seen = o.container.contents.filter(isSeen).map((c) => c.id);
+      revealed = o.container.contents.filter((c) => !isSeen(c));
+      next = uncover({ ...next, openedContainers: addUnique(next.openedContainers, [o.id]), knownClues: addUnique(next.knownClues, seen) }, revealed);
     }
   }
   return { state: next, outcome: 'ok', revealed };
@@ -211,6 +229,13 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       const revealed = o.container.contents;
       const next = uncover({ ...state, openedContainers: [...state.openedContainers, o.id] }, revealed);
       return { state: next, outcome: 'ok', revealed };
+    }
+    case 'peek': {
+      const exit = exitsFrom(room, state.currentArea).find((e) => e.connector.id === action.connectorId);
+      if (!exit || exit.connector.kind !== 'walkway' || isConnectorOpen(state, exit.connector)) return invalid(state);
+      if (isDark(room, state, state.currentArea) || isDark(room, state, exit.to)) return dark(state);
+      const seen = peekClues(room, exit.to);
+      return { state: { ...state, knownClues: addUnique(state.knownClues, seen) }, outcome: 'ok', revealed: [] };
     }
     case 'reveal': {
       const o = objectById(room, action.objectId);

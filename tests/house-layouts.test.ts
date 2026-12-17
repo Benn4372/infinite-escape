@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, initialState, isDark, lockSides } from '../src/core/play';
+import { applyAction, initialState, isDark, lockSides, peekClues, PEEK_SLOTS } from '../src/core/play';
+import { solve } from '../src/generator/solver';
 import type { RoomState } from '../src/core/types';
 import type { CodeLock, Room } from '../src/core/types';
 import { generateRoom } from '../src/generator/generate';
@@ -376,7 +377,7 @@ describe('the number pad, the piano and the portraits', () => {
         n++;
         const piano = room.objects.find((o) => o.id === s.pianoId);
         const sheet = room.clues.find((c) => c.id === s.sheetId);
-        if (!piano?.clean || sheet?.kind !== 'sheet') throw new Error('no piano');
+        if (!piano?.clean || (sheet?.kind !== 'sheet' && sheet?.kind !== 'pins')) throw new Error('no piano');
         expect(lock.guard).toEqual({ type: 'container', objectId: piano.id });
         expect(new Set(lock.code.split('')).size).toBe(piano.clean.length);
         for (const d of lock.code) expect(piano.clean).toContain(parseInt(d, 36));
@@ -402,5 +403,25 @@ describe('the number pad, the piano and the portraits', () => {
       }
     }
     expect(rooms.filter((r) => r.objects.some((o) => o.kind === 'portrait')).length).toBeGreaterThan(30);
+  });
+});
+
+describe('the keyholes', () => {
+  const big = Array.from({ length: 300 }, (_, i) => generateRoom(900 + i, 1 + (i % 30))).filter((r) => !r.fallback);
+
+  it('a stopped clock can be read through the keyhole of a locked door, and only from the middle of the far wall', () => {
+    let peeked = 0;
+    for (const room of big) {
+      const walk = solve(room).walkthrough;
+      for (const a of walk) if (a.type === 'peek') peeked++;
+      for (const l of room.locks) {
+        if (l.kind !== 'code' || l.scheme.type !== 'clock') continue;
+        const clock = room.objects.find((o) => o.id === (l.scheme as { clockId: string }).clockId);
+        if (!clock || clock.scene) continue;
+        const seen = peekClues(room, clock.areaId);
+        expect(seen.length > 0).toBe(PEEK_SLOTS.includes(clock.slot));
+      }
+    }
+    expect(peeked).toBeGreaterThan(20);
   });
 });

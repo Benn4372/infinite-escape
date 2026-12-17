@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 15;
+export const GENERATOR_VERSION = 16;
 
 /**
  * The piano's white keys, left to right, from middle C up two octaves. A
@@ -63,7 +63,11 @@ export type Guard =
   | { type: 'remote'; panelId: ObjectId; objectId?: ObjectId; areaId?: AreaId };
 
 /** What an item lock looks like, and so what kind of item opens it. */
-export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears' | 'fuse' | 'lens';
+export type Fixture = 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears' | 'fuse' | 'lens'
+  /** A music box's empty winding hole: a little winding key turns it. */
+  | 'winder'
+  /** A wilted plant in dry soil: a watering can brings it back. */
+  | 'water';
 
 /** Opened by using one item on it: a key in a keyhole, a screwdriver on screws, a crowbar on nails. */
 export interface ItemLock {
@@ -101,6 +105,8 @@ export type CodeScheme =
   | { type: 'tiles'; colors: PropColor[]; tileIds: ClueId[] }
   /** Color wheels: set to the colors of the bottles on one shelf, left to right. Code digits are COLORS indices. */
   | { type: 'shelf'; shelfId: ObjectId; colors: PropColor[] }
+  /** Color wheels: set to the colors a watered plant blooms in, left to right. Code digits are COLORS indices. */
+  | { type: 'bloom'; potId: ObjectId; clueId: ClueId }
   /** Color wheels labelled with pictures: each set to the ring its picture sits in on the glass slides. Code digits are COLORS indices. */
   | { type: 'slidecolor'; motifs: Motif[] }
   /** Arrow lock: the route drawn on the plan of the house, room by room. Code letters are U, D, L, R (up and down a floor). */
@@ -122,8 +128,9 @@ export type CodeScheme =
   | { type: 'volumes'; rowId: ObjectId }
   /**
    * Piano: the clean keys among the dusty ones say which keys were played;
-   * the notes on a sheet of music, low to high, say in what order. Code
-   * digits are white-key indices from the left.
+   * the notes on a sheet of music, or the pins on a music box's cylinder
+   * (`sheetId` names either clue), low to high, say in what order. Code
+   * characters are white-key indices from the left (pianoKeyChar).
    */
   | { type: 'piano'; pianoId: ObjectId; sheetId: ClueId };
 
@@ -143,7 +150,7 @@ export type Lock = ItemLock | CodeLock;
 
 export interface ItemDef {
   id: ItemId;
-  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder' | 'gear' | 'fuse' | 'lens';
+  kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder' | 'gear' | 'fuse' | 'lens' | 'winder' | 'can';
   /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
@@ -183,6 +190,14 @@ export type Clue =
   | { id: ClueId; kind: 'ink'; digits: string }
   /** A page of sheet music: one note per beat, each at its own height. `notes` are white-key indices, in playing order. */
   | { id: ClueId; kind: 'sheet'; notes: number[] }
+  /**
+   * A music box's cylinder, seen once it is wound and its lid lifts: pins in
+   * a row, each at the height of the comb tooth it plucks. `notes` are piano
+   * white-key indices, in playing order, like a sheet's.
+   */
+  | { id: ClueId; kind: 'pins'; notes: number[] }
+  /** The flowers a wilted plant puts out once watered: one per stem, left to right. */
+  | { id: ClueId; kind: 'bloom'; colors: PropColor[] }
   /** Where a portrait's eyes are looking: the hiding place beside it. */
   | { id: ClueId; kind: 'gaze' };
 
@@ -234,7 +249,11 @@ export type ObjectKind =
   /** An upright piano, its keys under years of dust except where someone played. */
   | 'piano'
   /** A shelf of numbered volumes on the wall, some pushed in further than others. */
-  | 'book-row';
+  | 'book-row'
+  /** A wooden music box on a little stand. Wound with its key, its lid lifts and its cylinder turns. */
+  | 'music-box'
+  /** A plant in a pot, wilted for want of water. */
+  | 'flowerpot';
 
 /** Something tucked into one part of a searchable object (one drawer, one shelf). */
 export interface Hidden {

@@ -11,7 +11,10 @@
 // lights a dark room, and valves that drain a basin; v13 added the number pad
 // (hidden ink or numbered volumes), the piano, and the portrait's gaze;
 // v14 retired the gaze, which was too vague a clue. Portraits still hang as
-// decoration, and rooms made before still play.
+// decoration, and rooms made before still play. v15 gave the piano two
+// octaves. v16 added keyholes to look through: a stopped clock may be read
+// through the keyhole of a door that is still locked. (A music box and a
+// wilted plant were built too, but are shelved: see USE_SHELVED_PIECES.)
 
 export type MechanicId =
   | 'count-code'
@@ -30,11 +33,15 @@ export type MechanicId =
   | 'ink-code'
   | 'volume-code'
   | 'piano-code'
+  | 'musicbox-tune'
+  | 'bloom-color'
+  | 'peep-clock'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
   | 'ladder-lock'
   | 'gaze-spot'
+  | 'musicbox-spot'
   | 'hidden-object'
   | 'secret-spot'
   | 'rug-spot'
@@ -60,6 +67,8 @@ export type LockMechanic =
   | 'ink-code'
   | 'volume-code'
   | 'piano-code'
+  | 'bloom-color'
+  | 'peep-clock'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
@@ -93,6 +102,10 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'ink-code', introducedIn: 13, minRoom: 1, weight: 10, cost: 5 },
   { id: 'volume-code', introducedIn: 13, minRoom: 1, weight: 10, cost: 4 },
   { id: 'piano-code', introducedIn: 13, minRoom: 1, weight: 0, cost: 5 },
+  // The piano's tune from a music box instead of sheet music: chosen with the piano.
+  { id: 'musicbox-tune', introducedIn: 16, minRoom: 1, weight: 0, cost: 4 },
+  { id: 'bloom-color', introducedIn: 16, minRoom: 1, weight: 10, cost: 4 },
+  { id: 'peep-clock', introducedIn: 16, minRoom: 1, weight: 10, cost: 4 },
   { id: 'key-lock', introducedIn: 1, minRoom: 1, weight: 9, cost: 1 },
   { id: 'tool-lock', introducedIn: 3, minRoom: 1, weight: 8, cost: 1 },
   { id: 'gear-lock', introducedIn: 9, minRoom: 1, weight: 14, cost: 4 },
@@ -105,6 +118,7 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'map-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
   { id: 'gaze-spot', introducedIn: 13, minRoom: 1, weight: 0, cost: 3 },
   { id: 'lift-spot', introducedIn: 10, minRoom: 1, weight: 0, cost: 3 },
+  { id: 'musicbox-spot', introducedIn: 16, minRoom: 1, weight: 0, cost: 3 },
 ];
 
 export function mechanicsFor(generatorVersion: number, roomNumber: number): MechanicInfo[] {

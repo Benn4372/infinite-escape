@@ -4,7 +4,7 @@
 
 import { solve } from '../generator/solver';
 import { COLORS, colorDef, MOTIFS } from './markers';
-import { applyAction, holderOf, lockById, objectById, type PlayAction } from './play';
+import { applyAction, holderOf, lockById, objectById, PEEK_SLOTS, type PlayAction } from './play';
 import type { AreaId, Clue, Dir, Lock, Room, RoomObject, RoomState } from './types';
 import { pianoKeyOf, pianoNoteName } from './types';
 
@@ -88,6 +88,10 @@ function contentName(room: Room, id: string): string {
       return 'the drawing of the pipes';
     case 'sheet':
       return 'the sheet music';
+    case 'pins':
+      return "the music box's tune";
+    case 'bloom':
+      return 'the flowers';
     default:
       return 'the note';
   }
@@ -100,7 +104,7 @@ function answer(lock: Lock): string {
   if (lock.kind !== 'code') return '';
   const s = lock.scheme;
   if (s.type === 'count' || s.type === 'tiles') return `Turn the dials to ${s.colors.map((c, i) => `${lock.code.charAt(i)} on the ${colorDef(c).name}`).join(', ')}.`;
-  if (s.type === 'shelf' || s.type === 'slidecolor') return `Turn the color wheels to ${lock.code.split('').map((d) => COLORS[Number(d)]?.name).join(', ')}.`;
+  if (s.type === 'shelf' || s.type === 'slidecolor' || s.type === 'bloom') return `Turn the color wheels to ${lock.code.split('').map((d) => COLORS[Number(d)]?.name).join(', ')}.`;
   if (s.type === 'route') return `Press ${lock.code.split('').map((d) => ({ U: 'up', D: 'down', L: 'left', R: 'right' })[d as Dir]).join(', ')}.`;
   if (s.type === 'picture') return `Roll the wheels to ${lock.code.split('').map((d) => `the ${MOTIFS[Number(d)]}`).join(', ')}.`;
   if (s.type === 'trail') return `Press ${lock.code.split('').map((d) => DIR_WORDS[d as Dir]).join(', ')}.`;
@@ -115,7 +119,7 @@ function answer(lock: Lock): string {
 }
 
 /** The three steps for working a puzzle lock. */
-function codeSteps(room: Room, lock: Lock): string[] {
+function codeSteps(room: Room, lock: Lock, state: RoomState): string[] {
   if (lock.kind !== 'code') return [];
   const s = lock.scheme;
   const at = lockName(room, lock);
@@ -129,6 +133,11 @@ function codeSteps(room: Room, lock: Lock): string[] {
     const shelf = objectById(room, s.shelfId);
     const where = shelf ? the(room, shelf.areaId) : 'the house';
     return [`The wheels on ${at} turn through colours. Is there a row of colours somewhere?`, `Look for the shelf in ${where} with one bottle of each colour, and read it from left to right.`, answer(lock)];
+  }
+  if (s.type === 'bloom') {
+    const pot = objectById(room, s.potId);
+    const where = pot ? `${ref(pot)} of ${the(room, pot.areaId)}` : 'the wilted plant';
+    return [`The wheels on ${at} turn through colours. Is there a row of colours somewhere, or one that has not come out yet?`, `Water ${where}. Each stem puts out one flower: read them from left to right.`, answer(lock)];
   }
   if (s.type === 'slidecolor') {
     return [`Each colour wheel on ${at} has a little picture above it. Something you carry has pictures and colours together.`, 'Hold the two glass slides together: each picture sits in a coloured ring. Set each wheel to the colour around its picture.', answer(lock)];
@@ -157,6 +166,11 @@ function codeSteps(room: Room, lock: Lock): string[] {
     const where = row ? the(room, row.areaId) : 'the house';
     return [`The number pad on ${at} wants ${lock.code.length} numbers. Is anything around the house numbered?`, `Some of the books on the shelf in ${where} stick out further than the rest. Read their numbers from left to right.`, answer(lock)];
   }
+  if (s.type === 'piano' && room.clues.find((c) => c.id === s.sheetId)?.kind === 'pins') {
+    const box = room.objects.find((o) => o.container?.contents.some((c) => c.id === s.sheetId));
+    const where = box ? `${ref(box)} of ${the(room, box.areaId)}` : 'the music box';
+    return ['Someone has played this piano, not long ago. Look closely at the keys. Is a tune written down anywhere, or played?', `Wind ${where}. Its pins give the order: the pin farthest left is the lowest note, the leftmost clean key. The row of pins nearest the comb plays first.`, answer(lock)];
+  }
   if (s.type === 'piano') {
     return ['Someone has played this piano, not long ago. Look closely at the keys.', 'Only some keys are clean of dust. The sheet music gives the order: its lowest note is the leftmost clean key, its highest the rightmost.', answer(lock)];
   }
@@ -172,6 +186,11 @@ function codeSteps(room: Room, lock: Lock): string[] {
   const where = clock ? the(room, clock.areaId) : 'the house';
   if (clock?.scene) {
     return [`${cap(at)} has a clock face. Has anyone painted a clock?`, `The painting of a room in ${where} shows a clock. Read the time on it, not on the real one.`, answer(lock)];
+  }
+  const door = clock ? room.connectors.find((c) => c.kind === 'walkway' && c.lockId && (c.from === clock.areaId || c.to === clock.areaId)) : undefined;
+  if (clock && door && !state.visitedAreas.includes(clock.areaId) && PEEK_SLOTS.includes(clock.slot)) {
+    const near = door.from === clock.areaId ? door.to : door.from;
+    return [`${cap(at)} has a clock face. The clock you need is in a room you cannot get into yet. Is there a way to see in?`, `Look through the keyhole of the door from ${the(room, near)} into ${where}.`, answer(lock)];
   }
   return [`${cap(at)} has a clock face. Is there a clock that has stopped?`, `${clock ? cap(ref(clock)) : 'The clock'} of ${where} shows the time you need.`, answer(lock)];
 }
@@ -226,6 +245,13 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
         const poster = lock.guard.type === 'container' ? objectById(room, lock.guard.objectId) : undefined;
         return { area, steps: ['You have a red glass lens. Is there anything you could not make out?', `Look at ${poster ? `${ref(poster)} of ${the(room, poster.areaId)}` : 'the scribbled poster'} through it.`, 'Tap the lens below the room, then tap the scribbled poster.'] };
       }
+      if (item.kind === 'winder' || item.kind === 'can') {
+        const o = lock.guard.type === 'container' ? objectById(room, lock.guard.objectId) : undefined;
+        const at2 = o ? `${ref(o)} of ${the(room, o.areaId)}` : at;
+        return item.kind === 'winder'
+          ? { area, steps: ['You have a little winding key. Not every key opens a door.', `${cap(at2)} has an empty winding hole in its side.`, 'Tap the winding key below the room, then tap the music box.'] }
+          : { area, steps: ['You have a watering can. Has anything been left to dry out?', `${cap(at2)} has wilted.`, 'Tap the watering can below the room, then tap the plant.'] };
+      }
       if (item.kind === 'fuse') {
         const box = lock.guard.type === 'remote' ? objectById(room, lock.guard.panelId) : undefined;
         const darkRoom = lock.guard.type === 'remote' && lock.guard.areaId ? the(room, lock.guard.areaId) : 'one room';
@@ -237,7 +263,7 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
     case 'enter-code': {
       const lock = lockById(room, a.lockId);
       if (!lock) return null;
-      return { area: lockArea(room, lock, before.currentArea), steps: codeSteps(room, lock) };
+      return { area: lockArea(room, lock, before.currentArea), steps: codeSteps(room, lock, before) };
     }
     default:
       return null;

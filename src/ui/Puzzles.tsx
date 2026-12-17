@@ -429,6 +429,6 @@ export function PuzzlePanel(props: PanelProps) {
   if (t === 'count' || t === 'tiles') return <DialPanel {...props} />;
   if (t === 'clock') return <ClockPanel {...props} />;
   if (t === 'trail' || t === 'route') return <ArrowPanel {...props} />;
-  if (t === 'shelf' || t === 'slidecolor') return <ColorWheelPanel {...props} />;
+  if (t === 'shelf' || t === 'slidecolor' || t === 'bloom') return <ColorWheelPanel {...props} />;
   return <WheelPanel {...props} />;
 }

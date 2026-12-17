@@ -12,6 +12,7 @@ export function keypadMarks(lock: Lock): KeypadMark[] {
   if (s.type === 'count' || s.type === 'tiles') return s.colors.map((color) => ({ color }));
   // Color wheels: plain, or each with a small picture above it.
   if (s.type === 'shelf') return s.colors.map(() => null);
+  if (s.type === 'bloom') return lock.code.split('').map(() => null);
   if (s.type === 'slidecolor') return s.motifs.map((motif) => ({ motif }));
   if (s.type === 'trail' || s.type === 'route' || s.type === 'valves' || s.type === 'ink' || s.type === 'volumes' || s.type === 'piano') return [];
   if (s.type === 'picture') return s.rings ? s.rings.map((color) => ({ color })) : s.motifs.map((motif) => ({ motif }));
@@ -33,7 +34,7 @@ export function lookOf(lock: Lock): FixtureLook {
   if (t === 'valves') return 'valves';
   if (t === 'ink' || t === 'volumes') return 'keypad';
   if (t === 'piano') return 'piano';
-  if (t === 'shelf' || t === 'slidecolor') return 'colorwheels';
+  if (t === 'shelf' || t === 'slidecolor' || t === 'bloom') return 'colorwheels';
   return t === 'clock' ? 'clockface' : 'wheels';
 }
 
@@ -71,6 +72,14 @@ export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtP
       const id = o.container?.contents.find((c) => room.clues.find((x) => x.id === c.id)?.kind === 'ink')?.id;
       const clue = room.clues.find((x) => x.id === id);
       return clue?.kind === 'ink' ? { digits: clue.digits, shown: rs.openedContainers.includes(o.id) } : undefined;
+    })(),
+    pins: (() => {
+      const c = o.container?.contents.map((x) => room.clues.find((y) => y.id === x.id)).find((y) => y?.kind === 'pins');
+      return c?.kind === 'pins' ? c.notes : undefined;
+    })(),
+    ...(() => {
+      const c = o.container?.contents.map((x) => room.clues.find((y) => y.id === x.id)).find((y) => y?.kind === 'bloom');
+      return c?.kind === 'bloom' ? { stems: c.colors.length, bloom: c.colors } : {};
     })(),
     emblem: first?.kind === 'item' ? first.emblem : undefined,
     marks: first ? keypadMarks(first) : undefined,

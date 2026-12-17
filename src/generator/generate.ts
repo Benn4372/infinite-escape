@@ -43,8 +43,15 @@ import { mechanicsFor, recentPenaltyWeight, type LockMechanic, type MechanicId }
 import { cellsOf, GROUND_KINDS, layersUsed, PARTS, SLOTS_PER_AREA, WALL_KINDS_ALL, type Layer } from './layout';
 import { paramsFor, type GenParams } from './params';
 import { lockedDoorProblems, lockFamily, quickValidate, validateRoom } from './solver';
+import { PEEK_SLOTS } from '../core/play';
 
 export const MAX_ATTEMPTS = 20;
+
+/**
+ * The music box and the wilted plant (built for v16) are kept but not used:
+ * both were one more "find this, use it there" step. Set true to bring them back.
+ */
+const USE_SHELVED_PIECES = false;
 export { SLOTS_PER_AREA };
 
 /** Room names by floor: cellars below, the attic at the top, a landing and bedrooms between. */
@@ -115,6 +122,8 @@ const KIND_NAMES: Record<ObjectKind, string> = {
   portrait: 'portrait',
   piano: 'piano',
   'book-row': 'row of books',
+  'music-box': 'music box',
+  flowerpot: 'wilted plant',
 };
 // No color words: the art decides what color things are, and a wrong color would mislead.
 const QUALIFIERS = ['tall', 'small', 'old', 'narrow', 'scratched', 'wide', 'low', 'worn', 'heavy', 'chipped', 'plain', 'dusty'];
@@ -472,11 +481,14 @@ class Builder {
     }
     if (free('colorwheels')) {
       if (this.shelfAreaFor(lockId)) opts.push('shelf-code');
+      // The wilted plant is shelved for now: more fetching than thinking.
+      if (USE_SHELVED_PIECES && this.potAreaFor(lockId)) opts.push('bloom-color');
       if (this.canShareSlides(lockId)) opts.push('slide-color');
     }
     if (free('clock')) {
       if (this.clockAreaFor(lockId)) opts.push('clock-code');
       if (this.sceneClockPlan(lockId)) opts.push('scene-clock');
+      if (this.peepPlan(lockId)) opts.push('peep-clock');
     }
     if (free('keypad')) {
       if (this.inkAreaFor(lockId)) opts.push('ink-code');
@@ -576,6 +588,10 @@ class Builder {
       lock = this.newTileLock(id, guard, thread);
     } else if (k === 'slide-code' || k === 'slide-color') {
       lock = this.newSlideLock(id, guard, thread, k);
+    } else if (k === 'bloom-color') {
+      lock = this.newBloomLock(id, guard, thread);
+    } else if (k === 'peep-clock') {
+      lock = this.newPeepClockLock(id, guard);
     } else if (k === 'shelf-code') {
       lock = this.newShelfLock(id, guard);
     } else if (k === 'scene-clock') {
@@ -658,9 +674,107 @@ class Builder {
     let order = keys;
     for (let tries = 0; tries < 30 && (order.join() === keys.join() || order.join() === [...keys].reverse().join()); tries++) order = this.rng.shuffle(keys);
     piano.clean = keys;
-    const sheet = this.addClue({ kind: 'sheet', notes: order });
-    this.queue.push({ content: { type: 'clue', id: sheet.id }, forLock: id, thread });
+    // The tune is on a page of sheet music, or pinned on a music box's cylinder.
+    const boxAt = USE_SHELVED_PIECES && this.rng.chance(1, 2) ? this.musicBoxAreaFor([id]) : undefined;
+    let sheet: Clue;
+    if (boxAt) {
+      sheet = this.addClue({ kind: 'pins', notes: order });
+      const box = this.musicBox ?? this.newMusicBox(boxAt, thread);
+      box.container?.contents.push({ type: 'clue', id: sheet.id });
+      this.addDeps(id, [...this.areaGates(box.areaId), box.container?.lockId as LockId]);
+      this.mechanicsUsed.add('musicbox-tune');
+    } else {
+      sheet = this.addClue({ kind: 'sheet', notes: order });
+      this.queue.push({ content: { type: 'clue', id: sheet.id }, forLock: id, thread });
+    }
     return { id, kind: 'code', guard, code: order.map(pianoKeyChar).join(''), scheme: { type: 'piano', pianoId: piano.id, sheetId: sheet.id } };
+  }
+
+  /** The house's one music box, once there is one. */
+  musicBox: RoomObject | null = null;
+
+  /** Where a music box may stand for these locks: the one there is, or an area with room on the floor. */
+  musicBoxAreaFor(locks: LockId[]): AreaId | undefined {
+    const box = this.musicBox;
+    if (box?.container?.lockId) {
+      const winder = box.container.lockId;
+      return locks.every((l) => this.allowed(l, [...this.areaGates(box.areaId), winder])) ? box.areaId : undefined;
+    }
+    return this.candidateAreas(locks).find((a) => this.slotsFor(a, 'music-box').length > 0);
+  }
+
+  /**
+   * A music box on a little stand, with its winding key gone. Wound, its lid
+   * lifts: the cylinder turns, and there is a tray under it.
+   */
+  newMusicBox(area: AreaId, thread: number): RoomObject {
+    const slot = this.freeSlotFor(area, 'music-box');
+    if (slot === undefined) throw new GenFail('no floor for the music box');
+    const winder = this.id('l');
+    const box = this.addObject('music-box', area, slot, { container: { contents: [], lockId: winder } });
+    const key: ItemDef = { id: this.id('i'), kind: 'winder', name: 'little winding key', lockId: winder };
+    this.items.push(key);
+    this.locks.push({ id: winder, kind: 'item', guard: { type: 'container', objectId: box.id }, itemId: key.id, fixture: 'winder' });
+    this.addDeps(winder, this.areaGates(area));
+    this.queue.push({ content: { type: 'item', id: key.id }, forLock: winder, thread });
+    this.musicBox = box;
+    return box;
+  }
+
+  /** An area with floor for a plant pot. */
+  potAreaFor(lockId: LockId): AreaId | undefined {
+    return this.candidateAreas(lockId).find((a) => this.slotsFor(a, 'flowerpot').length > 0);
+  }
+
+  /**
+   * Color wheels, set from a wilted plant: watered (the watering can is
+   * somewhere in the house), it puts out one flower on each stem, left to right.
+   */
+  newBloomLock(id: LockId, guard: Guard, thread: number): CodeLock {
+    const area = this.potAreaFor(id);
+    if (!area) throw new GenFail('no floor for the plant');
+    const colors = this.rng.shuffle(COLORS.map((c) => c.name)).slice(0, this.params.codeLength) as PropColor[];
+    const bloom = this.addClue({ kind: 'bloom', colors });
+    const water = this.id('l');
+    const pot = this.addObject('flowerpot', area, this.freeSlotFor(area, 'flowerpot') as number, { container: { contents: [{ type: 'clue', id: bloom.id }], lockId: water } });
+    const can: ItemDef = { id: this.id('i'), kind: 'can', name: 'watering can', lockId: water };
+    this.items.push(can);
+    this.locks.push({ id: water, kind: 'item', guard: { type: 'container', objectId: pot.id }, itemId: can.id, fixture: 'water' });
+    this.addDeps(water, this.areaGates(area));
+    this.addDeps(id, [water, ...this.areaGates(area)]);
+    this.queue.push({ content: { type: 'item', id: can.id }, forLock: water, thread });
+    return { id, kind: 'code', guard, code: colors.map((c) => String(COLORS.findIndex((x) => x.name === c))).join(''), scheme: { type: 'bloom', potId: pot.id, clueId: bloom.id } };
+  }
+
+  /**
+   * A stopped clock in a room behind a locked door, hung where the keyhole
+   * looks: from the near side she can read it before she can get in.
+   */
+  peepPlan(lockId: LockId): { near: AreaId; far: AreaId; slots: number[] } | null {
+    for (const c of this.rng.shuffle(this.connectors)) {
+      if (c.kind !== 'walkway' || !c.lockId) continue;
+      for (const [near, far] of [[c.from, c.to], [c.to, c.from]] as [AreaId, AreaId][]) {
+        const nearGates = this.areaGates(near);
+        if (nearGates.includes(c.lockId) || !this.areaGates(far).includes(c.lockId)) continue;
+        if (!this.allowed(lockId, nearGates) || this.allowed(lockId, this.areaGates(far))) continue;
+        if (this.dark?.areaId === far || this.dark?.areaId === near) continue;
+        const slots = this.freeSlots(far, ['wall']).filter((s) => PEEK_SLOTS.includes(s));
+        if (slots.length) return { near, far, slots };
+      }
+    }
+    return null;
+  }
+
+  newPeepClockLock(id: LockId, guard: Guard): CodeLock {
+    const plan = this.peepPlan(id);
+    if (!plan) throw new GenFail('no keyhole to look through');
+    this.clockPlaced = true;
+    const hour = this.rng.range(1, 12);
+    const minute = this.rng.range(0, 11) * 5;
+    const clock = this.addObject('clock', plan.far, this.rng.pick(plan.slots));
+    clock.surface.push(this.addClue({ kind: 'time', hour, minute }).id);
+    this.addDeps(id, this.areaGates(plan.near));
+    return { id, kind: 'code', guard, code: `${hour}${String(minute).padStart(2, '0')}`, scheme: { type: 'clock', clockId: clock.id } };
   }
 
   /**
@@ -994,6 +1108,8 @@ class Builder {
     if (budget >= 1 && !this.spots.has('rug')) strategies.push('rug', 'rug');
     // The portrait's gaze (v13) is retired: eyes turned aside did not say which piece, or that it moves.
     if (budget >= 2) for (const spot of ['photo', 'scene', 'map', 'lift', 'basin', 'piano']) if (!this.spots.has(spot)) strategies.push(spot, spot);
+    // The music box is also the piano's tune half the time: as a hiding place it comes up less, so it never feels like a fixture.
+    if (USE_SHELVED_PIECES && budget >= 2 && !this.spots.has('musicbox') && this.rng.chance(1, 3)) strategies.push('musicbox');
     if (need.content.type === 'clue') strategies.push('surface', 'surface');
     strategies.push('drawer', 'join');
     const order = this.rng.shuffle(strategies);
@@ -1001,6 +1117,12 @@ class Builder {
     if (need.content.type === 'clue') order.push('surface');
     for (const s of order) if (this.tryStrategy(s, need)) return;
     throw new GenFail('could not place a need');
+  }
+
+  /** Too big for a music box's tray: tools, a ladder, a watering can. */
+  tooBigForBox(need: Need): boolean {
+    const item = this.items.find((i) => i.id === need.content.id);
+    return !!item && ['ladder', 'crowbar', 'can', 'screwdriver'].includes(item.kind);
   }
 
   /** Does this already hold another piece for the same lock? Gears and photo pieces are spread around. */
@@ -1022,7 +1144,7 @@ class Builder {
         // Cross into another line: hide this in a container that line locks.
         const target = this.rng
           .shuffle(this.objectsIn(areaId))
-          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.kind !== 'basin' && o.kind !== 'poster' && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowedFor(need, [...gates, o.container.lockId]));
+          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.kind !== 'basin' && o.kind !== 'poster' && o.kind !== 'flowerpot' && !(o.kind === 'music-box' && this.tooBigForBox(need)) && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowedFor(need, [...gates, o.container.lockId]));
         if (!target?.container?.lockId) continue;
         target.container.contents.push(need.content);
         this.addDepsFor(need, [...gates, target.container.lockId]);
@@ -1172,6 +1294,22 @@ class Builder {
         const lock = this.newLock({ type: 'remote', panelId: board.id, objectId: basin.id }, this.areaGates(at), need.thread, this.rng.chance(1, 2) ? 'pipe-plan' : 'pipe-code', lockId);
         if (basin.container) basin.container.lockId = lock.id;
         this.spots.add('basin');
+        return true;
+      }
+      if (s === 'musicbox') {
+        // In the tray under a music box's cylinder: it opens when it is wound.
+        if (this.spots.has('musicbox') || this.tooBigForBox(need)) return false;
+        let box = this.musicBox;
+        if (box && box.areaId !== areaId) continue;
+        if (!box && !this.slotsFor(areaId, 'music-box').length) continue;
+        box ??= this.newMusicBox(areaId, need.thread);
+        const winder = box.container?.lockId as LockId;
+        if (!this.allowedFor(need, [...gates, winder])) continue;
+        box.container?.contents.push(need.content);
+        this.addDepsFor(need, [...gates, winder]);
+        this.spots.add('musicbox');
+        this.mechanicsUsed.add('musicbox-spot');
+        this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 1;
         return true;
       }
       if (s === 'piano') {
@@ -1649,7 +1787,7 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     exitObjectId: exitDoor.id,
     exitLockIds: exitLocks.map((l) => l.id),
     mechanics: b.mechanicUses
-      .concat((['hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot', 'gaze-spot'] as MechanicId[]).filter((m) => b.mechanicsUsed.has(m)))
+      .concat((['hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot', 'gaze-spot', 'musicbox-spot', 'musicbox-tune'] as MechanicId[]).filter((m) => b.mechanicsUsed.has(m)))
       .sort(),
     difficulty: 0,
     fallback: false,

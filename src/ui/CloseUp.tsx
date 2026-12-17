@@ -8,10 +8,11 @@
 // place in the room. A painting's close-up is all wall; a trapdoor's, floor.
 
 import { useEffect, useState } from 'preact/hooks';
-import { locksOn, objectById, partKey, type PlayAction } from '../core/play';
+import { isDark, locksOn, objectById, partKey, PEEK_SLOTS, type PlayAction } from '../core/play';
 import type { GameAction, GameState } from '../core/state';
 import type { CodeLock, Fixture, Lock, ObjectKind, Room, RoomObject, RoomState } from '../core/types';
 import { artStateFor, variantFor } from './artState';
+import { AreaPicture } from './AreaPicture';
 import { ClueSvg } from './ClueView';
 import { fitRect, pieceFor } from './glitchArt';
 import { cameraFor, FULL } from './motion';
@@ -30,6 +31,8 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
   toolbox: 'A small white cupboard.',
   painting: 'A small framed painting.',
   poster: 'A notice, curling at the corners.',
+  'music-box': 'A wooden music box on a little stand. There is a small winding hole in its side.',
+  flowerpot: 'A plant in a clay pot, wilted. The soil is dry and cracked.',
   clock: 'A wall clock. It stopped long ago and nobody wound it again.',
   whiteboard: 'A chalk board.',
   plant: 'A vase of pale roses.',
@@ -92,6 +95,10 @@ function lockHint(fixture: Fixture, on: ObjectKind | undefined): string {
       return 'The gears stand still. Some of the pegs are empty.';
     case 'lens':
       return 'Red scribbles cover it thickly. Underneath, here and there, there are marks in another color, but the red hides them.';
+    case 'winder':
+      return 'The lid will not lift. The winding hole in the side is empty: the key that winds it has gone.';
+    case 'water':
+      return 'The stems hang limp over the rim. Nothing has watered this plant in a long time.';
     case 'fuse':
       return 'One fuse holder is empty. You push the lever up and it drops straight back down.';
     case 'socket':
@@ -131,6 +138,40 @@ function Notice({ room, o, b, u }: { room: Room; o: RoomObject; b: Box; u: numbe
   );
 }
 
+/**
+ * Through a keyhole: a little of the room beyond, the middle of its far
+ * wall, inside the keyhole's shape. Dark rooms show nothing.
+ */
+function PeekView({ room, rs, areaId, onClose }: { room: Room; rs: RoomState; areaId: string; onClose: () => void }) {
+  const dark = isDark(room, rs, areaId) || isDark(room, rs, rs.currentArea);
+  const x0 = slotCenter(PEEK_SLOTS[0] as number) - 170;
+  const x1 = slotCenter(PEEK_SLOTS[PEEK_SLOTS.length - 1] as number) + 170;
+  const w = x1 - x0;
+  const cx = (x0 + x1) / 2;
+  const top = 90;
+  const h = 820;
+  // The keyhole: a round hole, and a slot below it widening to the bottom.
+  const hole = `M${cx - 300} ${top + 330} a300 300 0 1 1 600 0 a300 300 0 0 1 -150 260 L${cx + 230} ${top + h} L${cx - 230} ${top + h} L${cx - 150} ${top + 590} a300 300 0 0 1 -150 -260 Z`;
+  return (
+    <div class="lock-zoom" onClick={onClose} role="dialog" aria-label="Through the keyhole">
+      <svg class="puzzle-svg" viewBox={`${x0} ${top} ${w} ${h}`} aria-hidden="true">
+        <defs>
+          <clipPath id="keyhole-clip">
+            <path d={hole} />
+          </clipPath>
+        </defs>
+        <rect x={x0} y={top} width={w} height={h} fill="#120C08" />
+        {!dark && (
+          <g clip-path="url(#keyhole-clip)">
+            <AreaPicture room={room} areaId={areaId} id={`peek-${areaId}`} rs={rs} depth={1} />
+          </g>
+        )}
+        <path d={hole} fill="none" stroke="#4A3410" stroke-width="14" />
+      </svg>
+    </div>
+  );
+}
+
 export interface CloseUpView {
   /** Where the camera should be: the whole stage, or a close look at one thing. */
   camera: Box;
@@ -151,9 +192,12 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
   const { room, ui } = state;
   const [keypad, setKeypad] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  // Looking through a keyhole: the area on the far side.
+  const [peek, setPeek] = useState<string | null>(null);
   // Back steps out one level: from a lock to the object, from the object to the room.
   const back = () => {
-    if (keypad) setKeypad(null);
+    if (peek) setPeek(null);
+    else if (keypad) setKeypad(null);
     else dispatch({ type: 'close-overlay' });
   };
   useEffect(() => {
@@ -161,13 +205,14 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && back();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dispatch, keypad, ui.overlay]);
+  }, [dispatch, keypad, peek, ui.overlay]);
   useEffect(() => setHint(null), [ui.messageSeq]);
   // Each close-up starts fresh: a puzzle panel never follows you to the next object.
   const overlayKey = !ui.overlay ? '' : ui.overlay.kind === 'object' ? ui.overlay.objectId : ui.overlay.kind === 'connector' ? ui.overlay.connectorId : 'map';
   useEffect(() => {
     setKeypad(null);
     setHint(null);
+    setPeek(null);
   }, [overlayKey]);
   const none: CloseUpView = { camera: FULL, layers: null, chrome: null, back };
   if (!room || !ui.overlay || ui.overlay.kind === 'map') return none;
@@ -246,6 +291,23 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
           <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="transparent" />
         </g>,
       );
+      // Every closed door has a keyhole under its handle to look through, whatever holds it shut.
+      if (!open) {
+        const kx = b.x + b.w * 0.5;
+        const ky = b.y + b.h * 0.7;
+        const k = b.w * 0.05;
+        layers.push(
+          <g key="keyhole" {...hot('Look through the keyhole', () => {
+            setPeek(p.to);
+            play({ type: 'peek', connectorId: id });
+          })}>
+            <rect x={kx - k * 1.4} y={ky - k * 2} width={k * 2.8} height={k * 4.2} rx={k * 0.6} fill="url(#g-brass)" stroke="#4A3410" stroke-width={k * 0.15} />
+            <circle cx={kx} cy={ky - k * 0.4} r={k * 0.5} fill="#120C08" />
+            <path d={`M${kx - k * 0.3} ${ky - k * 0.2} L${kx - k * 0.5} ${ky + k * 1.3} L${kx + k * 0.5} ${ky + k * 1.3} L${kx + k * 0.3} ${ky - k * 0.2} Z`} fill="#120C08" />
+            <rect x={kx - k * 3} y={ky - k * 3} width={k * 6} height={k * 6} fill="transparent" />
+          </g>,
+        );
+      }
     }
   } else {
     const o = objectById(room, ui.overlay.objectId);
@@ -291,7 +353,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
     if (o.container && !art.open) {
       const lock = locks[0];
       layers.push(
-        <g key="open" {...hot(o.kind === 'basin' ? 'Reach into the basin' : o.kind === 'poster' ? 'Look at the scribbles' : o.kind === 'piano' ? 'Play the piano' : `Open the ${o.name}`, () => (lock && !rs.openedLocks.includes(lock.id) ? useLock(lock) : play({ type: 'open', objectId: o.id })))}>
+        <g key="open" {...hot(o.kind === 'basin' ? 'Reach into the basin' : o.kind === 'poster' ? 'Look at the scribbles' : o.kind === 'piano' ? 'Play the piano' : o.kind === 'music-box' ? 'Wind the music box' : o.kind === 'flowerpot' ? 'Water the plant' : `Open the ${o.name}`, () => (lock && !rs.openedLocks.includes(lock.id) ? useLock(lock) : play({ type: 'open', objectId: o.id })))}>
           <rect x={pr.x} y={pr.y} width={pr.w} height={pr.h} fill="transparent" />
         </g>,
       );
@@ -385,6 +447,8 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
       if (art.open) caption = 'Every valve has been turned. Somewhere, water has drained away.';
     }
     if (o.kind === 'poster' && art.ink) caption = art.ink.shown ? `Through the red glass the scribbles fall away, and numbers written in blue stand out: ${art.ink.digits.split('').join(' ')}.` : 'A sheet of paper covered in red scribbles, thick as a child\'s crayon.';
+    if (o.kind === 'music-box' && art.open) caption = art.pins ? 'The lid is up and the brass cylinder turns towards the comb, each pin plucking the tooth in front of it: long, low teeth on the left, short, high ones on the right.' : 'The lid is up. A thin tune tinkles on and on.';
+    if (o.kind === 'flowerpot' && art.open) caption = 'The plant has come back to life. Each stem has put out one flower.';
     if (o.kind === 'piano' && art.open) caption = 'The top lid of the piano stands open.';
     if (o.kind === 'basin' && art.open) caption = 'The basin has drained. Only a green ring shows where the water stood.';
     if (o.kind === 'painting' && o.tilt && !moved) caption = 'A small framed painting. It hangs a little crooked.';
@@ -407,6 +471,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
   const line = hint ?? ui.message;
   const chrome = (
     <>
+      {peek && <PeekView room={room} rs={rs} areaId={peek} onClose={back} />}
       {keypadLock && (
         <div class="lock-zoom" onClick={(e) => e.target === e.currentTarget && back()}>
           <PuzzlePanel key={keypadLock.id} room={room} lock={keypadLock} onSolved={(code) => play({ type: 'enter-code', lockId: keypadLock.id, code })} onClose={back} />

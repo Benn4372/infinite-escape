@@ -54,7 +54,7 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v15): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v16): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
@@ -79,7 +79,7 @@ Done:
   | colored dials (dots like dice) | counting the bottles of each color in the lock's room, **or** small colored tiles with dots, found in different places |
   | picture wheels | the paintings in one room, left to right, **or** the two glass slides laid together (the picture in each wheel's ring color) |
   | color wheels | the one shelf with one bottle of each color, left to right, **or** the glass slides (the ring around each wheel's picture) |
-  | clock face (tap or drag the hands) | a stopped wall clock, **or** a painting of a room showing a clock (the real clock there just ticks) |
+  | clock face (tap or drag the hands) | a stopped wall clock, **or** a painting of a room showing a clock (the real clock there just ticks), **or** a stopped clock in a room behind a locked door, read through its keyhole (v16). Every closed door has a keyhole to look through, so a keyhole is never a clue in itself |
   | arrow lock | footprints through the dust (every step turns; up is towards the back wall), **or** a dotted route on the plan of the house (up and down a floor) |
   | number pad (four numbers, v13) | numbers written in blue under thick red scribbles on a poster, which only show through a red glass lens hidden elsewhere (hold the lens, then tap the poster up close), **or** the volume numbers of the four books sticking out of a shelf, left to right |
   | piano (v13; two octaves from v15) | its clean keys among the dusty ones (which keys), and a page of sheet music found elsewhere (in what order). The sheet is real music on a treble staff: the ledger line below is middle C, the piano's leftmost key, and the keyboard runs two octaves up from there, so a musician can read the notes straight off and anyone else can match low notes to the left clean keys. The piano's top lid opens on what it hides |
@@ -204,10 +204,8 @@ Done:
 Not yet (later milestones): more kinds of puzzle, so houses can grow to the
 20-30 minutes first planned (each kind appears at most once a house). Next
 up: a hidden room behind a bookcase, a house plan showing a room that cannot
-be found, a dead plant that blooms when watered, a peephole into a locked
-room, a lighthouse blinking a pattern, a shadow on the wall, a mannequin to
-dress like a portrait, steam on a mirror, a toy train, a music box and a
-chessboard; story mode; the tutorial room; save
+be found, a lighthouse blinking a pattern, a shadow on the wall, a mannequin
+to dress like a portrait, steam on a mirror, a toy train and a chessboard; story mode; the tutorial room; save
 codes; sound; offline/Home Screen support; fonts.
 
 ## Run it
@@ -242,13 +240,11 @@ house. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them.
 
-Last run (generator v13): 10,000 rooms, 0 unfair, 0 fallbacks, 2.52 attempts
-per room on average, slowest room 175 ms (about 6 minutes in all). Each way of
-feeding a lock appears in 37-49% of rooms (the number pad 45% from hidden ink,
-45% from the books), the piano in 80%, the dark
-room in 68% and the valves in 80%. Generator v15 (the portrait's gaze retired,
-the piano two octaves) passes the same 10,000-room check with no unfair
-rooms.
+Last run (generator v16): 10,000 rooms, no unfair rooms, under 1% fallbacks
+and under 3 attempts per room. The clock read through a keyhole appears in
+about 12-15% of houses: it needs a door that is already locked when its clock
+is placed. (Generator v13 measured each way of feeding a lock at 37-49% of
+rooms, the piano at 80%, the dark room at 68% and the valves at 80%.)
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.

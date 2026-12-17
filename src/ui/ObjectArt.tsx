@@ -6,9 +6,10 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { colorDef } from '../core/markers';
-import type { Dir, Emblem, Motif, ObjectKind, Scene } from '../core/types';
+import type { Dir, Emblem, Motif, ObjectKind, PropColor, Scene } from '../core/types';
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
 import { ArrowLock, ClockLock, ColorWheelLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
+import { cylinderOf, FlowerpotArt, MusicBoxArt, winderPoint } from './Curios';
 import { BookRowArt, InkScribbles, keyboardOf, KeypadLock, PianoArt, pianoLidOf, PortraitArt } from './Parlour';
 import { BasinArt, bowlOf, FuseBoxArt, fuseSlot, ValveBoardArt, type Valve } from './Systems';
 import { FLOOR_Y, LAB } from './theme';
@@ -51,6 +52,8 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   portrait: { w: 104, h: 134, wall: true },
   piano: { w: 300, h: 236, wall: false },
   'book-row': { w: 180, h: 96, wall: true },
+  'music-box': { w: 150, h: 190, wall: false },
+  flowerpot: { w: 130, h: 200, wall: false },
   rug: { w: 300, h: 100, wall: false, ground: true },
   footprints: { w: 350, h: 128, wall: false, ground: true },
   floorboard: { w: 150, h: 30, wall: false, ground: true },
@@ -128,6 +131,11 @@ export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
   if (kind === 'gear-box') return gearDoor(box);
   if (kind === 'basin') return bowlOf(box);
   if (kind === 'piano') return pianoLidOf(box);
+  if (kind === 'music-box') {
+    const c = cylinderOf(box);
+    return { x: c.x, y: c.y - c.h * 0.6, w: c.w, h: c.h };
+  }
+  if (kind === 'flowerpot') return { x: box.x + box.w * 0.2, y: box.y + box.h * 0.5, w: box.w * 0.6, h: box.h * 0.12 };
   const piece = pieceFor(kind, variant);
   const d = piece?.door;
   const b = piece ? fitRect(piece, box) : box;
@@ -144,6 +152,8 @@ export function lockPoint(kind: ObjectKind, box: Box, variant = 0): { x: number;
     return { x: k.x + k.w / 2, y: k.y + k.h / 2 };
   }
   if (kind === 'poster') return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  if (kind === 'music-box') return winderPoint(box);
+  if (kind === 'flowerpot') return { x: box.x + box.w / 2, y: box.y + box.h * 0.6 };
   const piece = pieceFor(kind, variant);
   const l = piece?.lock;
   const b = piece ? fitRect(piece, box) : box;
@@ -262,7 +272,7 @@ function Daylight({ r }: { r: Box }) {
   );
 }
 
-export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'colorwheels' | 'arrows' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears' | 'fuse' | 'valves' | 'lens' | 'keypad' | 'piano';
+export type FixtureLook = 'dials' | 'clockface' | 'wheels' | 'colorwheels' | 'arrows' | 'keyhole' | 'padlock' | 'screws' | 'nails' | 'socket' | 'ladder' | 'gears' | 'fuse' | 'valves' | 'lens' | 'keypad' | 'piano' | 'winder' | 'water';
 
 export interface ArtProps {
   kind: ObjectKind;
@@ -309,6 +319,11 @@ export interface ArtProps {
   books?: { n: number; out: boolean }[];
   /** Scribbled posters: the numbers under the scribbles, and whether the red lens has shown them. */
   ink?: { digits: string; shown: boolean };
+  /** Music boxes: the tune pinned on the cylinder, if any. */
+  pins?: number[];
+  /** Wilted plants: how many stems, and the flowers once watered. */
+  stems?: number;
+  bloom?: PropColor[];
   /** What has only just happened, so it moves into place instead of appearing. */
   fresh?: { open?: boolean; moved?: boolean; parts?: boolean[] };
 }
@@ -813,6 +828,8 @@ function FlatArt(props: ArtProps) {
   if (kind === 'portrait') return <PortraitArt b={b} gaze={props.gaze} variant={props.variant} />;
   if (kind === 'piano') return <PianoArt b={b} clean={props.clean} open={props.open} fresh={props.fresh?.open} />;
   if (kind === 'book-row') return <BookRowArt b={b} books={props.books} />;
+  if (kind === 'music-box') return <MusicBoxArt b={b} open={props.open} pins={props.pins} fresh={props.fresh?.open} />;
+  if (kind === 'flowerpot') return <FlowerpotArt b={b} stems={props.stems ?? 3} bloom={props.open ? props.bloom : undefined} fresh={props.fresh?.open} />;
   if (kind === 'basin') return <BasinArt b={b} drained={props.open} fresh={props.fresh?.open} />;
   if (kind === 'gear-box') return <GearBox b={b} open={props.open} gears={props.gears} fresh={props.fresh?.open} />;
   if (kind === 'rug') return <Rug b={b} variant={props.variant} tilt={tilt} moved={moved} fresh={props.fresh?.moved} />;

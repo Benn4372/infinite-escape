@@ -149,6 +149,10 @@ export function describeContent(room: Room, c: Content): string {
       return 'a drawing of some pipes';
     case 'sheet':
       return 'a page of sheet music';
+    case 'pins':
+      return "the music box's tune";
+    case 'bloom':
+      return 'the flowers';
     default:
       return 'a scrap of paper';
   }
@@ -164,7 +168,7 @@ export const DARK_TEXT = "It's pitch dark in here. You feel for the light switch
 
 function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: string, revealed: Content[]): string | null {
   const name = (id: string) => objectById(room, id)?.name ?? 'it';
-  if (outcome === 'dark') return DARK_TEXT;
+  if (outcome === 'dark') return action.type === 'peek' ? 'You put your eye to the keyhole. Beyond it, nothing but darkness.' : DARK_TEXT;
   const lockIsExit = (lockId: string) => room.exitLockIds.includes(lockId);
   switch (action.type) {
     case 'search':
@@ -193,6 +197,13 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       if (outcome !== 'ok') return null;
       if (state.escaped) return 'The last lock gives. The door swings open.';
       const guard = lock?.guard.type === 'container' ? objectById(room, lock.guard.objectId) : undefined;
+      if (lock?.kind === 'item' && lock.fixture === 'winder') {
+        const tune = guard?.container?.contents.some((c) => room.clues.find((x) => x.id === c.id)?.kind === 'pins');
+        return tune
+          ? 'You fit the little key and wind it. The lid lifts, and the cylinder turns, its pins plucking the comb: a short tune, over and over.'
+          : 'You fit the little key and wind it. The lid lifts on a thin, tinkling tune.';
+      }
+      if (lock?.kind === 'item' && lock.fixture === 'water') return 'You water the plant. The soil darkens, the stems lift, and one by one the buds open.';
       if (lock?.kind === 'item' && lock.fixture === 'lens') return 'You hold the red glass up to the scribbles. The red lines fade away, and numbers written in blue stand out.';
       if (lock?.kind === 'item' && lock.fixture === 'fuse') {
         const g = lock.guard;
@@ -229,6 +240,8 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
     }
     case 'move':
       if (outcome === 'locked') return 'That way is locked.';
+      return null;
+    case 'peek':
       return null;
   }
 }

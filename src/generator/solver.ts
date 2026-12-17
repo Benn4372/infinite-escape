@@ -7,7 +7,7 @@ import { COLORS, MOTIFS } from '../core/markers';
 // 2. Uniqueness check: every code has exactly one reading, every key fits
 //    exactly one lock.
 
-import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, isDark, itemsFor, lockIsHere, partKey, type PlayAction } from '../core/play';
+import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, isDark, itemsFor, lockIsHere, partKey, peekClues, type PlayAction } from '../core/play';
 import type { AreaId, CodeLock, Lock, Room, RoomObject, RoomState } from '../core/types';
 import { pianoKeyChar } from '../core/types';
 import { mechanicCost } from '../mechanics';
@@ -50,7 +50,7 @@ export function lockFamily(lock: Lock): string {
   if (t === 'piano') return 'piano';
   if (t === 'count' || t === 'tiles') return 'dials';
   if (t === 'trail' || t === 'route') return 'arrows';
-  if (t === 'shelf' || t === 'slidecolor') return 'colorwheels';
+  if (t === 'shelf' || t === 'slidecolor' || t === 'bloom') return 'colorwheels';
   if (t === 'picture') return 'wheels';
   return 'clock';
 }
@@ -79,6 +79,12 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     const shelf = room.objects.find((o) => o.id === s.shelfId);
     if (!shelf || !state.visitedAreas.includes(shelf.areaId)) return null;
     return room.props.filter((p) => p.holderId === shelf.id).map((p) => String(colorIndex(p.color))).join('');
+  }
+  if (s.type === 'bloom') {
+    // The flowers, left to right, once the plant has been watered.
+    const bloom = room.clues.find((c) => c.id === s.clueId);
+    if (bloom?.kind !== 'bloom' || !state.knownClues.includes(bloom.id)) return null;
+    return bloom.colors.map((c) => String(colorIndex(c))).join('');
   }
   if (s.type === 'slidecolor') {
     const marks = slideMarks(room, state);
@@ -109,7 +115,7 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     // Which keys from the dust; in what order from the notes, lowest note on the leftmost clean key.
     const piano = room.objects.find((o) => o.id === s.pianoId);
     const sheet = room.clues.find((c) => c.id === s.sheetId);
-    if (!piano?.clean || sheet?.kind !== 'sheet' || !state.visitedAreas.includes(piano.areaId) || !state.knownClues.includes(sheet.id)) return null;
+    if (!piano?.clean || (sheet?.kind !== 'sheet' && sheet?.kind !== 'pins') || !state.visitedAreas.includes(piano.areaId) || !state.knownClues.includes(sheet.id)) return null;
     const keys = [...piano.clean].sort((a, b) => a - b);
     const heights = [...new Set(sheet.notes)].sort((a, b) => a - b);
     if (keys.length !== heights.length) return null;
@@ -302,6 +308,12 @@ export function solve(room: Room, from?: RoomState): SolveReport {
 
   const canOpen = (l: Lock) => (l.kind === 'item' ? itemsFor(l).some((id) => state.inventory.includes(id)) : deduceCode(room, state, l) !== null);
 
+  // Locked doors out of an area whose keyhole shows a clock not yet read.
+  const peeks = (areaId: AreaId) =>
+    exitsFrom(room, areaId)
+      .filter((e) => e.connector.kind === 'walkway' && !isConnectorOpen(state, e.connector) && !isDark(room, state, areaId) && !isDark(room, state, e.to) && peekClues(room, e.to).some((id) => !state.knownClues.includes(id)))
+      .map((e) => e.connector.id);
+
   // Pick up everything uncovered in the current area.
   const takeAll = () => {
     for (const id of [...state.revealed]) {
@@ -339,7 +351,8 @@ export function solve(room: Room, from?: RoomState): SolveReport {
         ) ||
         state.revealed.some((id) => holderOf(room, id)?.areaId === area.id) ||
         room.objects.some((o) => o.areaId === area.id && tellKnown(state, o)) ||
-        room.locks.some((l) => !state.openedLocks.includes(l.id) && lockIsHere(room, l, area.id) && canOpen(l));
+        room.locks.some((l) => !state.openedLocks.includes(l.id) && lockIsHere(room, l, area.id) && canOpen(l)) ||
+        peeks(area.id).length > 0;
       if (!hasWork) continue;
       for (const step of path) {
         act({ type: 'move', areaId: step });
@@ -362,6 +375,8 @@ export function solve(room: Room, from?: RoomState): SolveReport {
           usefulSearches++;
         }
       }
+      // Look through the keyhole of any locked door here that shows something not yet seen.
+      for (const c of peeks(area.id)) act({ type: 'peek', connectorId: c });
       takeAll();
       maxCluesHeld = Math.max(maxCluesHeld, heldClues());
 

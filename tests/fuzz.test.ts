@@ -45,8 +45,9 @@ describe('generator fuzz', () => {
     expect(fallbacks / ROOMS).toBeLessThan(0.01);
     expect(attempts / ROOMS).toBeLessThan(3);
     // Every mechanic should show up in a meaningful share of rooms.
-    for (const m of ['count-code', 'picture-code', 'clock-code', 'trail-code', 'key-lock', 'tool-lock', 'gear-lock', 'ladder-lock', 'hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot', 'tile-code', 'slide-code', 'slide-color', 'shelf-code', 'scene-clock', 'route-code', 'power-lock', 'pipe-code', 'pipe-plan', 'ink-code', 'volume-code', 'piano-code']) {
-      expect((mechanicCounts.get(m) ?? 0) / ROOMS, m).toBeGreaterThan(0.2);
+    for (const m of ['count-code', 'picture-code', 'clock-code', 'trail-code', 'key-lock', 'tool-lock', 'gear-lock', 'ladder-lock', 'hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot', 'tile-code', 'slide-code', 'slide-color', 'shelf-code', 'scene-clock', 'route-code', 'power-lock', 'pipe-code', 'pipe-plan', 'ink-code', 'volume-code', 'piano-code', 'peep-clock']) {
+      // The keyhole clock needs a door that is already locked when its clock is placed, so it is rarer by nature.
+      expect((mechanicCounts.get(m) ?? 0) / ROOMS, m).toBeGreaterThan(m === 'peep-clock' ? 0.1 : 0.2);
     }
   }, 600_000);
 });
