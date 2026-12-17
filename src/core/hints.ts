@@ -6,6 +6,7 @@ import { solve } from '../generator/solver';
 import { COLORS, colorDef, MOTIFS } from './markers';
 import { applyAction, holderOf, lockById, objectById, type PlayAction } from './play';
 import type { AreaId, Clue, Dir, Lock, Room, RoomObject, RoomState } from './types';
+import { pianoKeyOf, pianoNoteName } from './types';
 
 export interface Hint {
   /** Changes when the advice is about something new, so the steps start again from the nudge. */
@@ -105,8 +106,8 @@ function answer(lock: Lock): string {
   if (s.type === 'trail') return `Press ${lock.code.split('').map((d) => DIR_WORDS[d as Dir]).join(', ')}.`;
   if (s.type === 'ink' || s.type === 'volumes') return `Press ${lock.code.split('').join(', ')}.`;
   if (s.type === 'piano') {
-    const nth = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
-    return `Play the ${lock.code.split('').map((d) => nth[Number(d)]).join(', then the ')} white key from the left.`;
+    const nth = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th', '13th', '14th', '15th'];
+    return `Play ${lock.code.split('').map((d) => `${pianoNoteName(pianoKeyOf(d))} (the ${nth[pianoKeyOf(d)]} white key from the left)`).join(', then ')}.`;
   }
   if (s.type === 'valves') return `Turn the ${s.colors.map((c) => colorDef(c).name).join(' valve, then the ')} valve.`;
   const h = lock.code.slice(0, -2);

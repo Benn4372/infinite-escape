@@ -4,7 +4,17 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 14;
+export const GENERATOR_VERSION = 15;
+
+/**
+ * The piano's white keys, left to right, from middle C up two octaves. A
+ * piano code spells one key per character: 0-9, then a, b, c...
+ */
+export const PIANO_KEYS = 15;
+export const pianoKeyChar = (i: number): string => i.toString(36);
+export const pianoKeyOf = (ch: string): number => parseInt(ch, 36);
+/** Note names of the white keys, from middle C. */
+export const pianoNoteName = (i: number): string => 'CDEFGAB'[i % 7] as string;
 
 export type AreaId = string;
 export type LockId = string;

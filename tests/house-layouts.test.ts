@@ -379,9 +379,10 @@ describe('the number pad, the piano and the portraits', () => {
         if (!piano?.clean || sheet?.kind !== 'sheet') throw new Error('no piano');
         expect(lock.guard).toEqual({ type: 'container', objectId: piano.id });
         expect(new Set(lock.code.split('')).size).toBe(piano.clean.length);
-        for (const d of lock.code) expect(piano.clean).toContain(Number(d));
+        for (const d of lock.code) expect(piano.clean).toContain(parseInt(d, 36));
+        expect(Math.max(...piano.clean)).toBeLessThan(12);
         // A tune, never a plain run up or down the keys.
-        const sorted = [...piano.clean].sort((a, b) => a - b).join('');
+        const sorted = [...piano.clean].sort((a, b) => a - b).map((k) => k.toString(36)).join('');
         expect(lock.code).not.toBe(sorted);
         expect(lock.code).not.toBe([...sorted].reverse().join(''));
         // Neither the keys nor the sheet alone is enough.

@@ -9,6 +9,7 @@ import { COLORS, MOTIFS } from '../core/markers';
 
 import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, isDark, itemsFor, lockIsHere, partKey, type PlayAction } from '../core/play';
 import type { AreaId, CodeLock, Lock, Room, RoomObject, RoomState } from '../core/types';
+import { pianoKeyChar } from '../core/types';
 import { mechanicCost } from '../mechanics';
 
 export interface SolveReport {
@@ -112,7 +113,7 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     const keys = [...piano.clean].sort((a, b) => a - b);
     const heights = [...new Set(sheet.notes)].sort((a, b) => a - b);
     if (keys.length !== heights.length) return null;
-    return sheet.notes.map((n) => String(keys[heights.indexOf(n)])).join('');
+    return sheet.notes.map((n) => pianoKeyChar(keys[heights.indexOf(n)] as number)).join('');
   }
   if (s.type === 'valves') {
     // Along the pipe on the panel, or on the drawing of the boxed-in pipes.

@@ -2,11 +2,12 @@
 // numbered volumes, a poster a child scribbled over, a red glass lens and a
 // page of sheet music. Drawn in code, in the same painted style as the rest.
 
+import { PIANO_KEYS } from '../core/types';
 import type { Box } from './Systems';
 
-const KEYS = 8;
-/** Which white keys have a black key after them (an octave from C to C). */
-const BLACK_AFTER = [0, 1, 3, 4, 5];
+const KEYS = PIANO_KEYS;
+/** Which white keys have a black key after them (C, D, F, G and A, every octave). */
+const BLACK_AFTER = Array.from({ length: KEYS - 1 }, (_, i) => i).filter((i) => [0, 1, 3, 4, 5].includes(i % 7));
 
 /**
  * A portrait in an oval gilt frame: a stern relative, head and shoulders.
@@ -269,12 +270,25 @@ export function SheetMusic({ notes, x, y, w }: { notes: number[]; x: number; y: 
       <rect x={x} y={y} width={w} height={h} fill="#F3ECD6" stroke="#B9A57A" stroke-width={w * 0.006} />
       {[0, 1, 2, 3, 4].map((i) => <line key={i} x1={x + w * 0.06} y1={top + i * line} x2={x + w * 0.94} y2={top + i * line} stroke="#3A2E1E" stroke-width={w * 0.004} />)}
       <line x1={x + w * 0.94} y1={top} x2={x + w * 0.94} y2={bottom} stroke="#3A2E1E" stroke-width={w * 0.008} />
-      {/* A clef, drawn as a curl. */}
-      <path d={`M${x + w * 0.12} ${bottom + line * 0.6} C${x + w * 0.08} ${bottom} ${x + w * 0.16} ${top - line} ${x + w * 0.12} ${top - line * 1.2} C${x + w * 0.09} ${top} ${x + w * 0.17} ${bottom - line} ${x + w * 0.11} ${bottom - line * 0.8}`} fill="none" stroke="#3A2E1E" stroke-width={w * 0.008} />
+      {/* A treble clef: its spiral wraps the G line, so the bottom line is E and the ledger line below is middle C. */}
+      <path
+        d={(() => {
+          // In staff units: y 0 is the top line, 4 the bottom; x in line spacings from the clef's left.
+          const X = (v: number) => (x + w * 0.09 + v * line).toFixed(2);
+          const Y = (v: number) => (top + v * line).toFixed(2);
+          const P = (a: number, b: number) => `${X(a)} ${Y(b)}`;
+          return `M${P(1.15, 3.05)} C${P(1.6, 2.8)} ${P(1.65, 3.6)} ${P(1.1, 3.65)} C${P(0.45, 3.7)} ${P(0.3, 2.9)} ${P(0.6, 2.45)} C${P(0.95, 1.9)} ${P(1.65, 1.5)} ${P(1.7, 0.4)} C${P(1.75, -0.5)} ${P(1.35, -1.4)} ${P(1.12, -1.4)} C${P(0.8, -1.4)} ${P(0.72, -0.3)} ${P(0.95, 0.6)} L${P(1.38, 5.0)} C${P(1.48, 5.65)} ${P(0.75, 5.85)} ${P(0.62, 5.3)}`;
+        })()}
+        fill="none"
+        stroke="#3A2E1E"
+        stroke-width={w * 0.008}
+        stroke-linecap="round"
+      />
+      <circle cx={x + w * 0.09 + 0.72 * line} cy={top + 5.3 * line} r={line * 0.28} fill="#3A2E1E" />
       {notes.map((n, i) => {
         const nx = x + w * 0.24 + step * (i + 0.5);
         const ny = noteY(n);
-        const ledger = ny > bottom + line * 0.4 ? [bottom + line] : ny < top - line * 0.4 ? [top - line] : [];
+        const ledger = ny > bottom + line * 0.9 ? [bottom + line] : ny < top - line * 0.9 ? [top - line] : [];
         return (
           <g key={i}>
             {ledger.map((ly) => <line key={ly} x1={nx - line * 1.1} y1={ly} x2={nx + line * 1.1} y2={ly} stroke="#3A2E1E" stroke-width={w * 0.004} />)}

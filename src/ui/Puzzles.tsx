@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { COLORS, colorDef, MOTIFS } from '../core/markers';
 import type { CodeLock, Room } from '../core/types';
+import { pianoKeyChar } from '../core/types';
 import { MotifIcon, Pips } from './Locks';
 import { Keyboard } from './Parlour';
 import { ValveBoardArt } from './Systems';
@@ -391,7 +392,7 @@ function PianoPanel({ lock, room, onSolved }: PanelProps) {
   const [miss, setMiss] = useState(0);
   useEffect(() => {
     if (seq.length < n) return;
-    if (seq.join('') === lock.code) {
+    if (seq.map(pianoKeyChar).join('') === lock.code) {
       onSolved(lock.code);
       return;
     }

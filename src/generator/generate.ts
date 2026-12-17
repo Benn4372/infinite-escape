@@ -16,6 +16,7 @@ import { COLORS, KEY_NAMES, MOTIFS, TOOLS } from '../core/markers';
 import { mixSeed, Rng, stream } from '../core/rng';
 import {
   GENERATOR_VERSION,
+  pianoKeyChar,
   type Area,
   type AreaId,
   type Clue,
@@ -650,14 +651,16 @@ class Builder {
     const piano = this.objects.find((o) => o.id === guard.objectId);
     if (!piano) throw new Error('unknown piano');
     const n = this.params.codeLength;
-    const keys = this.rng.shuffle([0, 1, 2, 3, 4, 5, 6, 7]).slice(0, n).sort((a, b) => a - b);
+    // Real pitches on a treble staff: key 0 is middle C (on its ledger line),
+    // key 11 the G above the top line. The keyboard goes on to the C above.
+    const keys = this.rng.shuffle(Array.from({ length: 12 }, (_, i) => i)).slice(0, n).sort((a, b) => a - b);
     // A tune, not a scale: never straight up or straight down.
     let order = keys;
     for (let tries = 0; tries < 30 && (order.join() === keys.join() || order.join() === [...keys].reverse().join()); tries++) order = this.rng.shuffle(keys);
     piano.clean = keys;
     const sheet = this.addClue({ kind: 'sheet', notes: order });
     this.queue.push({ content: { type: 'clue', id: sheet.id }, forLock: id, thread });
-    return { id, kind: 'code', guard, code: order.join(''), scheme: { type: 'piano', pianoId: piano.id, sheetId: sheet.id } };
+    return { id, kind: 'code', guard, code: order.map(pianoKeyChar).join(''), scheme: { type: 'piano', pianoId: piano.id, sheetId: sheet.id } };
   }
 
   /**

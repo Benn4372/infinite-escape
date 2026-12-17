@@ -54,7 +54,7 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v14): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v15): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
@@ -82,7 +82,7 @@ Done:
   | clock face (tap or drag the hands) | a stopped wall clock, **or** a painting of a room showing a clock (the real clock there just ticks) |
   | arrow lock | footprints through the dust (every step turns; up is towards the back wall), **or** a dotted route on the plan of the house (up and down a floor) |
   | number pad (four numbers, v13) | numbers written in blue under thick red scribbles on a poster, which only show through a red glass lens hidden elsewhere (hold the lens, then tap the poster up close), **or** the volume numbers of the four books sticking out of a shelf, left to right |
-  | piano (v13) | its clean keys among the dusty ones (which keys), and a page of sheet music found elsewhere (in what order: the lowest note is the leftmost clean key). The piano's top lid opens on what it hides |
+  | piano (v13; two octaves from v15) | its clean keys among the dusty ones (which keys), and a page of sheet music found elsewhere (in what order). The sheet is real music on a treble staff: the ledger line below is middle C, the piano's leftmost key, and the keyboard runs two octaves up from there, so a musician can read the notes straight off and anyone else can match low notes to the left clean keys. The piano's top lid opens on what it hides |
 
   One clue can serve two locks: the same glass slides can set both the
   picture wheels and the color wheels; the same bottles can be counted and
@@ -246,8 +246,9 @@ Last run (generator v13): 10,000 rooms, 0 unfair, 0 fallbacks, 2.52 attempts
 per room on average, slowest room 175 ms (about 6 minutes in all). Each way of
 feeding a lock appears in 37-49% of rooms (the number pad 45% from hidden ink,
 45% from the books), the piano in 80%, the dark
-room in 68% and the valves in 80%. Generator v14 (the portrait's gaze
-retired) passes the same 10,000-room check with no unfair rooms.
+room in 68% and the valves in 80%. Generator v15 (the portrait's gaze retired,
+the piano two octaves) passes the same 10,000-room check with no unfair
+rooms.
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.
