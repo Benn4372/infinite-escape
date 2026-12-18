@@ -85,6 +85,26 @@ until the kettle puts the fire out, whichever she does first.
   before any other hiding place, so pieces nest: the matches for the lamp may be
   up the chimney.
 
+## Whole lines (v22)
+
+Fifteen lines, and no two houses in a row made of the same ones. Each ends in
+its own way: a drawing for a code lock (`plan_.codes`), something hidden
+(`plan_.hides`), or the key to a door (`plan_.doors`). `fresh` in `buildRoom`
+puts the ones she has had lately last.
+
+New in the engine:
+
+- `Use.door`: a use on a closed door (the newspaper, the needle). A door with
+  such a use still to do has its keyhole blocked (`keyholeBlocked`).
+- `Use.gets`: papers that go straight into her bag, read (the warmed page).
+- `CodeLock.needs` and `not`: a lock that cannot be worked until something is
+  mended (the clock without its pendulum). `sets` and `says`: what follows when
+  it is right (night falls), which can set off reactions.
+- Shared things are asked for, not made: `sinkFor`, `waterFor`, `stoveFor`,
+  `steamFor`, `toolFor` give the house's one, or null if it cannot serve.
+- `nearPair` (`state.ts`): what she hears when two things in her bag nearly go
+  together.
+
 ## Puzzles that share their halves (v20)
 
 A lock's info is split in two, and the halves are kept apart: what to set
@@ -109,4 +129,5 @@ halves from different places; `tests/two-parts.test.ts` fails if one clue is eno
 ## Later pieces
 
 The rug seen from above (built on the keyhole view), the room that is on the
-plan but not in the house, the chandelier at two heights.
+plan but not in the house, the chandelier at two heights, bells rung from room
+to room in an order heard nowhere but on the bell board.

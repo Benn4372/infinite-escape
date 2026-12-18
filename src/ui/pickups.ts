@@ -19,7 +19,7 @@ export interface Spot {
 function baseOf(item: ItemDef | undefined): number {
   if (!item) return 18;
   if (item.kind === 'gear') return item.name.includes('large') ? 36 : item.name.includes('small') ? 22 : 29;
-  const base: Partial<Record<ItemDef['kind'], number>> = { key: 13, magnet: 22, matches: 15, fuse: 16, 'tap-handle': 26, screwdriver: 9, crowbar: 13, cord: 24 };
+  const base: Partial<Record<ItemDef['kind'], number>> = { key: 13, magnet: 22, matches: 15, fuse: 16, 'tap-handle': 26, screwdriver: 9, crowbar: 13, cord: 24, soap: 21, spoon: 20, mouse: 18, needle: 17, letter: 22, eyepiece: 15, brush: 15, candle: 25, winder: 14 };
   return base[item.kind] ?? 18;
 }
 
@@ -30,6 +30,10 @@ const OPEN_SIZE: Partial<Record<ItemDef['kind'], { s: number; base: number }>> =
   shade: { s: 0.95, base: 22 },
   can: { s: 0.95, base: 20 },
   matches: { s: 0.5, base: 15 },
+  ladle: { s: 0.9, base: 15 },
+  newspaper: { s: 0.9, base: 20 },
+  paintbox: { s: 0.85, base: 19 },
+  pendulum: { s: 0.95, base: 20 },
 };
 
 /** Where things stand on a piece: how far along it, and the height of its top. */

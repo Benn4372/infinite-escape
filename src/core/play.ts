@@ -60,6 +60,7 @@ export function holderOf(room: Room, contentId: string): RoomObject | undefined 
 
 /** A broom leaning on the wall, a ladder on the floor: once she has it there is nothing left there. */
 export function isGone(state: RoomState, o: RoomObject): boolean {
+  if (o.kind === 'floorkey') return !!state.flags?.includes(`fetched:${o.id}`);
   return (o.kind === 'leaning' || o.kind === 'lying') && !o.out?.some((c) => state.revealed.includes(c.id));
 }
 
@@ -133,7 +134,18 @@ export function initialState(room: Room): RoomState {
 /** The use that holding this and clicking that would do now, done or not. */
 export function useFor(room: Room, state: RoomState, itemId: string | undefined, objectId: ObjectId): Use | undefined {
   const done = state.usesDone ?? [];
-  return (room.uses ?? []).find((u) => u.item === itemId && u.target === objectId && !done.includes(u.id));
+  return (room.uses ?? []).find((u) => u.item === itemId && (u.target === objectId || u.door === objectId) && !done.includes(u.id));
+}
+
+/** Can a use be done from this area: its object is there, or its closed door leads out of it? */
+export function useIsHere(room: Room, state: RoomState, use: Use, areaId: AreaId): boolean {
+  if (use.target) return objectById(room, use.target)?.areaId === areaId;
+  return !!use.door && exitsFrom(room, areaId).some((e) => e.connector.id === use.door && !isConnectorOpen(state, e.connector));
+}
+
+/** Is there a key in this door's keyhole, from the other side? Then nothing can be seen through it. */
+export function keyholeBlocked(room: Room, state: RoomState, connectorId: string): boolean {
+  return (room.uses ?? []).some((u) => u.door === connectorId && u.gives?.length && !(state.usesDone ?? []).includes(u.id));
 }
 
 /** The use that puts these two things together, either way round. */
@@ -153,8 +165,16 @@ function doUse(room: Room, state: RoomState, use: Use): PlayResult {
     usesDone: done,
     flags: addUnique(state.flags ?? [], use.sets ?? []),
   };
-  const revealed = [...(use.reveals ?? [])];
-  const shows = [...(use.shows ?? [])];
+  const got = use.gets ?? [];
+  if (got.length) next = { ...next, pickedUp: addUnique(next.pickedUp, got), knownClues: addUnique(next.knownClues, got) };
+  return settle(room, next, use.reveals ?? [], use.shows ?? []);
+}
+
+/** Whatever follows by itself from the flags as they now are. */
+function settle(room: Room, state: RoomState, reveals: Content[], seen: string[]): PlayResult {
+  let next = state;
+  const revealed = [...reveals];
+  const shows = [...seen];
   const fired: string[] = [];
   for (let more = true; more; ) {
     more = false;
@@ -169,6 +189,11 @@ function doUse(room: Room, state: RoomState, use: Use): PlayResult {
   }
   next = { ...next, revealed: addUnique(next.revealed, revealed.map((c) => c.id)), knownClues: addUnique(next.knownClues, shows) };
   return { state: next, outcome: 'ok', revealed, fired };
+}
+
+/** Can this lock be worked at all yet? */
+export function lockReady(state: RoomState, lock: Lock): boolean {
+  return lock.kind !== 'code' || (lock.needs ?? []).every((f) => (state.flags ?? []).includes(f));
 }
 
 /** Does this use have everything it needs? */
@@ -246,6 +271,7 @@ function unlock(room: Room, state: RoomState, lock: Lock): PlayResult {
       next = uncover({ ...next, openedContainers: addUnique(next.openedContainers, [o.id]), knownClues: addUnique(next.knownClues, seen) }, revealed);
     }
   }
+  if (lock.kind === 'code' && lock.sets?.length) return settle(room, { ...next, flags: addUnique(next.flags ?? [], lock.sets) }, revealed, []);
   return { state: next, outcome: 'ok', revealed };
 }
 
@@ -294,8 +320,9 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
     }
     case 'use-on': {
       const o = objectById(room, action.objectId);
-      if (!o || o.areaId !== state.currentArea || (action.itemId && !state.inventory.includes(action.itemId))) return invalid(state);
-      if (isDark(room, state, o.areaId)) return dark(state);
+      const door = o ? undefined : exitsFrom(room, state.currentArea).find((e) => e.connector.id === action.objectId && !isConnectorOpen(state, e.connector));
+      if ((!door && o?.areaId !== state.currentArea) || (action.itemId && !state.inventory.includes(action.itemId))) return invalid(state);
+      if (isDark(room, state, state.currentArea)) return dark(state);
       const use = useFor(room, state, action.itemId, action.objectId);
       if (!use) return { state, outcome: 'wrong', revealed: [] };
       if (!useReady(state, use)) return { state, outcome: 'locked', revealed: [] };
@@ -310,6 +337,7 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       const exit = exitsFrom(room, state.currentArea).find((e) => e.connector.id === action.connectorId);
       if (!exit || exit.connector.kind !== 'walkway' || isConnectorOpen(state, exit.connector)) return invalid(state);
       if (isDark(room, state, state.currentArea) || isDark(room, state, exit.to)) return dark(state);
+      if (keyholeBlocked(room, state, exit.connector.id)) return { state, outcome: 'locked', revealed: [] };
       const seen = peekClues(room, exit.to);
       return { state: { ...state, knownClues: addUnique(state.knownClues, seen) }, outcome: 'ok', revealed: [] };
     }
@@ -361,6 +389,7 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
       if (!lock || lock.kind !== 'code' || state.openedLocks.includes(lock.id)) return invalid(state);
       if (!lockIsHere(room, lock, state.currentArea)) return invalid(state);
       if (isDark(room, state, state.currentArea)) return dark(state);
+      if (!lockReady(state, lock)) return { state, outcome: 'locked', revealed: [] };
       if (action.code !== lock.code) return { state, outcome: 'wrong', revealed: [] };
       return unlock(room, state, lock);
     }

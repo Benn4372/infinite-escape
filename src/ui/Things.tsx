@@ -3,6 +3,7 @@
 
 import { CanShape, WinderShape } from './Curios';
 import { CordShape, MagnetShape, OilShape, ShadeShape } from './Fittings';
+import { AlmanacPage, madeThing, WarmedPage } from './Makings';
 import { BroomShape, KettleShape, MatchesShape, TapHandleShape } from './Household';
 import { colorDef } from '../core/markers';
 import type { Clue, ItemDef, SlideMark } from '../core/types';
@@ -40,6 +41,8 @@ export function ItemArt({ item, x, y, s = 1 }: { item: ItemDef; x: number; y: nu
       </g>
     );
   }
+  const own = madeThing(item, x, y, s);
+  if (own) return own;
   if (item.kind === 'kettle' || item.kind === 'kettle-full') return <KettleShape x={x - 4 * s} y={y + 2 * s} s={1.1 * s} full={item.kind === 'kettle-full'} />;
   if (item.kind === 'magnet' || item.kind === 'line') return <MagnetShape x={x + (item.kind === 'line' ? 12 * s : 0)} y={y} s={1.1 * s} cord={item.kind === 'line'} />;
   if (item.kind === 'cord') return <CordShape x={x} y={y} s={1.1 * s} />;
@@ -69,7 +72,7 @@ export function ItemArt({ item, x, y, s = 1 }: { item: ItemDef; x: number; y: nu
   }
   // Keys differ by look: long or short, brass or iron. The look never says which lock.
   const long = item.name.includes('long') ? 10 : item.name.includes('small') ? -8 : 0;
-  const metal = item.name.includes('iron') ? 'url(#g-steel)' : 'url(#g-brass)';
+  const metal = /iron|pewter/.test(item.name) ? 'url(#g-steel)' : 'url(#g-brass)';
   const edge = item.name.includes('iron') ? '#2B3133' : rim;
   return (
     <g transform={t} aria-hidden="true">
@@ -168,6 +171,20 @@ export function NoteArt({ clue, x, y, s = 1 }: { clue: Clue; x: number; y: numbe
         {[[-26, -16], [-8, -16], [-26, 4], [8, 4]].map(([rx = 0, ry = 0], i) => (
           <rect key={i} x={rx} y={ry} width="16" height="12" fill="none" stroke="#3A5A7A" stroke-width="1.6" />
         ))}
+      </g>
+    );
+  }
+  if (clue.kind === 'almanac') {
+    return (
+      <g transform={`translate(${x} ${y}) scale(${s}) rotate(-3)`} aria-hidden="true">
+        <AlmanacPage hour={clue.hour} minute={clue.minute} x={-34} y={-24} w={68} />
+      </g>
+    );
+  }
+  if (clue.kind === 'steam') {
+    return (
+      <g transform={`translate(${x} ${y}) scale(${s}) rotate(2)`} aria-hidden="true">
+        <WarmedPage d={clue} x={-34} y={-22} w={68} />
       </g>
     );
   }

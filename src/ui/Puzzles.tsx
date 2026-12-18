@@ -4,9 +4,10 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { COLORS, colorDef, MOTIFS } from '../core/markers';
-import type { CodeLock, PropColor, Room } from '../core/types';
-import { pianoKeyChar } from '../core/types';
+import type { CodeLock, Paint, PropColor, Room } from '../core/types';
+import { PAINTS, pianoKeyChar } from '../core/types';
 import { FlagStamp } from './Fittings';
+import { LittleScene, PAINT_HEX, SCENE_PARTS } from './Makings';
 import { MotifIcon, Pips } from './Locks';
 import { Keyboard } from './Parlour';
 import { ValveBoardArt } from './Systems';
@@ -428,6 +429,54 @@ function PianoPanel({ lock, room, onSolved }: PanelProps) {
   );
 }
 
+/** What two of the three paints make in the dish. */
+function mix(dish: Paint[]): Paint | null {
+  const [a, b] = dish;
+  if (!a) return null;
+  if (!b) return a;
+  const pair = [a, b].sort().join('+');
+  return ({ 'red+yellow': 'orange', 'blue+yellow': 'green', 'blue+red': 'purple' } as Record<string, Paint>)[pair] ?? a;
+}
+
+/**
+ * The picture, to be painted. She dips into one pot or two, sees what they make
+ * in the dish, and touches the part of the picture she wants that color.
+ */
+function CanvasPanel({ lock, onSolved }: PanelProps) {
+  const [fills, setFills] = useState<(Paint | null)[]>([null, null, null, null]);
+  const [dish, setDish] = useState<Paint[]>([]);
+  const color = mix(dish);
+  useEffect(() => {
+    const code = fills.map((c) => (c ? String(PAINTS.indexOf(c)) : '-')).join('');
+    if (code === lock.code) onSolved(code);
+  }, [fills]);
+  const dip = (p: Paint) => setDish((d) => (d.length === 1 && d[0] !== p ? [...d, p] : [p]));
+  return (
+    <svg class="puzzle-svg" viewBox="0 0 640 400" role="group" aria-label="The picture on the easel, and a palette">
+      <rect x="4" y="4" width="632" height="392" rx="10" fill="#8A6238" stroke="#3A2414" stroke-width="3" />
+      <rect x="24" y="22" width="400" height="356" fill="#C9B48A" />
+      <LittleScene
+        b={{ x: 36, y: 34, w: 376, h: 332 }}
+        fills={fills}
+        lw={4}
+        line="#4A3A28"
+        onPart={(i) => ({ ...press(() => color && setFills((f) => f.map((c, j) => (j === i ? color : c)))), 'aria-label': `The ${SCENE_PARTS[i]}, ${fills[i] ?? 'not painted'}.${color ? ` Paint it ${color}.` : ''}` })}
+      />
+      <path d="M446 60 Q540 10 618 70 Q636 190 600 320 Q520 396 452 330 Q430 200 446 60 Z" fill="#D9B27A" stroke="#5A3A1C" stroke-width="3" />
+      {(['red', 'yellow', 'blue'] as const).map((p, i) => (
+        <g key={p} {...press(() => dip(p))} aria-label={`Dip into the ${p}`}>
+          <circle cx={i === 1 ? 572 : 498} cy={96 + i * 62} r="33" fill={PAINT_HEX[p]} stroke={dish.includes(p) ? '#FFF4C8' : '#3A2414'} stroke-width={dish.includes(p) ? 5 : 2.5} />
+          <ellipse cx={(i === 1 ? 572 : 498) - 9} cy={84 + i * 62} rx="10" ry="6" fill="#fff" opacity="0.35" />
+        </g>
+      ))}
+      <g role="img" aria-label={color ? `In the dish: ${color}` : 'The dish is clean'}>
+        <ellipse cx="530" cy="312" rx="50" ry="30" fill="#F6F0DE" stroke="#5A3A1C" stroke-width="3" />
+        {color && <ellipse cx="530" cy="312" rx="38" ry="20" fill={PAINT_HEX[color]} />}
+      </g>
+    </svg>
+  );
+}
+
 /** Locks that go by the flags have them stamped over the plate, whatever kind of lock it is. */
 export function PuzzlePanel(props: PanelProps) {
   const panel = <Panel {...props} />;
@@ -445,6 +494,8 @@ export function PuzzlePanel(props: PanelProps) {
 
 function Panel(props: PanelProps) {
   const t = props.lock.scheme.type;
+  if (t === 'moon') return <ClockPanel {...props} />;
+  if (t === 'canvas') return <CanvasPanel {...props} />;
   if (props.lock.scheme.type === 'mirror') {
     const f = props.lock.scheme.face;
     return f === 'keypad' ? <KeypadPanel {...props} /> : f === 'arrows' ? <ArrowPanel {...props} /> : <WheelPanel {...props} />;

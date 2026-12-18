@@ -27,7 +27,9 @@
 // two clocks with a hand each, and a locked door may need what only its own
 // keyhole shows. Retired: shelf-code, scene-clock, peep-clock, trail-code,
 // route-code and pipe-code, each read straight off one clue. v21 put loose
-// things where they would be kept, and small ones back in drawers.
+// things where they would be kept, and small ones back in drawers. v22 added
+// seven whole lines (see docs/set-pieces.md), and draws each house's lines from
+// all of them, the ones she has not met lately first.
 
 export type MechanicId =
   | 'count-code'
@@ -51,6 +53,9 @@ export type MechanicId =
   | 'peep-clock'
   | 'steam-code'
   | 'shadow-code'
+  | 'letter-code'
+  | 'night-code'
+  | 'moon-clock'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
@@ -61,6 +66,11 @@ export type MechanicId =
   | 'chimney-spot'
   | 'drain-spot'
   | 'chandelier-spot'
+  | 'cast-spot'
+  | 'bucket-spot'
+  | 'canvas-spot'
+  | 'poke-spot'
+  | 'mouse-spot'
   | 'water'
   | 'musicbox-spot'
   | 'hidden-object'
@@ -92,6 +102,9 @@ export type LockMechanic =
   | 'peep-clock'
   | 'steam-code'
   | 'shadow-code'
+  | 'letter-code'
+  | 'night-code'
+  | 'moon-clock'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
@@ -132,6 +145,15 @@ export const MECHANICS: MechanicInfo[] = [
   // Set pieces (v17): uses that take thinking, not fetching.
   { id: 'steam-code', introducedIn: 17, minRoom: 1, weight: 14, cost: 6 },
   { id: 'shadow-code', introducedIn: 18, minRoom: 1, weight: 14, cost: 8 },
+  // Whole lines of their own (v22).
+  { id: 'letter-code', introducedIn: 22, minRoom: 1, weight: 14, cost: 8 },
+  { id: 'night-code', introducedIn: 22, minRoom: 1, weight: 14, cost: 9 },
+  { id: 'moon-clock', introducedIn: 22, minRoom: 1, weight: 0, cost: 3 },
+  { id: 'cast-spot', introducedIn: 22, minRoom: 1, weight: 0, cost: 9 },
+  { id: 'bucket-spot', introducedIn: 22, minRoom: 1, weight: 0, cost: 7 },
+  { id: 'canvas-spot', introducedIn: 22, minRoom: 1, weight: 0, cost: 8 },
+  { id: 'poke-spot', introducedIn: 22, minRoom: 1, weight: 0, cost: 6 },
+  { id: 'mouse-spot', introducedIn: 22, minRoom: 1, weight: 0, cost: 8 },
   { id: 'drain-spot', introducedIn: 18, minRoom: 1, weight: 0, cost: 7 },
   { id: 'chandelier-spot', introducedIn: 18, minRoom: 1, weight: 0, cost: 6 },
   { id: 'urn-spot', introducedIn: 17, minRoom: 1, weight: 0, cost: 5 },

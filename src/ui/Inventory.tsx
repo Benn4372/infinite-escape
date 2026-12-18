@@ -5,8 +5,10 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { combineFor } from '../core/play';
+import { nearPair } from '../core/state';
 import type { Clue, ItemDef, Room, RoomState } from '../core/types';
 import { MapView, PhotoView } from './Papers';
+import { AlmanacPage, WarmedPage } from './Makings';
 import { SheetMusic } from './Parlour';
 import { PipesDrawing } from './Systems';
 import { ItemArt, NoteArt, PhotoScrap, SlideArt } from './Things';
@@ -49,6 +51,8 @@ function labelOf(h: Held): string {
   if (c.kind === 'slide') return c.layer === 'pictures' ? 'A glass slide etched with small pictures' : 'A glass slide etched with colored rings';
   if (c.kind === 'card') return `A picture card: a ${c.motif}, numbered ${c.digit}`;
   if (c.kind === 'map') return `A folded plan of the house${c.route ? ', with a dotted route drawn on it' : ''}${c.areaId ? `${c.route ? ' and' : ','} an X marked on it` : ''}`;
+  if (c.kind === 'almanac') return 'A page from an almanac: the moon rising, and beside it a clock face';
+  if (c.kind === 'steam') return 'The page from the letter, with a drawing browned onto it';
   if (c.kind === 'sheet') return `A page of sheet music: ${c.notes.length} notes, each at its own height`;
   if (c.kind === 'pipes') return 'A drawing of pipes: water from a basin runs through colored valves, one after another, to a drain';
   if (c.kind === 'tile') return `A small ${c.color} tile with ${c.pips} dot${c.pips === 1 ? '' : 's'}`;
@@ -71,6 +75,8 @@ function Art({ h, room, large = false }: { h: Held; room: Room; large?: boolean 
     );
   }
   if (h.kind === 'clue' && h.clue.kind === 'map' && large) return <MapView room={room} clue={h.clue} x={-56} y={-39} w={112} />;
+  if (h.kind === 'clue' && h.clue.kind === 'almanac' && large) return <AlmanacPage hour={h.clue.hour} minute={h.clue.minute} x={-56} y={-40} w={112} />;
+  if (h.kind === 'clue' && h.clue.kind === 'steam' && large) return <WarmedPage d={h.clue} x={-56} y={-37} w={112} />;
   if (h.kind === 'clue' && h.clue.kind === 'sheet' && large) return <SheetMusic notes={h.clue.notes} x={-56} y={-40} w={112} />;
   if (h.kind === 'clue' && h.clue.kind === 'pipes' && large) {
     const panelId = h.clue.panelId;
@@ -117,7 +123,7 @@ export function Inventory({ room, rs, selected, onSelect, onCombine }: { room: R
                 aria-label={labelOf(h)}
                 aria-pressed={h.kind === 'item' ? selected === h.item.id : undefined}
                 // Holding one thing and tapping another puts them together, if they go together.
-                onClick={() => (h.kind === 'item' ? (selected && selected !== h.item.id && combineFor(room, rs, selected, h.item.id) ? onCombine(selected, h.item.id) : onSelect(h.item.id)) : setLook(look === keyOf(h) ? null : keyOf(h)))}
+                onClick={() => (h.kind === 'item' ? (selected && selected !== h.item.id && (combineFor(room, rs, selected, h.item.id) || nearPair(room, selected, h.item.id)) ? onCombine(selected, h.item.id) : onSelect(h.item.id)) : setLook(look === keyOf(h) ? null : keyOf(h)))}
               >
                 <svg viewBox="-60 -40 120 80" aria-hidden="true">
                   <Art h={h} room={room} />

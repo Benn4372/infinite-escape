@@ -6,11 +6,12 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { colorDef } from '../core/markers';
-import type { Dir, Emblem, ItemDef, Motif, ObjectKind, PropColor, Scene } from '../core/types';
+import type { Dir, Emblem, ItemDef, Motif, ObjectKind, Paint, PropColor, Scene } from '../core/types';
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
 import { ArrowLock, ClockLock, ColorWheelLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
 import { cylinderOf, FlowerpotArt, MusicBoxArt, winderPoint } from './Curios';
 import { Glyph } from './Curios';
+import { alcoveOf, easelDrawer, EaselArt, FloorKeyArt, MouseHoleArt, ShutterArt, StainedGlassArt, TallClockArt, TelescopeArt } from './Makings';
 import { BuntingArt, ChandelierArt, crystalsOf, DrainArt, LampArt, LeaningArt, LyingLadder, WinchArt, WindowArt } from './Fittings';
 import { ChimneyArt, FireplaceArt, hearthOf, MirrorArt, SinkArt, StoveArt, UrnArt, urnNeck, type Drawing } from './Household';
 import { BookRowArt, InkScribbles, keyboardOf, KeypadLock, PianoArt, pianoLidOf, PortraitArt } from './Parlour';
@@ -71,6 +72,13 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   bunting: { w: 184, h: 120, wall: true },
   leaning: { w: 120, h: 300, wall: false },
   lying: { w: 360, h: 74, wall: false, ground: true },
+  mousehole: { w: 110, h: 64, wall: false },
+  floorkey: { w: 110, h: 44, wall: false, ground: true },
+  tallclock: { w: 130, h: 360, wall: false },
+  telescope: { w: 190, h: 560, wall: false },
+  easel: { w: 170, h: 300, wall: false },
+  stainedglass: { w: 130, h: 200, wall: true },
+  shutter: { w: 176, h: 430, wall: false },
   rug: { w: 300, h: 100, wall: false, ground: true },
   footprints: { w: 350, h: 128, wall: false, ground: true },
   floorboard: { w: 150, h: 30, wall: false, ground: true },
@@ -155,6 +163,8 @@ export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
   }
   if (kind === 'flowerpot') return { x: box.x + box.w * 0.2, y: box.y + box.h * 0.5, w: box.w * 0.6, h: box.h * 0.12 };
   if (kind === 'urn') return urnNeck(box);
+  if (kind === 'easel') return easelDrawer(box);
+  if (kind === 'shutter') return alcoveOf(box);
   if (kind === 'fireplace') return hearthOf(box);
   if (kind === 'chandelier') return crystalsOf(box);
   if (kind === 'drain') return { x: box.x, y: box.y - box.h * 0.5, w: box.w, h: box.h };
@@ -175,6 +185,7 @@ export function lockPoint(kind: ObjectKind, box: Box, variant = 0): { x: number;
   }
   if (kind === 'poster') return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
   if (kind === 'music-box') return winderPoint(box);
+  if (kind === 'easel') return { x: box.x + box.w / 2, y: box.y + box.h * 0.32 };
   if (kind === 'flowerpot') return { x: box.x + box.w / 2, y: box.y + box.h * 0.6 };
   const piece = pieceFor(kind, variant);
   const l = piece?.lock;
@@ -353,7 +364,7 @@ export interface ArtProps {
   stems?: number;
   bloom?: PropColor[];
   /** Set pieces: the house at work, from the flags she has set. */
-  house?: { running?: boolean; bare?: boolean; lit?: boolean; steam?: boolean; drawing?: Drawing; full?: boolean; ledge?: boolean; fire?: 'burning' | 'out'; glow?: boolean; drawn?: boolean; cord?: boolean; shade?: boolean; gloom?: boolean; oiled?: boolean; down?: boolean };
+  house?: { running?: boolean; bare?: boolean; lit?: boolean; steam?: boolean; drawing?: Drawing; full?: boolean; ledge?: boolean; fire?: 'burning' | 'out'; glow?: boolean; drawn?: boolean; cord?: boolean; shade?: boolean; gloom?: boolean; oiled?: boolean; down?: boolean; night?: boolean; swing?: boolean; time?: { hour: number; minute: number }; eye?: boolean; paints?: boolean; brush?: boolean; fills?: (Paint | null)[]; hung?: boolean; up?: boolean };
   /** What has only just happened, so it moves into place instead of appearing. */
   fresh?: { open?: boolean; moved?: boolean; parts?: boolean[] };
 }
@@ -865,10 +876,17 @@ function FlatArt(props: ArtProps) {
   if (kind === 'urn') return <UrnArt b={b} full={!!props.house?.full} />;
   if (kind === 'chimney') return <ChimneyArt b={b} ledge={!!props.house?.ledge} />;
   if (kind === 'fireplace') return <FireplaceArt b={b} fire={props.house?.fire} glow={props.house?.glow} />;
-  if (kind === 'window') return <WindowArt b={b} drawn={!!props.house?.drawn} cord={!!props.house?.cord} />;
+  if (kind === 'window') return <WindowArt b={b} drawn={!!props.house?.drawn} cord={!!props.house?.cord} night={!!props.house?.night} />;
   if (kind === 'lamp') return <LampArt b={b} lit={!!props.house?.lit} shade={!!props.house?.shade} gloom={!!props.house?.gloom} drawing={props.house?.drawing} />;
   if (kind === 'drain') return <DrainArt b={b} full={!!props.house?.full} />;
   if (kind === 'winch') return <WinchArt b={b} oiled={!!props.house?.oiled} down={!!props.house?.down} />;
+  if (kind === 'mousehole') return <MouseHoleArt b={b} />;
+  if (kind === 'floorkey') return <FloorKeyArt b={b} />;
+  if (kind === 'tallclock') return <TallClockArt b={b} swing={!!props.house?.swing} time={props.house?.time} night={!!props.house?.night} />;
+  if (kind === 'telescope') return <TelescopeArt b={b} eye={!!props.house?.eye} night={!!props.house?.night} stars={props.house?.steam ? props.house.drawing : undefined} />;
+  if (kind === 'easel') return <EaselArt b={b} fills={props.house?.fills ?? []} paints={!!props.house?.paints} brush={!!props.house?.brush} open={props.open} />;
+  if (kind === 'stainedglass') return <StainedGlassArt b={b} colors={(props.house?.fills ?? []) as Paint[]} night={!!props.house?.night} />;
+  if (kind === 'shutter') return <ShutterArt b={b} hung={!!props.house?.hung} up={!!props.house?.up} />;
   if (kind === 'leaning') return <LeaningArt b={b} what={props.rest} />;
   if (kind === 'lying') return <LyingLadder b={b} />;
   if (kind === 'bunting') return <BuntingArt b={b} colors={props.flags ?? []} />;

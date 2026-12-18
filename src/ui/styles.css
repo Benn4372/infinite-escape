@@ -809,7 +809,8 @@ button.tile-restart:hover:not(:disabled) {
 /* Lines of text over the frame: a dark band along the top, like subtitles. */
 .frame-message,
 .closeup-caption {
-  padding: 0.45em 11em;
+  /* Clear of Back on the left, and of the time, Hint and Menu on the right. */
+  padding: 0.45em max(11em, 180px) 0.45em max(11em, 92px);
   background: rgba(31, 42, 44, 0.72);
   color: var(--light);
   font-size: clamp(0.75rem, 1.9cqw, 1.1rem);
@@ -1279,4 +1280,40 @@ button.tile-restart:hover:not(:disabled) {
   flex: none;
   width: 84px;
   height: 38px;
+}
+
+/* v22: the pendulum of the tall clock, and the shutter going up. */
+.pendulum {
+  animation: pendulum 2s ease-in-out infinite alternate;
+}
+
+@keyframes pendulum {
+  from {
+    transform: rotate(7deg);
+  }
+  to {
+    transform: rotate(-7deg);
+  }
+}
+
+.shutter-up {
+  animation: shutter-up 1600ms ease-in-out;
+}
+
+@keyframes shutter-up {
+  from {
+    transform: translateY(130px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pendulum,
+  .shutter-up {
+    animation: none;
+  }
+}
+
+.reduced-motion .pendulum,
+.reduced-motion .shutter-up {
+  animation: none;
 }

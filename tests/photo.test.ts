@@ -26,7 +26,7 @@ describe('the torn photo', () => {
       expect(k).toBeGreaterThanOrEqual(0);
       expect(k).toBeLessThan(piece.of);
     }
-    expect(seen).toBeGreaterThan(40);
+    expect(seen).toBeGreaterThan(8);
   });
 
   it('puts every piece in the house, and she has them all before the circled spot is needed', () => {

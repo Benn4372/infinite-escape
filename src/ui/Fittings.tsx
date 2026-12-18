@@ -6,6 +6,7 @@
 import { colorDef } from '../core/markers';
 import type { Dir, ItemDef, Motif, PropColor } from '../core/types';
 import { Glyph } from './Curios';
+import { BucketShape } from './Makings';
 import type { Drawing } from './Household';
 import { MotifIcon } from './Locks';
 import type { Box } from './Systems';
@@ -21,7 +22,7 @@ export function crystalsOf(b: Box): Box {
 }
 
 /** A tall window. The curtains stand open on daylight until they are drawn; the cord may come away. */
-export function WindowArt({ b, drawn, cord }: { b: Box; drawn: boolean; cord: boolean }) {
+export function WindowArt({ b, drawn, cord, night }: { b: Box; drawn: boolean; cord: boolean; night?: boolean }) {
   const fold = (x: number, w: number) => (
     <g>
       <rect x={x} y={b.y - 4} width={w} height={b.h + 22} fill="#7A2E35" stroke="#3E1418" stroke-width="2" />
@@ -30,8 +31,9 @@ export function WindowArt({ b, drawn, cord }: { b: Box; drawn: boolean; cord: bo
   );
   return (
     <g>
-      <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="#BFE0EA" stroke="#5A4430" stroke-width="7" />
-      <path d={`M${b.x + 4} ${b.y + b.h * 0.72} q${b.w * 0.25} -${b.h * 0.14} ${b.w * 0.5} 0 t${b.w * 0.46} 0 V${b.y + b.h - 4} H${b.x + 4} Z`} fill="#8FB08A" />
+      <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={night ? '#131C3C' : '#BFE0EA'} stroke="#5A4430" stroke-width="7" />
+      <path d={`M${b.x + 4} ${b.y + b.h * 0.72} q${b.w * 0.25} -${b.h * 0.14} ${b.w * 0.5} 0 t${b.w * 0.46} 0 V${b.y + b.h - 4} H${b.x + 4} Z`} fill={night ? '#1A2634' : '#8FB08A'} />
+      {night && [[0.2, 0.2], [0.36, 0.42], [0.66, 0.16], [0.8, 0.36], [0.6, 0.5]].map(([fx = 0, fy = 0]) => <circle key={fx} cx={b.x + b.w * fx} cy={b.y + b.h * fy} r="2" fill="#F3EFD0" />)}
       <line x1={b.x + b.w / 2} y1={b.y} x2={b.x + b.w / 2} y2={b.y + b.h} stroke="#5A4430" stroke-width="5" />
       <line x1={b.x} y1={b.y + b.h / 2} x2={b.x + b.w} y2={b.y + b.h / 2} stroke="#5A4430" stroke-width="5" />
       {drawn ? (
@@ -57,7 +59,7 @@ export function WindowArt({ b, drawn, cord }: { b: Box; drawn: boolean; cord: bo
 }
 
 /** A drawing made of points of light: every line a row of small holes. */
-function LightDrawing({ d, r: box }: { d: Drawing; r: Box }) {
+export function LightDrawing({ d, r: box }: { d: Drawing; r: Box }) {
   const n = d.motifs?.length ?? d.dirs?.length ?? d.digits?.length ?? 1;
   const step = box.w / n;
   const r = Math.min(step * 0.36, box.h * 0.3);
@@ -252,6 +254,13 @@ export function FlagStamp({ x, y, s = 1 }: { x: number; y: number; s?: number })
 /** A broom stood on its bristles, or a crowbar on its end, its top resting on the wall, with its shadow there. */
 export function LeaningArt({ b, what }: { b: Box; what?: ItemDef['kind'] }) {
   const foot = { x: b.x + b.w * 0.3, y: b.y + b.h };
+  if (what === 'bucket')
+    return (
+      <g>
+        <ellipse cx={b.x + b.w / 2} cy={b.y + b.h + 2} rx="34" ry="6" fill="#000" opacity="0.25" />
+        <BucketShape x={b.x + b.w / 2} y={b.y + b.h - 38} s={1.35} hole />
+      </g>
+    );
   if (what === 'crowbar') {
     const top = { x: b.x + b.w * 0.62, y: b.y + b.h * 0.42 };
     return (

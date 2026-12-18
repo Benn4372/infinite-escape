@@ -37,6 +37,7 @@ describe('the pieces', () => {
       for (const k of ['matches', 'oil'] as const) {
         const items = room.items.filter((i) => i.kind === k);
         expect(items.length).toBeLessThanOrEqual(1);
+        if (!items.length) continue;
         const mine = (room.uses ?? []).filter((u) => u.item === items[0]?.id);
         if (mine.length < 2) continue;
         shared++;
@@ -54,7 +55,7 @@ describe('the pieces', () => {
   it('the lamp shows its drawing once it is filled, lit, shaded and the curtains drawn, whatever order she does it in', () => {
     let n = 0;
     for (const room of rooms) {
-      const shadow = (room.reactions ?? []).find((r) => r.shows?.length);
+      const shadow = (room.reactions ?? []).find((r) => r.shows?.length && at(room, r.at)?.kind === 'lamp');
       if (!shadow) continue;
       n++;
       const lamp = at(room, shadow.at);
@@ -87,7 +88,7 @@ describe('the pieces', () => {
       if (!drain) continue;
       n++;
       const pull = (room.uses ?? []).find((u) => u.gives?.some((g) => kind(room, g) === 'cord')) as Use;
-      const tie = (room.uses ?? []).find((u) => u.with) as Use;
+      const tie = (room.uses ?? []).find((u) => u.with && kind(room, u.with) === 'cord') as Use;
       const fish = (room.uses ?? []).find((u) => u.target === drain.id) as Use;
       let st = applyAction(room, ready(room, at(room, pull.target)?.areaId as string, [tie.item as string]), use(pull)).state;
       for (const [a, b] of [[tie.item, tie.with], [tie.with, tie.item]] as [string, string][]) expect(applyAction(room, st, { type: 'combine', a, b }).outcome).toBe('ok');

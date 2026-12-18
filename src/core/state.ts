@@ -155,6 +155,10 @@ export function describeContent(room: Room, c: Content): string {
       return 'a string of flags';
     case 'bloom':
       return 'the flowers';
+    case 'almanac':
+      return 'a page torn from an almanac';
+    case 'study':
+      return 'a small picture in colored glass';
     default:
       return 'a scrap of paper';
   }
@@ -167,6 +171,23 @@ function exitProgress(room: Room, state: RoomState): string {
 
 /** What she finds in a room with no light. */
 export const DARK_TEXT = "It's pitch dark in here. You feel for the light switch by the door and flick it: nothing. The power must be off.";
+
+/** Two things in her bag that nearly go together: what is missing. */
+export function nearPair(room: Room, a: string, b: string): string | null {
+  const kinds = [a, b].map((id) => room.items.find((i) => i.id === id)?.kind).sort().join('+');
+  const lines: Record<string, string> = {
+    'magnet+mouse': 'The magnet sticks to its nose, and drops off again when you put the mouse down. It is not going anywhere until it is wound.',
+    'soap+spoon': 'You hold the spoon against the print in the soap. The same kind of metal would fill it nicely, if it were not so solid.',
+    'ladle-spoon+soap': 'The spoon is still a spoon. It would have to run like water to fill that print.',
+    'bucket+kettle-full': 'You pour a little in. It runs straight out again through the hole, over your shoes.',
+    'brush+paintbox': 'You would rather not start painting in your bag.',
+    'letter+needle': 'You try to lift the seal with the needle. The paper begins to tear, and you stop.',
+    'candle+matches': 'You could light it, but there is hardly any wick left. It is mostly wax.',
+    'cord+mouse': 'On a string it would only get tangled.',
+    'key+soap': 'The print in the soap is of a different key.',
+  };
+  return lines[kinds] ?? null;
+}
 
 /** Sensible things that do not work: why not, which is worth knowing. */
 function nearMiss(item: string | undefined, on: string | undefined): string | null {
@@ -191,6 +212,30 @@ function nearMiss(item: string | undefined, on: string | undefined): string | nu
     'oil>cookstove': 'The stove burns wood. Oil on it would be a very bad idea.',
     'oil>fireplace': 'Oil on an open fire would be a very bad idea.',
     'oil>sink': 'The tap does not squeak.',
+    'bucket>shutter': 'You could hang the bucket there, but with that hole in it nothing would stay inside.',
+    'bucket>sink': 'You fill the bucket. Before you have turned round it has emptied itself over the floor.',
+    'bucket-sound>sink': 'It would be far too heavy to carry full.',
+    'crowbar>shutter': 'You get the crowbar under the edge and heave. The shutter is far too heavy.',
+    'broom>shutter': 'The broom bends. The shutter does not.',
+    'spoon>cookstove': 'It would melt, and run all over the stove. It needs something to melt in.',
+    'ladle>cookstove': 'There is nothing in the ladle to heat.',
+    'soap>sink': 'Water would wash the print away.',
+    'candle>cookstove': 'It would melt into a puddle. It is more use as it is.',
+    'mouse>mousehole': 'You set it down at the hole. It rolls a finger width and stops. Its spring has run down.',
+    'mouse-wound>mousehole': 'It whirrs off into the hole, bumps about on the other side, and comes back out with nothing but dust. It needs some way to carry things.',
+    'magnet>mousehole': 'You reach in with the magnet as far as your wrist goes. Not nearly far enough.',
+    'broom>mousehole': 'Far too thick.',
+    'needle>mousehole': 'You poke about. Nothing but dust.',
+    'letter>mirror': 'You hold the letter up to the mirror. A sealed letter, the other way round.',
+    'letter-blank>mirror': 'A blank page, the other way round.',
+    'letter-blank>lamp': 'The lamp is warm, but not warm enough.',
+    'letter-blank>window': 'You hold the page up to the light. Nothing, though the paper is a little stiff in places.',
+    'letter>fireplace': 'It would burn before the seal gave.',
+    'eyepiece>tallclock': 'It is not part of a clock.',
+    'pendulum>telescope': 'It is not part of a telescope.',
+    'oil>tallclock': 'The wheels are not stuck. Something is missing.',
+    'brush>stainedglass': 'The colors are in the glass.',
+    'paintbox>stainedglass': 'The glass has all the color it needs.',
     'shade>cookstove': 'The stove has no use for a lampshade.',
     'shade>chandelier': 'The chandelier is out of reach, and it has candles, not a lamp.',
     'matches>chandelier': 'The candles are far out of reach.',
@@ -261,6 +306,9 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       return lockIsExit(action.lockId) ? `${done} ${exitProgress(room, state)}` : done;
     }
     case 'enter-code': {
+      const worked = room.locks.find((l) => l.id === action.lockId);
+      if (outcome === 'locked') return (worked?.kind === 'code' && worked.not) || 'It will not move yet.';
+      if (outcome === 'ok' && worked?.kind === 'code' && worked.says) return [worked.says, ...(room.reactions ?? []).filter((r) => fired.includes(r.id)).map((r) => r.says)].filter(Boolean).join(' ');
       if (outcome === 'wrong') return "The lock doesn't give. Wrong combination.";
       if (outcome !== 'ok') return null;
       if (state.escaped) return 'The last lock gives. The door swings open.';
@@ -277,12 +325,13 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       if (outcome === 'locked') return 'That way is locked.';
       return null;
     case 'peek':
-      return null;
+      return outcome === 'locked' ? 'You put your eye to the keyhole. Black. Something is in it, from the other side.' : null;
     case 'combine':
+      if (outcome === 'wrong') return nearPair(room, action.a, action.b);
       return outcome === 'ok' ? ((room.uses ?? []).find((u) => u.with && [action.a, action.b].includes(u.with) && (state.usesDone ?? []).includes(u.id))?.says ?? null) : null;
     case 'use-on': {
       const item = room.items.find((i) => i.id === action.itemId);
-      const mine = (room.uses ?? []).filter((u) => u.item === action.itemId && u.target === action.objectId);
+      const mine = (room.uses ?? []).filter((u) => u.item === action.itemId && (u.target === action.objectId || u.door === action.objectId));
       const after = (room.reactions ?? []).filter((r) => fired.includes(r.id)).map((r) => r.says);
       if (outcome === 'ok') return [mine.filter((u) => (state.usesDone ?? []).includes(u.id)).at(-1)?.says, ...after].filter(Boolean).join(' ') || null;
       if (outcome === 'locked') return mine.find((u) => !(state.usesDone ?? []).includes(u.id))?.not ?? 'Not yet.';

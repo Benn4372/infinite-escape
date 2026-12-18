@@ -63,9 +63,8 @@ export function StoveArt({ b, lit }: { b: Box; lit: boolean }) {
 }
 
 /** What a finger drew: pictures, arrows or numbers in a row. */
-function FingerDrawing({ d, x, y, w, h }: { d: Drawing; x: number; y: number; w: number; h: number }) {
+export function FingerDrawing({ d, x, y, w, h, ink = '#4E6A74' }: { d: Drawing; x: number; y: number; w: number; h: number; ink?: string }) {
   // Wiped through the mist: the dark glass shows where the finger went.
-  const ink = '#4E6A74';
   const items: ('m' | 'd' | 'n')[] = d.motifs ? d.motifs.map(() => 'm') : d.dirs ? d.dirs.map(() => 'd') : (d.digits ?? '').split('').map(() => 'n');
   const n = items.length || 1;
   const step = w / n;

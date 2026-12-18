@@ -54,7 +54,7 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v21): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v22): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
@@ -143,6 +143,29 @@ Done:
   Drawings (steam or light) are pictures, arrows or numbers, for the picture
   wheels, the arrow lock or the number pad. Sensible things that do not work say
   why (the magnet alone does not reach; the cord alone has nothing to catch with).
+- Whole lines (v22, `src/ui/Makings.tsx`): each is a chain of its own, from the
+  first odd thing found to what it finally opens:
+  - cast a key: a bar of soap has a key pressed into it. Put a pewter spoon in a
+    ladle, melt it on the stove, pour it into the print, cool it in the sink.
+  - the clockwork mouse: through a keyhole she sees the door's own key on the
+    floor of the locked room. Wind the mouse, put a magnet on its nose, send it
+    in at the mouse hole, and it brings the key out.
+  - the key on the wrong side: a keyhole is black, because the key is in it from
+    the other side. Slide a newspaper under the door, push the key out with a
+    knitting needle, and pull the newspaper back.
+  - nightfall: hang the pendulum in the tall clock, set it to the hour the moon
+    rises (a page from an almanac), and it is night outside every window. Then
+    the telescope, with its eyepiece back, shows a drawing between the stars.
+  - the blank letter: steam lifts its wax seal; the page inside is empty until it
+    is warmed over the stove.
+  - the unfinished painting: mix red, yellow and blue to paint it in the colors
+    of a stained-glass window in another room.
+  - the counterweight: stop the hole in a bucket with candle wax, hang it on the
+    rope of an iron shutter, and fill it until the shutter goes up.
+  A house has two lines that end in a drawing (steam, light, letter or night),
+  three others, and sometimes one at a door. They are picked from fifteen, and
+  those in her last three houses come last, so a house shares about a fifth of
+  its lines with the one before it.
 - Nothing is there only to be checked (v19). If furniture opens, there is
   something in it; the rest says at a glance that it is empty. There are no
   plain rugs or paintings to lift, every room has something that matters, and a
@@ -245,8 +268,8 @@ Done:
   gets its own scheme.
 
 Not yet (later milestones): more set pieces (a rug whose pattern only reads
-from above, a room on the plan that is not in the house); houses that take an
-hour or more; story mode; the tutorial room; save
+from above, a room on the plan that is not in the house; bells rung from room to room);
+houses that take an hour or more; story mode; the tutorial room; save
 codes; sound; offline/Home Screen support; fonts.
 
 ## Run it
@@ -281,7 +304,8 @@ house. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them. `tests/set-pieces.test.ts` tries the pieces in every
 order, `tests/two-parts.test.ts` checks that no lock can be read off one clue and
-that the keyhole is needed, and `tests/clickable.test.ts` checks that everything there is to take has
+that the keyhole is needed, `tests/lines.test.ts` plays each whole line and checks that neighbouring houses
+differ, and `tests/clickable.test.ts` checks that everything there is to take has
 a spot to click.
 
 To see a house played to the end with real, hit-tested clicks, run this in the
@@ -292,11 +316,12 @@ finish, and why (`src/dev/playthrough.ts`):
 await (await import('/src/dev/playthrough.ts')).playAll([[1, 1], [2, 8], [3, 20]], console.log)
 ```
 
-Last run (generator v21): 10,000 rooms, 0 unfair, 0 fallbacks, 1.26 attempts per
-room on average, slowest room 115 ms. Every house has both drawings (steam and
-light); 73% have a door that needs its own keyhole, and the other pieces are in
-about 29-77% of them (chandelier 77%, piano 48%, valves 46%, drain 41%, chimney
-32%, vase 29%).
+Last run (generator v22): 10,000 rooms, 0 unfair, 0 fallbacks, 1.09 attempts per
+room on average, slowest room 139 ms. 74% have a door that needs its own
+keyhole. The four lines that end in a drawing are in 50% of houses each; the
+others are in 17-50% (piano 50%, valves 49%, painting 48%, chandelier 40%,
+counterweight 36%, key on the wrong side 36%, mouse 27%, vase 20%, chimney 20%,
+drain 20%, cast key 17%).
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.

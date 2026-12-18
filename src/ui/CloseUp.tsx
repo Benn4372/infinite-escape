@@ -8,12 +8,13 @@
 // place in the room. A painting's close-up is all wall; a trapdoor's, floor.
 
 import { useEffect, useState } from 'preact/hooks';
-import { isDark, locksOn, objectById, partKey, PEEK_SLOTS, useFor, type PlayAction } from '../core/play';
+import { isDark, keyholeBlocked, lockReady, locksOn, objectById, partKey, PEEK_SLOTS, useFor, type PlayAction } from '../core/play';
 import type { GameAction, GameState } from '../core/state';
 import type { CodeLock, Fixture, Lock, ObjectKind, Room, RoomObject, RoomState } from '../core/types';
 import { artStateFor, variantFor } from './artState';
 import { AreaPicture } from './AreaPicture';
 import { lightOf } from './Fittings';
+import { starsOf } from './Makings';
 import { ClueSvg } from './ClueView';
 import { fitRect, pieceFor } from './glitchArt';
 import { cameraFor, FULL } from './motion';
@@ -46,6 +47,13 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
   winch: 'An old winch bolted to the floor. Its chain goes down through a hole in the boards.',
   bunting: 'Four coloured flags on a string.',
   leaning: 'Something leaning against the wall.',
+  mousehole: 'A hole gnawed in the skirting. It goes right through the wall.',
+  floorkey: 'A key, lying on the floorboards.',
+  tallclock: 'A tall clock. Its case stands open and empty, and its hands hang at six.',
+  telescope: 'A telescope on a tripod, pointed out of a high window.',
+  easel: 'An easel with a picture on it, drawn in but not painted.',
+  stainedglass: 'A small window of stained glass: a sun in the sky, a hill, and water.',
+  shutter: 'An alcove behind an iron shutter. The shutter hangs on a rope, over a pulley, down to an empty hook.',
   lying: 'Something lying on the floor.',
   chandelier: 'A chandelier high up against the ceiling. Its chain runs up through a hole in the plaster.',
   clock: 'A wall clock. It stopped long ago and nobody wound it again.',
@@ -82,7 +90,7 @@ const EMPTY: Partial<Record<ObjectKind, string>> = {
 };
 
 /** The house at work: these answer every click, used or not. */
-const SET_PIECES: ObjectKind[] = ['sink', 'cookstove', 'mirror', 'urn', 'chimney', 'fireplace', 'window', 'lamp', 'drain', 'winch', 'chandelier'];
+const SET_PIECES: ObjectKind[] = ['sink', 'cookstove', 'mirror', 'urn', 'chimney', 'fireplace', 'window', 'lamp', 'drain', 'winch', 'chandelier', 'mousehole', 'tallclock', 'telescope', 'stainedglass', 'shutter'];
 
 const PUSHABLE: ObjectKind[] = ['bookshelf', 'desk', 'cabinet', 'locker', 'filing-cabinet', 'specimen-tank', 'workbench'];
 
@@ -256,7 +264,18 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
    */
   const useLock = (lock: Lock) => {
     if (rs.openedLocks.includes(lock.id)) return;
+    // Something in hand may be what the thing itself is missing: a pendulum for the clock, a needle for the keyhole.
+    const hand = ui.selectedItem && rs.inventory.includes(ui.selectedItem) ? ui.selectedItem : null;
+    const thing = lock.guard.type === 'container' ? lock.guard.objectId : lock.guard.type === 'remote' ? lock.guard.panelId : lock.guard.type === 'connector' ? lock.guard.connectorId : '';
+    if (hand && (room.uses ?? []).some((u) => u.item === hand && (u.target === thing || u.door === thing) && !(rs.usesDone ?? []).includes(u.id))) {
+      play({ type: 'use-on', itemId: hand, objectId: thing });
+      return;
+    }
     if (lock.kind === 'code') {
+      if (!lockReady(rs, lock)) {
+        setHint(lock.not ?? 'It will not move yet.');
+        return;
+      }
       setKeypad(lock.id);
       return;
     }
@@ -325,7 +344,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
         const k = b.w * 0.05;
         layers.push(
           <g key="keyhole" {...hot('Look through the keyhole', () => {
-            setPeek(p.to);
+            if (!keyholeBlocked(room, rs, id)) setPeek(p.to);
             play({ type: 'peek', connectorId: id });
           })}>
             <rect x={kx - k * 1.4} y={ky - k * 2} width={k * 2.8} height={k * 4.2} rx={k * 0.6} fill="url(#g-brass)" stroke="#4A3410" stroke-width={k * 0.15} />
@@ -391,6 +410,11 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
         : o.kind === 'lamp' ? (h.lit ? (h.gloom ? 'The lamp burns steadily.' : 'The lamp is lit, though in this daylight you can hardly tell.') : h.oiled ? 'The wick is soaked and ready.' : 'You touch the wick. It is bone dry.')
         : o.kind === 'drain' ? 'You lie flat and push your arm through the bars to the shoulder. Not even close.'
         : o.kind === 'winch' ? 'The chain has run out as far as it will go.'
+        : o.kind === 'mousehole' ? 'You lie down and look in. A long dark tunnel, and a little light at the far end. Your hand will not go past the wrist.'
+        : o.kind === 'tallclock' ? (h.night ? 'Tick. Tock. The clock goes on, as if nothing had happened.' : 'The pendulum swings.')
+        : o.kind === 'telescope' ? (h.steam ? 'The stars have not moved. The lines between them are still there.' : 'You look through the telescope. Nothing but a pale, empty blur.')
+        : o.kind === 'stainedglass' ? 'The glass is cool and a little uneven. Each piece is one colour, right through.'
+        : o.kind === 'shutter' ? (h.up ? 'The shutter hangs high, held by the weight of the bucket.' : h.hung ? 'You pull down on the bucket with all your weight. The shutter stirs, and drops back. It wants something steady and heavy.' : 'You pull on the hook with all your weight. The shutter lifts a finger width, and you can do nothing with both hands full.')
         : h.down ? 'The crystals swing and chime.' : 'You stretch. It is far over your head. Something in it glints that is not glass.';
       // Some things are done with empty hands: draw the curtain, turn the crank.
       const bare = held ? undefined : useFor(room, rs, undefined, o.id);
@@ -399,6 +423,14 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
           <rect x={pr.x} y={pr.y} width={pr.w} height={pr.h} fill="transparent" />
         </g>,
       );
+      if (o.kind === 'window' && h.night) caption = 'Outside it is night.';
+      if (o.kind === 'tallclock') caption = h.night ? 'The tall clock shows the hour the moon rises. It is night.' : h.swing ? 'The tall clock is going, but its hands are wrong.' : caption;
+      if (o.kind === 'telescope') {
+        caption = h.steam ? 'Through the telescope: the stars, and fine lines from one to the next.' : `A telescope on a tripod, pointed out of a high window.${h.eye ? '' : ' The end you look into is just an open tube.'}`;
+        if (h.steam) focus = starsOf(b);
+      }
+      if (o.kind === 'stainedglass' && h.night) caption = 'The stained glass is dark now, but you can still make out its colours.';
+      if (o.kind === 'shutter') caption = h.up ? 'The shutter has gone up, and the alcove behind it is open.' : h.hung ? 'The shutter hangs on its rope. On the hook at the other end is an empty bucket.' : caption;
       if (o.kind === 'fireplace' && h.fire) caption = h.glow ? 'A fire burns in the grate. Something metal glows in the middle of it.' : h.fire === 'burning' ? 'A brick fireplace with a good fire burning in the grate.' : 'A brick fireplace. The coals are black and wet.';
       if (o.kind === 'window' && h.drawn) caption = 'The curtains are drawn, and the room is dim.';
       if (o.kind === 'lamp') {
@@ -496,16 +528,17 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
       const item = room.items.find((i) => i.id === sp.id);
       const clue = room.clues.find((c) => c.id === sp.id);
       layers.push(
-        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : clue?.kind === 'photo' ? 'Take the torn photo' : clue?.kind === 'map' ? 'Take the folded paper' : clue?.kind === 'tile' ? 'Take the tile' : clue?.kind === 'pipes' ? 'Take the drawing' : clue?.kind === 'sheet' ? 'Take the sheet music' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
+        <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : clue?.kind === 'photo' ? 'Take the torn photo' : clue?.kind === 'map' ? 'Take the folded paper' : clue?.kind === 'tile' ? 'Take the tile' : clue?.kind === 'pipes' ? 'Take the drawing' : clue?.kind === 'sheet' ? 'Take the sheet music' : clue?.kind === 'almanac' ? 'Take the page' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
           {o.kind === 'leaning' || o.kind === 'lying' ? <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="transparent" /> : <rect x={sp.x - 70 * u} y={sp.y - 45 * u} width={140 * u} height={90 * u} fill="transparent" />}
         </g>,
       );
     }
     // A fuse box or valve board: the whole thing is the lock.
-    if ((o.kind === 'fuse-box' || o.kind === 'valve-panel') && locks[0] && !rs.openedLocks.includes(locks[0].id)) {
+    if (o.kind === 'easel') caption = art.open ? 'The picture is finished. A little drawer has opened under it.' : `${caption}${art.house?.paints ? ' A palette with red, yellow and blue lies ready.' : ''}${art.house?.brush ? ' There is a brush beside it.' : ''}`;
+    if ((o.kind === 'fuse-box' || o.kind === 'valve-panel' || o.kind === 'tallclock') && locks[0] && !rs.openedLocks.includes(locks[0].id)) {
       const lock = locks[0];
       layers.push(
-        <g key="panel" {...hot(o.kind === 'fuse-box' ? 'Fuse holder' : 'Valves', () => useLock(lock))}>
+        <g key="panel" {...hot(o.kind === 'fuse-box' ? 'Fuse holder' : o.kind === 'tallclock' ? 'Set the hands' : 'Valves', () => useLock(lock))}>
           <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="transparent" />
         </g>,
       );
@@ -541,7 +574,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
     // What has been left standing on it, said with the piece itself.
     const left = room.items.find((i) => o.out?.some((c) => c.id === i.id && rs.revealed.includes(i.id)));
     if (left && o.kind !== 'leaning' && o.kind !== 'lying') caption += ` ${/^[aeiou]/.test(left.name) ? 'An' : 'A'} ${left.name} ${o.kind === 'fireplace' ? 'lies on the mantelpiece' : 'stands on it'}.`;
-    if (left && o.kind === 'leaning') caption = `A ${left.name}, leaning against the wall.`;
+    if (left && o.kind === 'leaning') caption = left.kind === 'bucket' ? 'An old wooden bucket. There is a hole in its side.' : `A ${left.name}, leaning against the wall.`;
     if (left && o.kind === 'lying') caption = `A ${left.name}, lying along the floor.`;
     if (room.props.some((p) => p.holderId === o.id)) caption += ' A few bottles and jars stand on it.';
   }

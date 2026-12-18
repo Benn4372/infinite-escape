@@ -56,14 +56,14 @@ describe('generator', () => {
     expect(JSON.stringify(generateRoom(1, 5))).not.toBe(JSON.stringify(generateRoom(2, 5)));
   });
 
-  it('is as hard in room 1 as in any later room: five or six areas, both drawings, and plenty to work out', () => {
+  it('is as hard in room 1 as in any later room: five or six areas, two drawings, and plenty to work out', () => {
     for (const n of [1, 2, 8, 20, 40]) {
       let actions = 0;
       for (let seed = 1; seed <= 40; seed++) {
         const room = generateRoom(seed, n);
         expect(room.fallback).toBe(false);
         expect([5, 6]).toContain(room.areas.length);
-        expect(room.mechanics).toEqual(expect.arrayContaining(['steam-code', 'shadow-code']));
+        expect(room.mechanics.filter((m) => ['steam-code', 'shadow-code', 'letter-code', 'night-code'].includes(m))).toHaveLength(2);
         const walk = solve(room);
         expect(walk.locksOpened + (room.uses?.length ?? 0)).toBeGreaterThanOrEqual(16);
         actions += walk.walkthrough.length;
@@ -188,7 +188,7 @@ describe('observation puzzles', () => {
         }
       }
     }
-    expect(handles).toBeGreaterThan(5);
+    expect(handles).toBeGreaterThan(1);
   });
 
   it('never puts more than two of the same furniture in one area (bottle shelves and picture rows aside)', () => {

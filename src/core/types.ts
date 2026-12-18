@@ -4,7 +4,11 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 21;
+export const GENERATOR_VERSION = 22;
+
+/** What can be mixed on a palette of red, yellow and blue. Canvas codes are indices into this. */
+export const PAINTS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] as const;
+export type Paint = (typeof PAINTS)[number];
 
 /**
  * The piano's white keys, left to right, from middle C up two octaves. A
@@ -117,6 +121,10 @@ export type CodeScheme =
    * the picture wheels, arrows for the arrow lock, numbers for the number pad.
    */
   | { type: 'mirror'; clueId: ClueId; face: 'wheels' | 'arrows' | 'keypad' }
+  /** A tall clock set to the hour the moon rises (v22): hours, then minutes as two digits. */
+  | { type: 'moon'; clueId: ClueId }
+  /** A canvas painted in the colors of the stained glass (v22). Code digits are PAINTS indices: sun, sky, hill, water. */
+  | { type: 'canvas'; clueId: ClueId }
   /** Color wheels labelled with pictures: each set to the ring its picture sits in on the glass slides. Code digits are COLORS indices. */
   | { type: 'slidecolor'; motifs: Motif[] }
   /** Arrow lock: the route drawn on the plan of the house, room by room. Code letters are U, D, L, R (up and down a floor). */
@@ -155,6 +163,12 @@ export interface CodeLock {
   /** Digits as a string, one per slot, e.g. "407" (arrow locks: letters, e.g. "RULD"). */
   code: string;
   scheme: CodeScheme;
+  /** Flags it needs before it can be worked at all (a clock without its pendulum), and what she hears till then (v22). */
+  needs?: string[];
+  not?: string;
+  /** Flags it sets once it is right, and what happens (v22). */
+  sets?: string[];
+  says?: string;
 }
 
 export type Lock = ItemLock | CodeLock;
@@ -165,7 +179,15 @@ export interface ItemDef {
     /** Set pieces (v17): the kettle, empty and full; matches; a broom; the handle off a tap. */
     | 'kettle' | 'kettle-full' | 'matches' | 'broom' | 'tap-handle'
     /** v18: a magnet and a curtain cord (together, a line to fish with), a pierced lampshade, an oil can. */
-    | 'magnet' | 'cord' | 'line' | 'shade' | 'oil';
+    | 'magnet' | 'cord' | 'line' | 'shade' | 'oil'
+    /** v22. Casting a key: the soap with its print, a spoon and a ladle, then the ladle with the spoon in it, melted, and the filled mould. */
+    | 'soap' | 'spoon' | 'ladle' | 'ladle-spoon' | 'molten' | 'mould'
+    /** A clockwork mouse, wound, and with a magnet on it. A newspaper and a needle for a key on the wrong side of a door. */
+    | 'mouse' | 'mouse-wound' | 'mouse-magnet' | 'newspaper' | 'needle'
+    /** A sealed letter and the blank page in it; a clock's pendulum and a telescope's eyepiece. */
+    | 'letter' | 'letter-blank' | 'pendulum' | 'eyepiece'
+    /** Paints and a brush; a bucket with a hole, the candle that stops it, and the bucket made good. */
+    | 'paintbox' | 'brush' | 'bucket' | 'candle' | 'bucket-sound';
   /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
@@ -215,6 +237,10 @@ export type Clue =
   | { id: ClueId; kind: 'bloom'; colors: PropColor[] }
   /** The colors on a string of flags, left to right: the order other puzzles go by. */
   | { id: ClueId; kind: 'order'; colors: PropColor[] }
+  /** A page of an almanac: a moon over a clock face, the time it rises (v22). */
+  | { id: ClueId; kind: 'almanac'; hour: number; minute: number }
+  /** The colors of a small scene in stained glass: sun, sky, hill, water (v22). */
+  | { id: ClueId; kind: 'study'; colors: Paint[] }
   /** A drawing a finger left on a mirror, shown by steam: pictures, arrows or numbers. */
   | { id: ClueId; kind: 'steam'; motifs?: Motif[]; dirs?: Dir[]; digits?: string }
   /** Where a portrait's eyes are looking: the hiding place beside it. */
@@ -295,7 +321,15 @@ export type ObjectKind =
   | 'bunting'
   /** v21: something standing or lying by itself where it would be kept: a broom against the wall, a ladder along the floor. Gone once taken. */
   | 'leaning'
-  | 'lying';
+  | 'lying'
+  /** v22: a mouse hole in the skirting; a key on the floor of a locked room; a tall clock; a telescope at a window; an easel; a stained-glass window; an iron shutter on a rope. */
+  | 'mousehole'
+  | 'floorkey'
+  | 'tallclock'
+  | 'telescope'
+  | 'easel'
+  | 'stainedglass'
+  | 'shutter';
 
 /** Something tucked into one part of a searchable object (one drawer, one shelf). */
 export interface Hidden {
@@ -395,6 +429,8 @@ export interface Use {
   item?: ItemId;
   target?: ObjectId;
   with?: ItemId;
+  /** A door instead of an object (v22). */
+  door?: string;
   /** Flags that must already be set, or the use does not work yet. */
   needs?: string[];
   /** Flags it sets: the stove lit, the tap running, steam on the mirror. */
@@ -407,6 +443,8 @@ export interface Use {
   reveals?: Content[];
   /** Clues she sees there and then: the drawing in the steam. */
   shows?: ClueId[];
+  /** Papers that go straight into her bag, read (v22). */
+  gets?: ClueId[];
   /** What happens, said when it works. */
   says: string;
   /** Said when a need is missing ("The stove is cold."). */

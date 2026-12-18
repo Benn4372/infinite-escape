@@ -16,7 +16,8 @@ describe('every lock takes more than one find', () => {
       for (const l of codes(room)) {
         const s = l.scheme;
         const parts =
-          s.type === 'mirror' || s.type === 'ink' || s.type === 'piano' || s.type === 'slidecolor' || // steam or light, a lens, keys and a tune, two slides
+          s.type === 'mirror' || s.type === 'moon' || s.type === 'canvas' || // a pendulum and a page; paints and a window
+           s.type === 'ink' || s.type === 'piano' || s.type === 'slidecolor' || // steam or light, a lens, keys and a tune, two slides
           (s.type === 'picture' && s.rings) ||
           (s.type === 'valves' && s.diagramId) ||
           (s.type === 'clock' && s.minuteId) ||

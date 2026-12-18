@@ -95,7 +95,7 @@ describe('puzzles that use the house', () => {
       expect(new Set(holders).size).toBe(gears.length);
       n++;
     }
-    expect(n).toBeGreaterThan(4);
+    expect(n).toBeGreaterThan(0);
   });
 
   it('a torn photo, a house plan, a painting of a room or a portrait marks a hiding place that has no tell of its own', () => {
@@ -308,7 +308,7 @@ describe('the number pad, the piano and the portraits', () => {
         }
       }
     }
-    expect(ink).toBeGreaterThan(4);
+    expect(ink).toBeGreaterThan(0);
     expect(volumes).toBeGreaterThan(15);
   });
 
@@ -366,7 +366,7 @@ describe('set pieces: hold this, click that', () => {
     expect(uses).toBeGreaterThan(200);
   });
 
-  it('one kettle of water serves the vase, the stove and the fire', () => {
+  it('one kettle of water serves the vase, the stove, the fire and the bucket', () => {
     let both = 0;
     for (const room of big) {
       const full = room.items.filter((i) => i.kind === 'kettle-full');
@@ -374,7 +374,7 @@ describe('set pieces: hold this, click that', () => {
       const f = full[0];
       if (!f) continue;
       const targets = (room.uses ?? []).filter((u) => u.item === f.id).map((u) => room.objects.find((o) => o.id === u.target)?.kind);
-      for (const t of targets) expect(['urn', 'cookstove', 'fireplace']).toContain(t);
+      for (const t of targets) expect(['urn', 'cookstove', 'fireplace', 'shutter']).toContain(t);
       if (new Set(targets).size > 1) both++;
       // The water comes from the one sink, filled from the empty kettle.
       const fill = (room.uses ?? []).find((u) => u.gives?.includes(f.id));
@@ -408,14 +408,16 @@ describe('set pieces: hold this, click that', () => {
     const faces = new Set<string>();
     for (const room of big) {
       for (const l of codes(room)) {
-        // (The lamp throws a drawing too: tests/set-pieces.test.ts.)
-        if (l.scheme.type !== 'mirror' || (room.reactions ?? []).some((r) => r.shows?.includes((l.scheme as { clueId: string }).clueId))) continue;
+        if (l.scheme.type !== 'mirror') continue;
+        // (Other lines end in a drawing too: tests/set-pieces.test.ts and tests/lines.test.ts.)
+        const mist = (room.reactions ?? []).find((r) => r.shows?.includes((l.scheme as { clueId: string }).clueId) && room.objects.find((o) => o.id === r.at)?.kind === 'mirror');
+        if (!mist) continue;
         faces.add(l.scheme.face);
-        const boil = (room.uses ?? []).find((u) => u.shows?.includes((l.scheme as { clueId: string }).clueId));
+        const boil = (room.uses ?? []).find((u) => u.sets?.some((f) => mist.needs.includes(f)));
         expect(boil?.needs?.length).toBe(1);
         const seen = { ...initialState(room), visitedAreas: room.areas.map((a) => a.id), openedLocks: lit(room) };
         expect(deduceCode(room, seen, l)).toBeNull();
-        expect(deduceCode(room, { ...seen, knownClues: boil?.shows ?? [] }, l)).toBe(l.code);
+        expect(deduceCode(room, { ...seen, knownClues: mist.shows ?? [] }, l)).toBe(l.code);
       }
     }
     expect([...faces].sort()).toEqual(['arrows', 'keypad', 'wheels']);

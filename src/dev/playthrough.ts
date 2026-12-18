@@ -6,7 +6,7 @@
 
 import { COLORS, MOTIFS } from '../core/markers';
 import { applyAction, connectorById, holderOf, initialState, lockById, objectById, type PlayAction } from '../core/play';
-import { pianoKeyOf, type Lock, type Room, type RoomState } from '../core/types';
+import { PAINTS, pianoKeyOf, type Lock, type Room, type RoomState } from '../core/types';
 import { generateRoom } from '../generator/generate';
 import { solve } from '../generator/solver';
 import { passagesIn } from '../ui/Passages';
@@ -87,7 +87,15 @@ async function work(lock: Lock, again: () => Promise<void>): Promise<void> {
   else if (['arrows', 'trail', 'route'].includes(face)) for (const c of lock.code) await click(`Press ${{ U: 'up', D: 'down', L: 'left', R: 'right' }[c]}`, p);
   else if (face === 'piano') for (const c of lock.code) await click(new RegExp(`key, ${pianoKeyOf(c) + 1} from the left`), p);
   else if (s.type === 'valves') for (const c of s.colors) await click(new RegExp(c, 'i'), p);
-  else if (face === 'clock') {
+  else if (s.type === 'canvas') {
+    for (const [i, c] of [...lock.code].entries()) {
+      const from: Record<string, string[]> = { red: ['red'], yellow: ['yellow'], blue: ['blue'], orange: ['red', 'yellow'], green: ['yellow', 'blue'], purple: ['blue', 'red'] };
+      const want = PAINTS[Number(c)] ?? 'red';
+      // A pot already in the dish on its own would only start it over: rinse by dipping until it is right.
+      for (let n = 0; n < 6 && !labelled(`In the dish: ${want}`, p).length; n++) await click(`Dip into the ${from[want]?.[n % (from[want]?.length ?? 1)]}`, p);
+      await click(new RegExp(`^The ${['sun', 'sky', 'hill', 'water'][i]},`), p);
+    }
+  } else if (face === 'clock' || face === 'moon') {
     await wait(500);
     const [h, m] = [Number(lock.code.slice(0, -2)), Number(lock.code.slice(-2)) / 5];
     for (let n = 0; n < 160 && page.querySelector(p); n++) {
@@ -131,7 +139,7 @@ async function step(room: Room, st: RoomState, a: PlayAction): Promise<void> {
       if (o?.loose?.some((c) => c.id === a.contentId)) return click('Pull off the loose handle');
       const name = item(a.contentId);
       const kind = room.clues.find((c) => c.id === a.contentId)?.kind;
-      const words: Record<string, string> = { slide: 'glass slide', photo: 'torn photo', map: 'folded paper', tile: 'tile', pipes: 'drawing', sheet: 'sheet music' };
+      const words: Record<string, string> = { slide: 'glass slide', photo: 'torn photo', map: 'folded paper', tile: 'tile', pipes: 'drawing', sheet: 'sheet music', almanac: 'page' };
       return click(`Take the ${name ?? words[kind ?? ''] ?? 'card'}`);
     }
     case 'search': {
@@ -149,7 +157,14 @@ async function step(room: Room, st: RoomState, a: PlayAction): Promise<void> {
       return click(/^(Lift the|Pry at|Push the)/);
     case 'use-on':
       await hold(item(a.itemId));
+      if (connectorById(room, a.objectId)) {
+        await toRoom();
+        await click(passage(a.objectId), '.stage');
+        return click('Closed door', '.stage [aria-label^="Close-up"]');
+      }
       await object(a.objectId);
+      if (objectById(room, a.objectId)?.kind === 'easel') return click('Puzzle lock');
+      if (objectById(room, a.objectId)?.kind === 'tallclock') return click('Set the hands');
       return click(a.itemId ? /^Use the / : /^Try the /);
     case 'combine':
       await hold(item(a.a));
@@ -176,7 +191,7 @@ async function step(room: Room, st: RoomState, a: PlayAction): Promise<void> {
           await click(lock.kind === 'code' ? 'Puzzle lock' : 'Lock', 'body', same.indexOf(lock.id));
         } else {
           await object(g.type === 'remote' ? g.panelId : g.objectId);
-          await click(g.type === 'remote' ? /^(Valves|Fuse holder)$/ : /^(Puzzle lock|Lock)$/);
+          await click(g.type === 'remote' ? /^(Valves|Fuse holder|Set the hands)$/ : /^(Puzzle lock|Lock)$/);
         }
       };
       await touch();

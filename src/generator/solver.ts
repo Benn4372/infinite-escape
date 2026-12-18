@@ -7,9 +7,9 @@ import { COLORS, MOTIFS } from '../core/markers';
 // 2. Uniqueness check: every code has exactly one reading, every key fits
 //    exactly one lock.
 
-import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, isDark, itemsFor, lockIsHere, partKey, peekClues, useReady, type PlayAction } from '../core/play';
+import { applyAction, exitsFrom, holderOf, initialState, isConnectorOpen, isDark, itemsFor, lockIsHere, keyholeBlocked, lockReady, partKey, peekClues, useIsHere, useReady, type PlayAction } from '../core/play';
 import type { AreaId, CodeLock, Lock, Room, RoomObject, RoomState } from '../core/types';
-import { pianoKeyChar } from '../core/types';
+import { PAINTS, pianoKeyChar } from '../core/types';
 import { mechanicCost } from '../mechanics';
 
 export interface SolveReport {
@@ -46,6 +46,7 @@ export function lockFamily(lock: Lock): string {
   if (lock.kind === 'item') return lock.fixture === 'gears' ? 'gears' : lock.fixture === 'fuse' ? 'fuse' : 'item';
   const t = lock.scheme.type;
   if (t === 'mirror') return lock.scheme.face;
+  if (t === 'moon' || t === 'canvas') return t;
   if (t === 'valves') return 'valves';
   if (t === 'ink' || t === 'volumes') return 'keypad';
   if (t === 'piano') return 'piano';
@@ -84,6 +85,14 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
     const shelf = room.objects.find((o) => o.id === s.shelfId);
     if (!shelf || !state.visitedAreas.includes(shelf.areaId)) return null;
     return room.props.filter((p) => p.holderId === shelf.id).map((p) => String(colorIndex(p.color))).join('');
+  }
+  if (s.type === 'moon') {
+    const c = room.clues.find((x) => x.id === s.clueId);
+    return c?.kind === 'almanac' && state.knownClues.includes(c.id) ? `${c.hour}${String(c.minute).padStart(2, '0')}` : null;
+  }
+  if (s.type === 'canvas') {
+    const c = room.clues.find((x) => x.id === s.clueId);
+    return c?.kind === 'study' && state.knownClues.includes(c.id) ? c.colors.map((x) => String(PAINTS.indexOf(x))).join('') : null;
   }
   if (s.type === 'mirror') {
     // The drawing in the steam, read left to right, once she has seen it.
@@ -329,22 +338,18 @@ export function solve(room: Room, from?: RoomState): SolveReport {
     return res;
   };
 
-  const canOpen = (l: Lock) => (l.kind === 'item' ? itemsFor(l).some((id) => state.inventory.includes(id)) : deduceCode(room, state, l) !== null);
+  const canOpen = (l: Lock) => (l.kind === 'item' ? itemsFor(l).some((id) => state.inventory.includes(id)) : lockReady(state, l) && deduceCode(room, state, l) !== null);
 
   // Things in her bag that go together.
   const readyPairs = () => (room.uses ?? []).filter((u) => u.item && u.with && !(state.usesDone ?? []).includes(u.id) && state.inventory.includes(u.item) && state.inventory.includes(u.with));
 
   // Uses she can do in an area right now.
   const readyUses = (areaId: AreaId) =>
-    (room.uses ?? []).filter((u) => {
-      const o = room.objects.find((x) => x.id === u.target);
-      return o?.areaId === areaId && !isDark(room, state, areaId) && (!u.item || state.inventory.includes(u.item)) && !(state.usesDone ?? []).includes(u.id) && useReady(state, u);
-    });
-
+    (room.uses ?? []).filter((u) => !u.with && useIsHere(room, state, u, areaId) && !isDark(room, state, areaId) && (!u.item || state.inventory.includes(u.item)) && !(state.usesDone ?? []).includes(u.id) && useReady(state, u));
   // Locked doors out of an area whose keyhole shows something not yet read.
   const peeks = (areaId: AreaId) =>
     exitsFrom(room, areaId)
-      .filter((e) => e.connector.kind === 'walkway' && !isConnectorOpen(state, e.connector) && !isDark(room, state, areaId) && !isDark(room, state, e.to) && peekClues(room, e.to).some((id) => !state.knownClues.includes(id)))
+      .filter((e) => e.connector.kind === 'walkway' && !isConnectorOpen(state, e.connector) && !keyholeBlocked(room, state, e.connector.id) && !isDark(room, state, areaId) && !isDark(room, state, e.to) && peekClues(room, e.to).some((id) => !state.knownClues.includes(id)))
       .map((e) => e.connector.id);
 
   // Pick up everything uncovered in the current area.
@@ -420,7 +425,7 @@ export function solve(room: Room, from?: RoomState): SolveReport {
         }
         for (const u of readyUses(area.id)) {
           if ((state.usesDone ?? []).includes(u.id)) continue;
-          act({ type: 'use-on', itemId: u.item, objectId: u.target as string });
+          act({ type: 'use-on', itemId: u.item, objectId: (u.target ?? u.door) as string });
           takeAll();
           more = true;
         }
@@ -439,7 +444,7 @@ export function solve(room: Room, from?: RoomState): SolveReport {
           }
         } else {
           const code = deduceCode(room, state, lock);
-          if (code !== null) {
+          if (code !== null && lockReady(state, lock)) {
             const res = act({ type: 'enter-code', lockId: lock.id, code });
             if (res.outcome !== 'ok') problems.push(`lock ${lock.id}: the deduction gives a wrong code`);
             takeAll();
@@ -494,7 +499,7 @@ function without(room: Room, lock: Lock): Room {
       held: o.held?.filter(keep),
       container: o.container ? { ...o.container, contents: o.container.contents.filter(keep) } : undefined,
     })),
-    uses: room.uses?.map((u) => ({ ...u, reveals: u.reveals?.filter(keep) })),
+    uses: room.uses?.map((u) => ({ ...u, reveals: u.reveals?.filter(keep), gives: u.gives?.filter((id) => !gone.has(id)) })),
     reactions: room.reactions?.map((r) => ({ ...r, reveals: r.reveals?.filter(keep) })),
   };
 }

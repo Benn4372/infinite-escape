@@ -17,6 +17,7 @@ export function keypadMarks(lock: Lock): KeypadMark[] {
   if (s.type === 'bloom') return lock.code.split('').map(() => null);
   if (s.type === 'slidecolor') return s.motifs.map((motif) => ({ motif }));
   if (s.type === 'trail' || s.type === 'route' || s.type === 'valves' || s.type === 'ink' || s.type === 'volumes' || s.type === 'piano') return [];
+  if (s.type === 'moon' || s.type === 'canvas') return [];
   if (s.type === 'mirror') return lock.code.split('').map(() => null);
   if (s.type === 'picture') return s.rings ? s.rings.map((color) => ({ color })) : s.motifs.map((motif) => ({ motif }));
   return [{ clock: true }];
@@ -39,7 +40,7 @@ export function lookOf(lock: Lock): FixtureLook {
   if (t === 'ink' || t === 'volumes') return 'keypad';
   if (t === 'piano') return 'piano';
   if (t === 'shelf' || t === 'slidecolor' || t === 'bloom') return 'colorwheels';
-  return t === 'clock' ? 'clockface' : 'wheels';
+  return t === 'clock' || t === 'moon' ? 'clockface' : 'wheels';
 }
 
 /**
@@ -67,11 +68,32 @@ function houseState(room: Room, rs: RoomState, o: RoomObject): ArtProps['house']
     const mend = uses.find((u) => u.target === o.id && u.sets?.includes(`running:${o.id}`));
     return { bare: !!mend && !done(mend), running: !!mend && done(mend) };
   }
+  const night = flags.includes('night');
+  const drawn = (id: string | undefined) => {
+    const c = room.clues.find((x) => x.id === id);
+    return c?.kind === 'steam' ? { motifs: c.motifs, dirs: c.dirs, digits: c.digits } : undefined;
+  };
+  if (o.kind === 'tallclock') {
+    const lock = room.locks.find((l) => l.guard.type === 'remote' && l.guard.panelId === o.id);
+    const c = lock?.kind === 'code' && lock.scheme.type === 'moon' ? room.clues.find((x) => x.id === (lock.scheme as { clueId: string }).clueId) : undefined;
+    return { swing: flags.includes(`swing:${o.id}`), night, time: night && c?.kind === 'almanac' ? { hour: c.hour, minute: c.minute } : undefined };
+  }
+  if (o.kind === 'telescope') {
+    const look = uses.find((u) => u.target === o.id && u.shows?.length);
+    return { eye: flags.includes(`eye:${o.id}`), night, steam: flags.includes(`stars:${o.id}`), drawing: drawn(look?.shows?.[0]) };
+  }
+  if (o.kind === 'stainedglass' || o.kind === 'easel') {
+    const lock = room.locks.find((l) => l.kind === 'code' && l.scheme.type === 'canvas');
+    const c = room.clues.find((x) => x.kind === 'study');
+    const done = !!lock && rs.openedLocks.includes(lock.id);
+    return { night, paints: flags.includes(`paints:${o.id}`), brush: flags.includes(`brush:${o.id}`), fills: c?.kind === 'study' && (o.kind === 'stainedglass' || done) ? c.colors : [] };
+  }
+  if (o.kind === 'shutter') return { hung: flags.includes(`hung:${o.id}`), up: flags.includes(`up:${o.id}`) };
   if (o.kind === 'cookstove') return { lit: flags.includes(`lit:${o.id}`) };
   if (o.kind === 'mirror') {
     const boil = uses.find((u) => u.sets?.includes(`steam:${o.id}`));
-    const c = room.clues.find((x) => x.id === boil?.shows?.[0]);
-    return { steam: flags.includes(`steam:${o.id}`), drawing: c?.kind === 'steam' ? { motifs: c.motifs, dirs: c.dirs, digits: c.digits } : undefined };
+    const mist = (room.reactions ?? []).find((r) => r.at === o.id && r.shows?.length);
+    return { steam: flags.includes(`steam:${o.id}`), drawing: drawn(mist?.shows?.[0] ?? boil?.shows?.[0]) };
   }
   if (o.kind === 'urn') return { full: uses.some((u) => u.target === o.id && done(u)) };
   if (o.kind === 'chimney') return { ledge: !flags.includes(`fell:${o.id}`) };
@@ -83,7 +105,7 @@ function houseState(room: Room, rs: RoomState, o: RoomObject): ArtProps['house']
   }
   if (o.kind === 'window') {
     const u = uses.find((x) => x.target === o.id);
-    return { drawn: flags.includes(`dark:${o.areaId}`), cord: !u?.gives?.length || !done(u) };
+    return { night, drawn: u ? done(u) : flags.includes(`dark:${o.areaId}`), cord: !u?.gives?.length || !done(u) };
   }
   if (o.kind === 'lamp') {
     const c = room.clues.find((x) => (room.reactions ?? []).some((r) => r.at === o.id && r.shows?.includes(x.id)));

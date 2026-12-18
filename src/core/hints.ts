@@ -6,7 +6,7 @@ import { solve } from '../generator/solver';
 import { COLORS, colorDef, MOTIFS } from './markers';
 import { applyAction, holderOf, lockById, objectById, PEEK_SLOTS, type PlayAction } from './play';
 import type { AreaId, Clue, Dir, Lock, Room, RoomObject, RoomState } from './types';
-import { pianoKeyOf, pianoNoteName } from './types';
+import { PAINTS, pianoKeyOf, pianoNoteName } from './types';
 
 export interface Hint {
   /** Changes when the advice is about something new, so the steps start again from the nudge. */
@@ -92,6 +92,8 @@ function contentName(room: Room, id: string): string {
       return "the music box's tune";
     case 'bloom':
       return 'the flowers';
+    case 'almanac':
+      return 'the page from the almanac';
     default:
       return 'the note';
   }
@@ -107,6 +109,8 @@ function answer(lock: Lock): string {
   if (s.type === 'count' || s.type === 'tiles') return `Turn the dials to ${s.colors.map((c, i) => `${lock.code.charAt(i)} on the ${colorDef(c).name}`).join(', ')}.`;
   if (s.type === 'shelf' || s.type === 'slidecolor' || s.type === 'bloom') return `Turn the color wheels to ${lock.code.split('').map((d) => COLORS[Number(d)]?.name).join(', ')}.`;
   if (s.type === 'route') return `Press ${lock.code.split('').map((d) => ({ U: 'up', D: 'down', L: 'left', R: 'right' })[d as Dir]).join(', ')}.`;
+  if (s.type === 'moon') return `Set the hands to ${lock.code.slice(0, -2)}:${lock.code.slice(-2)}.`;
+  if (s.type === 'canvas') return `Paint the sun ${PAINTS[Number(lock.code[0])]}, the sky ${PAINTS[Number(lock.code[1])]}, the hill ${PAINTS[Number(lock.code[2])]} and the water ${PAINTS[Number(lock.code[3])]}.`;
   if (s.type === 'mirror') {
     if (s.face === 'wheels') return `Roll the wheels to ${lock.code.split('').map((d) => `the ${MOTIFS[Number(d)]}`).join(', ')}.`;
     if (s.face === 'arrows') return `Press ${lock.code.split('').map((d) => ({ U: 'up', D: 'down', L: 'left', R: 'right' })[d as Dir]).join(', ')}.`;
@@ -161,11 +165,21 @@ function codeSteps(room: Room, lock: Lock, state: RoomState): string[] {
     const where = shelf ? the(room, shelf.areaId) : 'the house';
     return [`The wheels on ${at} turn through colours. Is there a row of colours somewhere?`, `Look for the shelf in ${where} with one bottle of each colour, and read it from left to right.`, answer(lock)];
   }
+  if (s.type === 'moon') return [`${cap(at)} is going again, but its hands are wrong. What time ought it to show?`, 'A page of the almanac has the moon rising beside a clock face.', answer(lock)];
+  if (s.type === 'canvas') {
+    const glass = room.objects.find((o) => o.surface.includes(s.clueId));
+    return ['The picture on the easel is only drawn in. Have you seen that same scene anywhere?', `It is in the stained glass of ${glass ? the(room, glass.areaId) : 'the house'}. Red and yellow make orange, yellow and blue make green, blue and red make purple.`, answer(lock)];
+  }
   if (s.type === 'mirror') {
+    const want = s.face === 'keypad' ? 'numbers' : s.face === 'arrows' ? 'a way to go' : 'pictures';
+    const src = (room.uses ?? []).find((u) => u.gets?.includes(s.clueId) || u.shows?.includes(s.clueId));
+    if (src?.gets) return [`${cap(at)} wants ${want}. You have some in your bag.`, 'Look at the page from the letter again, from left to right.', answer(lock)];
+    const scope = src?.target ? objectById(room, src.target) : undefined;
+    if (scope?.kind === 'telescope') return [`${cap(at)} wants ${want}. Have you seen any in the sky?`, `Look at the stars through ${ref(scope)} of ${the(room, scope.areaId)}, from left to right.`, answer(lock)];
     const shadow = (room.reactions ?? []).find((r) => r.shows?.includes(s.clueId));
     const lamp = shadow ? objectById(room, shadow.at) : undefined;
+    if (lamp?.kind === 'mirror') return [`${cap(at)} wants ${want}. Has anyone drawn some, somewhere you could not see it?`, `Look at the drawing in the steam on ${ref(lamp)} of ${the(room, lamp.areaId)}, from left to right.`, answer(lock)];
     if (lamp) {
-      const want = s.face === 'keypad' ? 'numbers' : s.face === 'arrows' ? 'a way to go' : 'pictures';
       return [`${cap(at)} wants ${want}. Have you seen any made of light?`, `Read what the lampshade throws on the wall over ${ref(lamp)} of ${the(room, lamp.areaId)}, from left to right.`, answer(lock)];
     }
     const boil = (room.uses ?? []).find((u) => u.shows?.includes(s.clueId));
@@ -266,7 +280,7 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
       if (h.kind === 'fireplace') return { area: h.areaId, steps: ['Something went down the chimney. Where does a chimney come out?', `It landed in the ash of ${ref(h)} of ${the(room, h.areaId)}, on a floor below.`, `Take ${contentName(room, a.contentId)} from the fireplace.`] };
       if (h.kind === 'leaning' || h.kind === 'lying') return { area: h.areaId, steps: [`Something useful is in plain sight in ${the(room, h.areaId)}.`, h.kind === 'leaning' ? 'Look along the wall.' : 'Look along the floor.', `Take ${contentName(room, a.contentId)}.`] };
       if (h.out?.some((c) => c.id === a.contentId)) return { area: h.areaId, steps: [`Something is lying about in plain sight in ${the(room, h.areaId)}.`, `Look on top of ${ref(h)}.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
-      if (h.kind === 'drain' || h.kind === 'chandelier' || h.kind === 'urn') return { area: h.areaId, steps: [`Something in ${the(room, h.areaId)} can be reached now.`, `Look at ${ref(h)} again.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
+      if (h.kind === 'drain' || h.kind === 'chandelier' || h.kind === 'urn' || h.kind === 'shutter') return { area: h.areaId, steps: [`Something in ${the(room, h.areaId)} can be reached now.`, `Look at ${ref(h)} again.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
       return { area: h.areaId, steps: ['You have found something but not picked it up yet.', `Look at ${ref(h)} again.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
     }
     case 'search': {
@@ -314,9 +328,9 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
       return use ? { area: before.currentArea, steps: [...use.hint] } : null;
     }
     case 'use-on': {
-      const use = (room.uses ?? []).find((u) => u.item === a.itemId && u.target === a.objectId && !(before.usesDone ?? []).includes(u.id));
+      const use = (room.uses ?? []).find((u) => u.item === a.itemId && (u.target === a.objectId || u.door === a.objectId) && !(before.usesDone ?? []).includes(u.id));
       const o = objectById(room, a.objectId);
-      return use && o ? { area: o.areaId, steps: [...use.hint] } : null;
+      return use ? { area: o?.areaId ?? before.currentArea, steps: [...use.hint] } : null;
     }
     case 'enter-code': {
       const lock = lockById(room, a.lockId);
