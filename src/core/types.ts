@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 20;
+export const GENERATOR_VERSION = 21;
 
 /**
  * The piano's white keys, left to right, from middle C up two octaves. A
@@ -292,7 +292,10 @@ export type ObjectKind =
   | 'winch'
   | 'chandelier'
   /** A string of colored flags on the wall (v20). */
-  | 'bunting';
+  | 'bunting'
+  /** v21: something standing or lying by itself where it would be kept: a broom against the wall, a ladder along the floor. Gone once taken. */
+  | 'leaning'
+  | 'lying';
 
 /** Something tucked into one part of a searchable object (one drawer, one shelf). */
 export interface Hidden {

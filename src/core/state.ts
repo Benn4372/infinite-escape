@@ -2,7 +2,7 @@
 
 import { generateRoom } from '../generator/generate';
 import { clockmakerHouse } from '../levels/clockmaker';
-import { applyAction, initialState, lockById, objectById, type PlayAction } from './play';
+import { applyAction, holderOf, initialState, isGone, lockById, objectById, type PlayAction } from './play';
 import type { Content, RecentRoom, Room, RoomState } from './types';
 
 export type Overlay = { kind: 'object'; objectId: string } | { kind: 'connector'; connectorId: string } | { kind: 'map' };
@@ -329,6 +329,8 @@ export function reduce(state: GameState, action: GameAction): GameState {
         },
       };
       // A lock that just opened closes its close-up, except containers, which show their contents.
+      const from = action.action.type === 'take' ? holderOf(state.room, action.action.contentId) : undefined;
+      if (from && isGone(res.state, from)) next = { ...next, ui: { ...next.ui, overlay: null } };
       if (action.action.type === 'move') next = { ...next, ui: { ...next.ui, overlay: null } };
       if (res.state.escaped) {
         const recent = [...state.recentRooms, { mechanics: state.room.mechanics }].slice(-3);

@@ -71,6 +71,17 @@ const SLIDING_KINDS: ObjectKind[] = ['bookshelf', 'desk', 'cabinet'];
 /** Pieces with doors or a lid: always openable, even when empty. */
 const DECOR_WALL_KINDS: ObjectKind[] = ['poster', 'whiteboard'];
 const SEARCH_KINDS: ObjectKind[] = ['desk', 'plant', 'bookshelf', 'workbench'];
+/** Where loose things are kept, most natural first. */
+const HOMES: Partial<Record<ItemDef['kind'], ObjectKind[]>> = {
+  kettle: ['cookstove', 'workbench', 'wall-shelf'],
+  matches: ['fireplace', 'workbench', 'wall-shelf'],
+  oil: ['workbench', 'wall-shelf'],
+  shade: ['cabinet', 'filing-cabinet', 'workbench', 'wall-shelf'],
+  can: ['workbench'],
+  broom: ['leaning'],
+  crowbar: ['leaning'],
+  ladder: ['lying'],
+};
 /** Container kinds by the lock they carry. */
 const CONTAINERS_FOR: Record<'keyhole' | 'padlock' | 'code' | 'screws' | 'nails' | 'socket' | 'gears' | 'none', ObjectKind[]> = {
   gears: ['gear-box'],
@@ -139,6 +150,8 @@ const KIND_NAMES: Record<ObjectKind, string> = {
   winch: 'winch',
   chandelier: 'chandelier',
   bunting: 'string of flags',
+  leaning: 'broom',
+  lying: 'ladder',
 };
 // No color words: the art decides what color things are, and a wrong color would mislead.
 const QUALIFIERS = ['tall', 'small', 'old', 'narrow', 'scratched', 'wide', 'low', 'worn', 'heavy', 'chipped', 'plain', 'dusty'];
@@ -1415,10 +1428,18 @@ class Builder {
     const thing = this.items.find((i) => i.id === need.content.id);
     // The set pieces the house is built around come first: they are what the rest hangs from.
     const placed = this.plan_.hides.filter((x) => this.spots.has(x)).length;
-    if (placed < this.params.hides) for (const piece of this.plan_.hides) if (!this.spots.has(piece) && this.tryStrategy(piece, need)) return;
-    // Things to use are mostly in plain sight: working out what they are for is the puzzle.
-    const tool = !!thing && ['matches', 'broom', 'kettle', 'shade', 'oil', 'magnet', 'tap-handle'].includes(thing.kind);
-    if (tool && (this.bulky(need) || this.rng.chance(1, 2)) && this.tryStrategy('out', need)) return;
+    // (Matches stay dry: never in a vase, a basin or a piano.)
+    if (placed < this.params.hides && thing?.kind !== 'matches') for (const piece of this.plan_.hides) if (!this.spots.has(piece) && this.tryStrategy(piece, need)) return;
+    // Big things are where they would be kept; small ones mostly in a drawer or on a shelf.
+    if (this.bulky(need)) {
+      // A ladder behind a painting would be silly: if there is no place for it, this is not the house.
+      if (this.keepNaturally(need)) return;
+      throw new GenFail('nowhere to keep a big thing');
+    }
+    const small = !thing || ['matches', 'magnet', 'tap-handle', 'key', 'fuse', 'lens', 'screwdriver'].includes(thing.kind);
+    const searched = this.objects.filter((o) => o.hidden.length).length;
+    if (small && searched < 3 && this.rng.chance(thing?.kind === 'matches' ? 1 : 2, 3) && this.tryStrategy('search', need)) return;
+    if (thing?.kind === 'matches' && this.keepNaturally(need)) return;
     const old = ['rug', 'photo', 'scene', 'map', 'lift'];
     const roomForOld = old.filter((x) => this.spots.has(x)).length < this.params.spots;
     if (budget >= 2) strategies.push('container');
@@ -1428,12 +1449,41 @@ class Builder {
     if (USE_SHELVED_PIECES && budget >= 2 && !this.spots.has('musicbox') && this.rng.chance(1, 3)) strategies.push('musicbox');
     if (need.content.type === 'clue') strategies.push('surface', 'surface');
     strategies.push('drawer', 'join');
-    let order = this.rng.shuffle(strategies);
+    const order = this.rng.shuffle(strategies);
     order.push('drawer', 'search', 'join', 'secret');
     if (need.content.type === 'clue') order.push('surface');
-    if (this.bulky(need)) order = [...order.filter((x) => x === 'container' || x === 'join'), 'out', 'secret'];
     for (const s of order) if (this.tryStrategy(s, need)) return;
     throw new GenFail('could not place a need');
+  }
+
+  /**
+   * Puts a thing where it would be kept in a real house: the kettle on the
+   * stove, the broom against a wall, the ladder along the floor, the matches
+   * on the mantelpiece. Tries each kind of place in turn, all over the house.
+   */
+  keepNaturally(need: Need): boolean {
+    const item = this.items.find((i) => i.id === need.content.id);
+    const homes = item && HOMES[item.kind];
+    if (!homes) return false;
+    // Mostly the most natural place, but not in every house.
+    const places = this.rng.chance(2, 3) ? homes : this.rng.shuffle(homes);
+    const areas = this.candidateAreas(this.locksOf(need));
+    for (const kind of places) {
+      const stands = (o: RoomObject) => o.kind === kind && !o.out && !o.scuff && !o.secret && !o.loose && !this.props.some((p) => p.holderId === o.id) && !this.orderedShelves.has(o.id);
+      for (const areaId of areas) {
+        let host = this.objectsIn(areaId).find(stands);
+        if (!host && ['leaning', 'lying', 'workbench', 'wall-shelf'].includes(kind)) {
+          host = this.tryAdd(areaId, [kind]);
+          // On its own it is simply called what it is.
+          if (host && (kind === 'leaning' || kind === 'lying')) host.name = item.name;
+        }
+        if (!host) continue;
+        host.out = [need.content];
+        this.addDepsFor(need, this.areaGates(areaId));
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Counts a set piece as placed: a whole line of its own. */
@@ -1759,15 +1809,7 @@ class Builder {
         this.addDepsFor(need, [...gates, wind]);
         return this.placedPiece('chandelier', need);
       }
-      if (s === 'out') {
-        // In plain sight, on top of something: what it is for is the puzzle, not where it is.
-        if (!item) return false;
-        const host = this.rng.shuffle(this.objectsIn(areaId)).find((o) => o.kind === 'workbench' && this.untouched(o)) ?? this.tryAdd(areaId, ['wall-shelf', 'workbench']);
-        if (!host) continue;
-        host.out = [need.content];
-        this.addDepsFor(need, gates);
-        return true;
-      }
+      if (s === 'out') return this.keepNaturally(need);
       if (s === 'musicbox') {
         // In the tray under a music box's cylinder: it opens when it is wound.
         if (this.spots.has('musicbox') || this.tooBigForBox(need)) return false;
@@ -2078,7 +2120,8 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
 
   // 2. Lines of clues: each ends at its own lock on the exit door.
   // In order of preference: one that does not fit this house makes way for the next.
-  const hides = puzzles.shuffle(['urn', 'chimney', 'drain', 'chandelier', 'basin', 'piano']);
+  const hides = puzzles.shuffle(['urn', 'chimney', 'drain', 'chandelier', ...(puzzles.chance(1, 2) ? ['basin'] : []), ...(puzzles.chance(1, 2) ? ['piano'] : [])]);
+  // The basin and the piano can hide anything, so left to themselves they would be in nearly every house.
   const drawn = puzzles.shuffle<LockMechanic>(['steam-code', 'shadow-code']).slice(0, params.drawings);
   b.plan_ = { hides, codes: drawn };
   const threads = puzzles.range(params.threadsLo, params.threadsHi);

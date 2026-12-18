@@ -4,7 +4,7 @@
 // lampshade and an oil can. Drawn in code, in the same painted style.
 
 import { colorDef } from '../core/markers';
-import type { Dir, Motif, PropColor } from '../core/types';
+import type { Dir, ItemDef, Motif, PropColor } from '../core/types';
 import { Glyph } from './Curios';
 import type { Drawing } from './Household';
 import { MotifIcon } from './Locks';
@@ -245,6 +245,55 @@ export function FlagStamp({ x, y, s = 1 }: { x: number; y: number; s?: number })
     <g transform={`translate(${x} ${y}) scale(${s})`} aria-hidden="true" fill="none" stroke="#3A2810" stroke-width="2" stroke-linejoin="round" opacity="0.85">
       <path d="M-17 -5 Q0 2 17 -5" />
       <path d="M-13 -3.5 L-3 -1.5 L-8.5 9 Z M3 -1.5 L13 -3.5 L8.5 9 Z" fill="#3A2810" fill-opacity="0.35" />
+    </g>
+  );
+}
+
+/** A broom stood on its bristles, or a crowbar on its end, its top resting on the wall, with its shadow there. */
+export function LeaningArt({ b, what }: { b: Box; what?: ItemDef['kind'] }) {
+  const foot = { x: b.x + b.w * 0.3, y: b.y + b.h };
+  if (what === 'crowbar') {
+    const top = { x: b.x + b.w * 0.62, y: b.y + b.h * 0.42 };
+    return (
+      <g>
+        <ellipse cx={foot.x} cy={foot.y + 1} rx="16" ry="4" fill="#000" opacity="0.25" />
+        <line x1={foot.x + 10} y1={foot.y - 4} x2={top.x + 12} y2={top.y + 4} stroke="#000" stroke-width="9" opacity="0.13" stroke-linecap="round" />
+        {([['#3E4648', 11], ['url(#g-steel)', 7]] as const).map(([c, w]) => <path key={c} d={`M${foot.x} ${foot.y - 4} L${top.x} ${top.y} q5 -16 -10 -19 l-9 4`} fill="none" stroke={c} stroke-width={w} stroke-linecap="round" stroke-linejoin="round" />)}
+      </g>
+    );
+  }
+  const top = { x: b.x + b.w * 0.74, y: b.y + 4 };
+  const k = 0.2;
+  const neck = { x: foot.x + (top.x - foot.x) * k, y: foot.y + (top.y - foot.y) * k };
+  return (
+    <g>
+      <ellipse cx={foot.x} cy={foot.y + 2} rx="30" ry="5" fill="#000" opacity="0.25" />
+      <line x1={neck.x + 13} y1={neck.y} x2={top.x + 13} y2={top.y + 6} stroke="#000" stroke-width="8" opacity="0.13" stroke-linecap="round" />
+      <line x1={neck.x} y1={neck.y} x2={top.x} y2={top.y} stroke="#5A3A1C" stroke-width="9" stroke-linecap="round" />
+      <line x1={neck.x - 1} y1={neck.y} x2={top.x - 1} y2={top.y} stroke="#A87A48" stroke-width="5" stroke-linecap="round" />
+      <path d={`M${neck.x - 9} ${neck.y - 2} L${neck.x + 9} ${neck.y + 2} L${foot.x + 27} ${foot.y} L${foot.x - 29} ${foot.y} Z`} fill="#C9A45A" stroke="#6E5424" stroke-width="2" stroke-linejoin="round" />
+      {[-18, -9, 0, 9, 17].map((d) => <line key={d} x1={neck.x + d * 0.35} y1={neck.y + 8} x2={foot.x + d * 1.15} y2={foot.y - 2} stroke="#8A6C30" stroke-width="1.6" />)}
+      <line x1={neck.x - 13} y1={neck.y + 14} x2={neck.x + 10} y2={neck.y + 19} stroke="#8E2F22" stroke-width="4" />
+    </g>
+  );
+}
+
+/** A folding ladder lying flat along the floor: the far rail, the rungs, the near rail. */
+export function LyingLadder({ b }: { b: Box }) {
+  const far = b.y + b.h * 0.3;
+  const near = b.y + b.h * 0.86;
+  const lean = 22;
+  const n = 9;
+  return (
+    <g>
+      <path d={`M${b.x + lean} ${far + 8} L${b.x + b.w} ${far + 8} L${b.x + b.w - lean} ${near + 9} L${b.x} ${near + 9} Z`} fill="#000" opacity="0.28" />
+      <line x1={b.x + lean} y1={far} x2={b.x + b.w} y2={far} stroke="#8A6238" stroke-width="9" stroke-linecap="round" />
+      {Array.from({ length: n }, (_, i) => {
+        const f = (i + 0.5) / n;
+        return <line key={i} x1={b.x + lean + (b.w - lean) * f} y1={far} x2={b.x + (b.w - lean) * f} y2={near} stroke="#B98A52" stroke-width="7" />;
+      })}
+      <line x1={b.x} y1={near} x2={b.x + b.w - lean} y2={near} stroke="#7A5430" stroke-width="13" stroke-linecap="round" />
+      <line x1={b.x + 2} y1={near - 3} x2={b.x + b.w - lean - 2} y2={near - 3} stroke="#D0A468" stroke-width="6" stroke-linecap="round" />
     </g>
   );
 }

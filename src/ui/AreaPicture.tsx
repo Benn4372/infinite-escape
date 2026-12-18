@@ -2,7 +2,7 @@
 // the home screen's tiles show a game's first screen this way, and a painting
 // of a room shows another part of the house this way.
 
-import { initialState } from '../core/play';
+import { initialState, isGone } from '../core/play';
 import type { AreaId, Room, RoomObject, RoomState, Scene } from '../core/types';
 import { artStateFor } from './artState';
 import { Backdrop, schemeFor } from './Backdrop';
@@ -31,7 +31,7 @@ export function AreaPicture({ room, areaId, id, rs: given, moment, depth = 0 }: 
   const base = given ?? initialState(room);
   const rs: RoomState = moment ? { ...base, openedContainers: [...base.openedContainers, ...moment.open], moved: [...base.moved, ...(moment.moved ?? [])], searched: [], revealed: [] } : base;
   // Things on the open floor first, so furniture is drawn over them.
-  const objects = room.objects.filter((o) => o.areaId === areaId).sort((a, b) => groundFirst(a) - groundFirst(b) || a.slot - b.slot);
+  const objects = room.objects.filter((o) => o.areaId === areaId && !isGone(rs, o)).sort((a, b) => groundFirst(a) - groundFirst(b) || a.slot - b.slot);
   return (
     <g aria-hidden="true">
       <Backdrop id={id} scheme={schemeFor(room.roomNumber, area.column, area.floor)} x={0} w={STAGE_W} floorY={FLOOR_Y} h={STAGE_H} />

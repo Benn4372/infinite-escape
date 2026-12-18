@@ -26,7 +26,8 @@
 // onto one string of flags that several puzzles share, the stopped clock became
 // two clocks with a hand each, and a locked door may need what only its own
 // keyhole shows. Retired: shelf-code, scene-clock, peep-clock, trail-code,
-// route-code and pipe-code, each read straight off one clue.
+// route-code and pipe-code, each read straight off one clue. v21 put loose
+// things where they would be kept, and small ones back in drawers.
 
 export type MechanicId =
   | 'count-code'

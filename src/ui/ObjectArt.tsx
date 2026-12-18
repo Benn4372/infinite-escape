@@ -6,12 +6,12 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { colorDef } from '../core/markers';
-import type { Dir, Emblem, Motif, ObjectKind, PropColor, Scene } from '../core/types';
+import type { Dir, Emblem, ItemDef, Motif, ObjectKind, PropColor, Scene } from '../core/types';
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
 import { ArrowLock, ClockLock, ColorWheelLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
 import { cylinderOf, FlowerpotArt, MusicBoxArt, winderPoint } from './Curios';
 import { Glyph } from './Curios';
-import { BuntingArt, ChandelierArt, crystalsOf, DrainArt, LampArt, WinchArt, WindowArt } from './Fittings';
+import { BuntingArt, ChandelierArt, crystalsOf, DrainArt, LampArt, LeaningArt, LyingLadder, WinchArt, WindowArt } from './Fittings';
 import { ChimneyArt, FireplaceArt, hearthOf, MirrorArt, SinkArt, StoveArt, UrnArt, urnNeck, type Drawing } from './Household';
 import { BookRowArt, InkScribbles, keyboardOf, KeypadLock, PianoArt, pianoLidOf, PortraitArt } from './Parlour';
 import { BasinArt, bowlOf, FuseBoxArt, fuseSlot, ValveBoardArt, type Valve } from './Systems';
@@ -69,6 +69,8 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   winch: { w: 140, h: 150, wall: false },
   chandelier: { w: 190, h: 440, wall: true },
   bunting: { w: 184, h: 120, wall: true },
+  leaning: { w: 120, h: 300, wall: false },
+  lying: { w: 360, h: 74, wall: false, ground: true },
   rug: { w: 300, h: 100, wall: false, ground: true },
   footprints: { w: 350, h: 128, wall: false, ground: true },
   floorboard: { w: 150, h: 30, wall: false, ground: true },
@@ -96,7 +98,7 @@ export function boxFor(o: { kind: ObjectKind; scene?: Scene }, cx: number): Box 
   if (o.kind === 'wall-shelf') return { x: cx - s.w / 2, y: SHELF_Y, w: s.w, h: s.h };
   if (s.ground) {
     // Footprints and rugs lie across two slots; a floorboard nearer the front. Each stays clear of a trapdoor beside it.
-    const x = o.kind === 'footprints' || o.kind === 'rug' ? cx + 96 : cx;
+    const x = o.kind === 'footprints' || o.kind === 'rug' || o.kind === 'lying' ? cx + 96 : cx;
     const y = o.kind === 'floorboard' ? FLOOR_Y + 88 : FLOOR_Y + 36;
     return { x: x - s.w / 2, y, w: s.w, h: s.h };
   }
@@ -340,6 +342,8 @@ export interface ArtProps {
   /** Flags, left to right. Paintings: the frame's color. Clocks: the one hand left. */
   flags?: PropColor[];
   tint?: PropColor;
+  /** What stands or lies there by itself. */
+  rest?: ItemDef['kind'];
   hand?: 'hour' | 'minute';
   /** Scribbled posters: the numbers under the scribbles, and whether the red lens has shown them. */
   ink?: { digits: string; shown: boolean };
@@ -865,6 +869,8 @@ function FlatArt(props: ArtProps) {
   if (kind === 'lamp') return <LampArt b={b} lit={!!props.house?.lit} shade={!!props.house?.shade} gloom={!!props.house?.gloom} drawing={props.house?.drawing} />;
   if (kind === 'drain') return <DrainArt b={b} full={!!props.house?.full} />;
   if (kind === 'winch') return <WinchArt b={b} oiled={!!props.house?.oiled} down={!!props.house?.down} />;
+  if (kind === 'leaning') return <LeaningArt b={b} what={props.rest} />;
+  if (kind === 'lying') return <LyingLadder b={b} />;
   if (kind === 'bunting') return <BuntingArt b={b} colors={props.flags ?? []} />;
   if (kind === 'chandelier') return <ChandelierArt b={b} down={!!props.house?.down} full={!!props.house?.full} />;
   if (kind === 'music-box') return <MusicBoxArt b={b} open={props.open} pins={props.pins} fresh={props.fresh?.open} />;

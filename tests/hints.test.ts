@@ -29,8 +29,8 @@ function hintsAlongTheWay(room: Room): { asked: number; states: RoomState[] } {
 
 describe('hints', () => {
   it('has a three-step hint at every moment of a generated room', () => {
-    for (const [seed, n] of [[3, 1], [8, 6], [21, 18], [44, 40]] as const) hintsAlongTheWay(generateRoom(seed, n));
-  });
+    for (let seed = 1; seed <= 60; seed++) hintsAlongTheWay(generateRoom(seed, 1 + (seed % 40)));
+  }, 60_000);
 
   it('has a hint at every moment of the house', () => {
     hintsAlongTheWay(clockmakerHouse());

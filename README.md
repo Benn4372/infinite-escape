@@ -54,7 +54,7 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v20): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v21): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
@@ -121,7 +121,7 @@ Done:
   `docs/set-pieces.md`): the leap is an unexpected use or an effect somewhere
   else, not a key for a lock. She clicks with something in hand, clicks with
   empty hands, or holds one thing and clicks another in her bag to put them
-  together. Tools are mostly in plain sight and serve several pieces, so
+  together. Big tools are in plain sight and serve several pieces, so
   finding one never says what it is for; a thing leaves her bag only once
   nothing in the house needs it any more:
   - water: an empty kettle, and a sink whose tap has often lost its handle. The
@@ -147,6 +147,12 @@ Done:
   something in it; the rest says at a glance that it is empty. There are no
   plain rugs or paintings to lift, every room has something that matters, and a
   room usually has one or two things to open or look behind.
+- Loose things are where they would be kept (v21): the kettle on the stove, a
+  broom leaning on the wall, the ladder lying along the floor, the oil can and
+  the lampshade on a table or a shelf, the matches on a table, a mantelpiece or
+  in a drawer (and never anywhere wet). Small things are mostly put away: about
+  two drawers or shelves a house have something in them. Everything is drawn
+  resting on what it stands on (`src/ui/pickups.ts`).
 - Hiding places, each kind at most once per house except the first:
   - a crooked painting lifts off the wall; furniture with drag marks slides
     aside
@@ -286,11 +292,11 @@ finish, and why (`src/dev/playthrough.ts`):
 await (await import('/src/dev/playthrough.ts')).playAll([[1, 1], [2, 8], [3, 20]], console.log)
 ```
 
-Last run (generator v20): 10,000 rooms, 0 unfair, 0 fallbacks, 1.12 attempts per
-room on average, slowest room 92 ms. Every house has both drawings (steam and
+Last run (generator v21): 10,000 rooms, 0 unfair, 0 fallbacks, 1.26 attempts per
+room on average, slowest room 115 ms. Every house has both drawings (steam and
 light); 73% have a door that needs its own keyhole, and the other pieces are in
-22-78% of them (piano 78%, valves 77%, chandelier 63%, vase 36%, drain 23%,
-chimney 22%).
+about 29-77% of them (chandelier 77%, piano 48%, valves 46%, drain 41%, chimney
+32%, vase 29%).
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.

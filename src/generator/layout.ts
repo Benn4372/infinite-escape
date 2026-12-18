@@ -10,7 +10,7 @@ export const SLOTS_PER_AREA = 7;
 export type Layer = 'wall' | 'floor' | 'ground';
 
 export const WALL_KINDS_ALL: ObjectKind[] = ['painting', 'poster', 'clock', 'whiteboard', 'wall-shelf', 'wall-panel', 'dumbwaiter', 'gear-box', 'fuse-box', 'valve-panel', 'portrait', 'book-row', 'mirror', 'window', 'chandelier', 'bunting'];
-export const GROUND_KINDS: ObjectKind[] = ['rug', 'footprints', 'floorboard', 'drain'];
+export const GROUND_KINDS: ObjectKind[] = ['rug', 'footprints', 'floorboard', 'drain', 'lying'];
 const TALL: ObjectKind[] = ['locker', 'bookshelf', 'specimen-tank', 'exit-door', 'chimney', 'lamp'];
 
 export function layerOf(kind: ObjectKind): Layer {
@@ -26,7 +26,7 @@ export function layersUsed(kind: ObjectKind): Layer[] {
 
 /** How many slots it spans, from its own slot rightwards. A trail of footprints and a rug lie across two. */
 export function slotSpan(kind: ObjectKind): number {
-  return kind === 'footprints' || kind === 'rug' || kind === 'piano' ? 2 : 1;
+  return kind === 'footprints' || kind === 'rug' || kind === 'lying' || kind === 'piano' ? 2 : 1;
 }
 
 /** Every slot:layer an object takes. */

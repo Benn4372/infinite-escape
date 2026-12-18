@@ -58,6 +58,11 @@ export function holderOf(room: Room, contentId: string): RoomObject | undefined 
   );
 }
 
+/** A broom leaning on the wall, a ladder on the floor: once she has it there is nothing left there. */
+export function isGone(state: RoomState, o: RoomObject): boolean {
+  return (o.kind === 'leaning' || o.kind === 'lying') && !o.out?.some((c) => state.revealed.includes(c.id));
+}
+
 /** Locks worked on an object: the exit door can carry several; a fuse box or valve panel works one from afar. */
 export function locksOn(room: Room, o: RoomObject): Lock[] {
   if (o.kind === 'exit-door') return room.exitLockIds.map((id) => lockById(room, id)).filter((l): l is Lock => !!l);

@@ -331,6 +331,9 @@ export function solve(room: Room, from?: RoomState): SolveReport {
 
   const canOpen = (l: Lock) => (l.kind === 'item' ? itemsFor(l).some((id) => state.inventory.includes(id)) : deduceCode(room, state, l) !== null);
 
+  // Things in her bag that go together.
+  const readyPairs = () => (room.uses ?? []).filter((u) => u.item && u.with && !(state.usesDone ?? []).includes(u.id) && state.inventory.includes(u.item) && state.inventory.includes(u.with));
+
   // Uses she can do in an area right now.
   const readyUses = (areaId: AreaId) =>
     (room.uses ?? []).filter((u) => {
@@ -383,7 +386,9 @@ export function solve(room: Room, from?: RoomState): SolveReport {
         room.objects.some((o) => o.areaId === area.id && tellKnown(state, o)) ||
         room.locks.some((l) => !state.openedLocks.includes(l.id) && lockIsHere(room, l, area.id) && canOpen(l)) ||
         peeks(area.id).length > 0 ||
-        readyUses(area.id).length > 0;
+        readyUses(area.id).length > 0 ||
+        // Two things in her bag that go together: that can be done wherever she stands.
+        (area.id === state.currentArea && readyPairs().length > 0);
       if (!hasWork) continue;
       for (const step of path) {
         act({ type: 'move', areaId: step });
@@ -409,9 +414,8 @@ export function solve(room: Room, from?: RoomState): SolveReport {
       // Uses here: whatever she can do with what she holds, again and again, as one use can ready the next.
       for (let more = true; more; ) {
         more = false;
-        for (const u of room.uses ?? []) {
-          if (!u.item || !u.with || (state.usesDone ?? []).includes(u.id) || !state.inventory.includes(u.item) || !state.inventory.includes(u.with)) continue;
-          act({ type: 'combine', a: u.item, b: u.with });
+        for (const u of readyPairs()) {
+          act({ type: 'combine', a: u.item as string, b: u.with as string });
           more = true;
         }
         for (const u of readyUses(area.id)) {

@@ -1,5 +1,5 @@
 import { useRef } from 'preact/hooks';
-import { isDark, partKey } from '../core/play';
+import { isDark, partKey, isGone } from '../core/play';
 import { DARK_TEXT, type GameAction } from '../core/state';
 import type { Lock, Room, RoomObject, RoomState } from '../core/types';
 import { lockSpot, UnlockEffect, useCamera } from './motion';
@@ -88,13 +88,15 @@ function SurfaceMarks({ o, b, rs }: { o: RoomObject; b: Box; rs: RoomState }) {
 
 /** Things lying where she uncovered them, small, exactly where the close-up shows them. */
 function RoomPickups({ room, rs, o, b }: { room: Room; rs: RoomState; o: RoomObject; b: Box }) {
+  // A broom or a ladder is drawn full size by itself.
+  if (o.kind === 'leaning' || o.kind === 'lying') return null;
   const spots = pickupSpots(room, rs, o, b);
   return (
     <>
       {spots.map((sp) => {
         const item = room.items.find((i) => i.id === sp.id);
         const clue = room.clues.find((c) => c.id === sp.id);
-        return item ? <ItemArt key={sp.id} item={item} x={sp.x} y={sp.y} s={0.5} /> : clue ? <NoteArt key={sp.id} clue={clue} x={sp.x} y={sp.y} s={0.45} /> : null;
+        return item ? <ItemArt key={sp.id} item={item} x={sp.x} y={sp.y} s={sp.s ?? 0.5} /> : clue ? <NoteArt key={sp.id} clue={clue} x={sp.x} y={sp.y} s={0.45} /> : null;
       })}
     </>
   );
@@ -106,7 +108,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom, camera, focusLayers,
   const area = room.areas.find((a) => a.id === rs.currentArea);
   if (!area) return null;
   // Things on the open floor first: furniture is drawn (and clicked) over them.
-  const objects = room.objects.filter((o) => o.areaId === area.id).sort((a, b) => groundFirst(a) - groundFirst(b) || a.slot - b.slot);
+  const objects = room.objects.filter((o) => o.areaId === area.id && !isGone(rs, o)).sort((a, b) => groundFirst(a) - groundFirst(b) || a.slot - b.slot);
   const passages = passagesIn(room, rs, area.id, fresh);
   const anim = arrivedFrom === 'none' ? 'enter' : `from-${arrivedFrom}`;
   // Looking closer, the room is only scenery: the close-up's targets take the clicks.

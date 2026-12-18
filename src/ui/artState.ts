@@ -111,6 +111,7 @@ export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtP
     clean: o.clean,
     books: o.books,
     tint: o.tint,
+    rest: o.kind === 'leaning' || o.kind === 'lying' ? room.items.find((i) => o.out?.some((c) => c.id === i.id))?.kind : undefined,
     hand: o.hand,
     flags: (() => {
       const c = o.kind === 'bunting' ? room.clues.find((x) => o.surface.includes(x.id)) : undefined;

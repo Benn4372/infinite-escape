@@ -45,6 +45,8 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
   drain: 'An iron drain set in the floor. A long way down, something metal catches the light.',
   winch: 'An old winch bolted to the floor. Its chain goes down through a hole in the boards.',
   bunting: 'Four coloured flags on a string.',
+  leaning: 'Something leaning against the wall.',
+  lying: 'Something lying on the floor.',
   chandelier: 'A chandelier high up against the ceiling. Its chain runs up through a hole in the plaster.',
   clock: 'A wall clock. It stopped long ago and nobody wound it again.',
   whiteboard: 'A chalk board.',
@@ -495,7 +497,7 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
       const clue = room.clues.find((c) => c.id === sp.id);
       layers.push(
         <g key={`take${sp.id}`} {...hot(item ? `Take the ${item.name}` : clue?.kind === 'slide' ? 'Take the glass slide' : clue?.kind === 'photo' ? 'Take the torn photo' : clue?.kind === 'map' ? 'Take the folded paper' : clue?.kind === 'tile' ? 'Take the tile' : clue?.kind === 'pipes' ? 'Take the drawing' : clue?.kind === 'sheet' ? 'Take the sheet music' : 'Take the card', () => play({ type: 'take', contentId: sp.id }))}>
-          <rect x={sp.x - 70 * u} y={sp.y - 45 * u} width={140 * u} height={90 * u} fill="transparent" />
+          {o.kind === 'leaning' || o.kind === 'lying' ? <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="transparent" /> : <rect x={sp.x - 70 * u} y={sp.y - 45 * u} width={140 * u} height={90 * u} fill="transparent" />}
         </g>,
       );
     }
@@ -536,7 +538,11 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
     }
     // Furniture with nothing in it says so at once: no drawers to pull out one by one.
     if (room.generatorVersion >= 19 && !o.searchable && !o.container) caption += EMPTY[o.kind] ?? '';
-    if (o.out?.some((c) => rs.revealed.includes(c.id))) caption = o.kind === 'wall-shelf' ? 'A wooden shelf on the wall. Something has been left on it.' : 'A small side table. Something has been left on top.';
+    // What has been left standing on it, said with the piece itself.
+    const left = room.items.find((i) => o.out?.some((c) => c.id === i.id && rs.revealed.includes(i.id)));
+    if (left && o.kind !== 'leaning' && o.kind !== 'lying') caption += ` ${/^[aeiou]/.test(left.name) ? 'An' : 'A'} ${left.name} ${o.kind === 'fireplace' ? 'lies on the mantelpiece' : 'stands on it'}.`;
+    if (left && o.kind === 'leaning') caption = `A ${left.name}, leaning against the wall.`;
+    if (left && o.kind === 'lying') caption = `A ${left.name}, lying along the floor.`;
     if (room.props.some((p) => p.holderId === o.id)) caption += ' A few bottles and jars stand on it.';
   }
 

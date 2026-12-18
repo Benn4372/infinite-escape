@@ -264,6 +264,7 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
       const h = holderOf(room, a.contentId);
       if (!h) return null;
       if (h.kind === 'fireplace') return { area: h.areaId, steps: ['Something went down the chimney. Where does a chimney come out?', `It landed in the ash of ${ref(h)} of ${the(room, h.areaId)}, on a floor below.`, `Take ${contentName(room, a.contentId)} from the fireplace.`] };
+      if (h.kind === 'leaning' || h.kind === 'lying') return { area: h.areaId, steps: [`Something useful is in plain sight in ${the(room, h.areaId)}.`, h.kind === 'leaning' ? 'Look along the wall.' : 'Look along the floor.', `Take ${contentName(room, a.contentId)}.`] };
       if (h.out?.some((c) => c.id === a.contentId)) return { area: h.areaId, steps: [`Something is lying about in plain sight in ${the(room, h.areaId)}.`, `Look on top of ${ref(h)}.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
       if (h.kind === 'drain' || h.kind === 'chandelier' || h.kind === 'urn') return { area: h.areaId, steps: [`Something in ${the(room, h.areaId)} can be reached now.`, `Look at ${ref(h)} again.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
       return { area: h.areaId, steps: ['You have found something but not picked it up yet.', `Look at ${ref(h)} again.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
