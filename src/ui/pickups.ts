@@ -36,5 +36,7 @@ export function pickupSpots(room: Room, rs: RoomState, o: RoomObject, box: Box):
   if (o.secret && rs.moved.includes(o.id)) {
     out.push(...row(o.secret.map((c) => c.id).filter(here), cubbyBox(o.kind, box, v)));
   }
+  // Set pieces: what floats up in the vase, what lands in the ash.
+  if (o.held) out.push(...row(o.held.map((c) => c.id).filter(here), doorBox(o.kind, box, v)));
   return out;
 }
