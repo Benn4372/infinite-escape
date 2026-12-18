@@ -54,15 +54,15 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v18): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v19): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
-  out as long corridors, towers, or spread both ways, and from room 2 on some
+  out as long corridors, towers, or spread both ways, and some
   loop back on themselves. Since v18 a house is built around a few long set
-  pieces instead of many small locks: rooms 1-3 have 5 areas, about 5 locks and
-  three pieces, rising to 7 areas, about 7 locks and five pieces from room 26
-  (`src/generator/params.ts`). The exit door carries 2 locks (3 from room 11),
+  pieces instead of many small locks: 5 or 6 areas, about 8 locks and five pieces.
+  Since v19 every house is that hard from room 1; nothing warms up
+  (`src/generator/params.ts`). The exit door carries 3 locks,
   at least one of them set from a drawing made of steam or light, and each
   heads its own line of clues built by backward chaining. A trapdoor
   is padlocked from above; a hatch in a ceiling needs the house's one folding
@@ -137,11 +137,14 @@ Done:
   Drawings (steam or light) are pictures, arrows or numbers, for the picture
   wheels, the arrow lock or the number pad. Sensible things that do not work say
   why (the magnet alone does not reach; the cord alone has nothing to catch with).
+- Nothing is there only to be checked (v19). If furniture opens, there is
+  something in it; the rest says at a glance that it is empty. There are no
+  plain rugs or paintings to lift, every room has something that matters, and a
+  room usually has one or two things to open or look behind.
 - Hiding places, each kind at most once per house except the first:
   - a crooked painting lifts off the wall; furniture with drag marks slides
     aside
-  - a rug with one corner turned up rolls back (plain rugs lie flat and hide
-    nothing)
+  - a rug with one corner turned up rolls back
   - a torn photograph in three pieces, found in different places: together
     they show one room with one thing circled. The tears never cut the
     circle, so it is whole on exactly one piece; the other two show which
@@ -184,7 +187,7 @@ Done:
   screen. Reduced motion turns all of this off.
 - Close-ups are scenes, not menus: drawers pull out and doors swing open to
   show the inside painted in the piece's own wood or steel, with shelves.
-  Anything that looks like it opens does, even when empty, locks are painted to match the furniture, and clues are
+  Locks are painted to match the furniture, and clues are
   readable only up close. The room view always shows the same state as the
   close-up (open drawers, moved furniture, opened locks). No hover highlight.
 - Fairness validation (`src/generator/solver.ts`): a knowledge-aware solver
@@ -276,10 +279,10 @@ finish, and why (`src/dev/playthrough.ts`):
 await (await import('/src/dev/playthrough.ts')).playAll([[1, 1], [2, 8], [3, 20]], console.log)
 ```
 
-Last run (generator v18): 10,000 rooms, 0 unfair, 0 fallbacks, 1.06 attempts per
-room on average, slowest room 234 ms. Most of those rooms are late ones, which
-have both drawings (steam and light); the other pieces are in 35-66% of them
-(piano 66%, valves 65%, chandelier 54%, vase 41%, drain 38%, chimney 35%).
+Last run (generator v19): 10,000 rooms, 0 unfair, 0 fallbacks, 1.08 attempts per
+room on average, slowest room 94 ms. Every house has both drawings (steam and
+light); the other pieces are in 33-66% of them (piano 66%, valves 66%,
+chandelier 52%, vase 42%, drain 40%, chimney 33%).
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.
@@ -298,7 +301,7 @@ Pages to "GitHub Actions" as the source.
 
 ```
 src/core/       rng.ts (seeded PRNG), types.ts, play.ts (room rules), state.ts (reducer), hints.ts, markers.ts
-src/generator/  generate.ts, solver.ts, params.ts (difficulty table)
+src/generator/  generate.ts, solver.ts, params.ts (how big and hard a house is)
 src/levels/     hand-made rooms (clockmaker.ts)
 src/mechanics/  registry with the version each mechanic was introduced in
 src/save/       saveService.ts

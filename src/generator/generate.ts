@@ -43,8 +43,8 @@ import {
   type RoomObject,
 } from '../core/types';
 import { mechanicsFor, recentPenaltyWeight, type LockMechanic, type MechanicId } from '../mechanics';
-import { cellsOf, GROUND_KINDS, layersUsed, PARTS, SLOTS_PER_AREA, WALL_KINDS_ALL, type Layer } from './layout';
-import { paramsFor, type GenParams } from './params';
+import { cellsOf, PARTS, SLOTS_PER_AREA, type Layer } from './layout';
+import { PARAMS, type GenParams } from './params';
 import { lockedDoorProblems, lockFamily, quickValidate, validateRoom } from './solver';
 import { PEEK_SLOTS } from '../core/play';
 
@@ -63,13 +63,13 @@ const GROUND_NAMES = ['Parlour', 'Study', 'Hall', 'Library', 'Kitchen', 'Pantry'
 const UPSTAIRS_NAMES = ['Landing', 'Bedroom', 'Nursery', 'Sewing room', 'Bathroom', 'Dressing room'];
 const ATTIC_NAMES = ['Attic', 'Loft', 'Box room', 'Lumber room'];
 const GEAR_NAMES = ['small gear', 'large gear', 'middle gear'];
-const LANDMARKS: ObjectKind[] = ['specimen-tank', 'workbench', 'bookshelf', 'specimen-tank', 'workbench'];
+// No wood stove: it only opens, and beside the cooking stove it would mislead.
+const LANDMARKS: ObjectKind[] = ['workbench', 'bookshelf', 'plant', 'workbench', 'bookshelf'];
 /** Heavy furniture that can hide something behind it (with drag marks as the tell). */
 const SLIDING_KINDS: ObjectKind[] = ['bookshelf', 'desk', 'cabinet'];
 // No decor clocks: the one clock in a room is the stopped-clock puzzle.
 /** Pieces with doors or a lid: always openable, even when empty. */
-const OPENABLE: ObjectKind[] = ['cabinet', 'locker', 'filing-cabinet', 'toolbox', 'safe', 'crate', 'wall-panel'];
-const DECOR_WALL_KINDS: ObjectKind[] = ['poster', 'whiteboard', 'painting'];
+const DECOR_WALL_KINDS: ObjectKind[] = ['poster', 'whiteboard'];
 const SEARCH_KINDS: ObjectKind[] = ['desk', 'plant', 'bookshelf', 'workbench'];
 /** Container kinds by the lock they carry. */
 const CONTAINERS_FOR: Record<'keyhole' | 'padlock' | 'code' | 'screws' | 'nails' | 'socket' | 'gears' | 'none', ObjectKind[]> = {
@@ -477,6 +477,9 @@ class Builder {
   candidateAreas(forLock: LockId | LockId[]): AreaId[] {
     const locks = Array.isArray(forLock) ? forLock : [forLock];
     const ok = this.rng.shuffle(this.areas.map((a) => a.id)).filter((a) => locks.every((l) => this.allowed(l, this.areaGates(a))));
+    // Then the rooms with least in them, so every room comes to matter and none is crammed.
+    const fill = new Map(ok.map((a) => [a, this.objectsIn(a).length]));
+    ok.sort((a, b) => (fill.get(a) ?? 0) - (fill.get(b) ?? 0));
     const behindHungry = (a: AreaId) => this.areaGates(a).some((g) => this.hungry.has(g));
     return [...ok.filter(behindHungry), ...ok.filter((a) => !behindHungry(a))];
   }
@@ -1332,11 +1335,16 @@ class Builder {
   }
 
   /** Something already standing (or newly put) in the area that could hide a thing without any tell of its own. */
+  /** Furniture with nothing in, on, behind or about it yet. */
+  untouched(o: RoomObject): boolean {
+    return !o.hidden.length && !o.container && !o.out && !o.secret && !o.scuff && !o.tilt && !o.loose && !this.props.some((p) => p.holderId === o.id);
+  }
+
   plainHidingPlace(areaId: AreaId, need: Need): RoomObject | undefined {
     const ok = (o: RoomObject) =>
       !this.holdsSibling(o, need) &&
-      !o.secret && !o.scuff && !o.tilt && !o.loose && !o.container && !o.motif && !o.scene && !o.surface.length && (o.kind === 'painting' || o.kind === 'bookshelf' || o.kind === 'desk');
-    return this.rng.shuffle(this.objectsIn(areaId)).find(ok) ?? this.tryAdd(areaId, ['painting', 'bookshelf', 'desk']);
+      !o.secret && !o.scuff && !o.tilt && !o.loose && !o.container && !o.motif && !o.scene && !o.surface.length && !o.out && !o.hidden.length && (o.kind === 'bookshelf' || o.kind === 'desk');
+    return this.rng.shuffle(this.objectsIn(areaId)).find(ok) ?? this.tryAdd(areaId, ['bookshelf', 'desk']);
   }
 
   /** Areas where the stopped clock may hang for this lock. */
@@ -1490,7 +1498,8 @@ class Builder {
         return true;
       }
       if (s === 'search') {
-        const o = this.tryAdd(areaId, SEARCH_KINDS);
+        // In the furniture that is there already, if it has nothing else about it.
+        const o = this.rng.shuffle(this.objectsIn(areaId)).find((x) => SEARCH_KINDS.includes(x.kind) && this.untouched(x)) ?? this.tryAdd(areaId, SEARCH_KINDS);
         if (!o) continue;
         o.searchable = true;
         o.parts = PARTS[o.kind] ?? 1;
@@ -1715,8 +1724,7 @@ class Builder {
       if (s === 'out') {
         // In plain sight, on top of something: what it is for is the puzzle, not where it is.
         if (!item) return false;
-        const tops: ObjectKind[] = ['workbench', 'cabinet', 'filing-cabinet', 'safe'];
-        const host = this.rng.shuffle(this.objectsIn(areaId)).find((o) => tops.includes(o.kind) && !o.out && !o.scuff && !o.secret && !o.loose) ?? this.tryAdd(areaId, ['workbench', 'cabinet']);
+        const host = this.rng.shuffle(this.objectsIn(areaId)).find((o) => o.kind === 'workbench' && this.untouched(o)) ?? this.tryAdd(areaId, ['wall-shelf', 'workbench']);
         if (!host) continue;
         host.out = [need.content];
         this.addDepsFor(need, gates);
@@ -1869,7 +1877,7 @@ class Builder {
         for (let k = 0; k < more; k++) needed.push(c);
       });
       const before = this.props.filter((p) => p.areaId === areaId).length;
-      const holders = () => this.objectsIn(areaId).filter((o) => (PROP_CAPACITY[o.kind] ?? 0) > 0 && !this.orderedShelves.has(o.id));
+      const holders = () => this.objectsIn(areaId).filter((o) => (PROP_CAPACITY[o.kind] ?? 0) > 0 && !this.orderedShelves.has(o.id) && !o.out);
       const capacity = () => holders().reduce((sum, o) => sum + (PROP_CAPACITY[o.kind] ?? 0), 0);
       while (capacity() < needed.length) {
         const slot = this.freeSlotFor(areaId, 'wall-shelf');
@@ -1901,7 +1909,7 @@ class Builder {
  * placed: beside it through a door, or above or below it through a hatch.
  * A cellar is only ever one floor down, and the house is at most two floors up.
  */
-function layOut(b: Builder, rng: Rng, names: Rng, params: GenParams, roomNumber: number): void {
+function layOut(b: Builder, rng: Rng, names: Rng, params: GenParams): void {
   const n = rng.range(params.areasLo, params.areasHi);
   const style = rng.pick(['corridor', 'tower', 'spread', 'spread'] as const);
   const weight = { corridor: { side: 6, up: 1.2, down: 1 }, tower: { side: 2, up: 4, down: 2 }, spread: { side: 3, up: 2, down: 1.5 } }[style];
@@ -1933,7 +1941,7 @@ function layOut(b: Builder, rng: Rng, names: Rng, params: GenParams, roomNumber:
     links.push({ a: o.from, b: cells.length - 1, kind: o.kind });
   }
   // Sometimes a second way between two neighbours, so the house loops round.
-  if (roomNumber > 1 && rng.chance(1, 2)) {
+  if (rng.chance(1, 2)) {
     const extra: { a: number; b: number; kind: 'walkway' | 'hatch' }[] = [];
     cells.forEach((c, a) => {
       const right = at.get(`${c.column + 1},${c.floor}`);
@@ -2009,7 +2017,7 @@ function pickExitArea(b: Builder, rng: Rng): Area {
 }
 
 function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: RecentRoom[]): Room {
-  const params = paramsFor(roomNumber);
+  const params = PARAMS;
   const layout = stream(seed, 'layout');
   const puzzles = stream(seed, 'puzzles');
   const names = stream(seed, 'names');
@@ -2019,7 +2027,7 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   // 1. The house: areas side by side and on floors above and below, joined by
   // doors and by hatches with ladders. Some houses are a long corridor, some
   // a tower, some spread both ways, and some loop back on themselves.
-  layOut(b, layout, names, params, roomNumber);
+  layOut(b, layout, names, params);
   const exitArea = pickExitArea(b, layout);
   const exitDoor = b.addObject('exit-door', exitArea.id, SLOTS_PER_AREA - 1);
   const landmarks = layout.shuffle(LANDMARKS);
@@ -2150,18 +2158,9 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   // 5. Props for count puzzles, before decor fills the free slots.
   b.placeProps();
 
-  // 6. Decor: dead-end drawers and shelves, wall pieces, red herrings.
+  // 6. Decor: things to look at, never things to search.
   let herrings = params.herrings;
   for (const a of b.areas) {
-    const floorTarget = decor.range(1, 3);
-    let tries = 0;
-    while (b.objectsIn(a.id).filter((o) => !WALL_KINDS_ALL.includes(o.kind) && !GROUND_KINDS.includes(o.kind)).length < floorTarget && tries++ < 10) {
-      const kinds = b.kindsFor(a.id, SEARCH_KINDS);
-      const kind = decor.pick(kinds);
-      const slot = b.freeSlots(a.id, layersUsed(kind));
-      if (!slot.length) break;
-      b.addObject(kind, a.id, decor.pick(slot), { searchable: true, parts: PARTS[kind] ?? 1 });
-    }
     // Bottles that mean nothing: a shelf of them in a room with no bottle puzzle,
     // never one of each color in a row (that would read as a puzzle).
     if (!b.countAreas.has(a.id) && decor.chance(1, 3)) {
@@ -2178,14 +2177,10 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
       const slots = b.freeSlots(a.id, ['wall']);
       if (slots.length && b.kindsFor(a.id, ['portrait']).length) b.addObject('portrait', a.id, decor.pick(slots));
     }
-    // A plain rug here and there, lying flat: lifting one finds nothing, and nothing suggests otherwise.
-    if (decor.chance(1, 3) && !b.objectsIn(a.id).some((o) => o.kind === 'rug')) {
-      const slots = b.slotsFor(a.id, 'rug');
-      if (slots.length) b.addObject('rug', a.id, decor.pick(slots));
-    }
-    const wallTarget = decor.range(1, 3);
-    tries = 0;
-    while (b.freeSlots(a.id, ['wall']).length > SLOTS_PER_AREA - 2 - wallTarget && tries++ < 10) {
+    // A notice here and there. No plain paintings or rugs: everything that lifts has something under it.
+    const wallTarget = decor.range(0, 1);
+    let tries = 0;
+    for (let n = 0; n < wallTarget && b.freeSlots(a.id, ['wall']).length > 3 && tries++ < 10; n++) {
       const kinds = b.kindsFor(a.id, DECOR_WALL_KINDS);
       const kind = decor.pick(kinds);
       const slots = b.freeSlots(a.id, ['wall']);
@@ -2199,17 +2194,17 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   }
 
   // Every house has the set pieces it was planned around (one may not have found a place).
+  // And no room is there only to be walked through.
+  const matters = (o: RoomObject) => o.hidden.length || o.container || o.secret || o.out || o.held || o.loose || o.fallsTo || o.trail || o.books || o.valves || o.motif || o.scene || o.kind === 'exit-door' || o.kind === 'clock' || o.kind === 'fuse-box' || o.kind === 'mirror' || b.uses.some((u) => u.target === o.id) || b.props.some((p) => p.holderId === o.id && b.countAreas.has(o.areaId));
+  if (b.areas.some((a) => !b.objectsIn(a.id).some(matters))) throw new GenFail('a room with nothing in it');
   const placed = hides.filter((x) => b.spots.has(x)).length + (b.steamPlaced ? 1 : 0) + (b.shadowPlaced ? 1 : 0);
   if (placed < params.hides + params.drawings - (params.hides > 2 ? 1 : 0)) throw new GenFail('too few set pieces');
 
-  // 7. Anything that looks like it opens, opens: drawers pull out and doors
-  // swing open even when there is nothing inside.
+  // 7. As in a real escape room, nothing is there only to be checked: furniture
+  // opens if there is something in it. The rest says at a glance that it is empty.
   for (const o of b.objects) {
-    if (!o.searchable && PARTS[o.kind]) {
-      o.searchable = true;
-      o.parts = PARTS[o.kind] ?? 1;
-    }
-    if (!o.container && OPENABLE.includes(o.kind)) o.container = { contents: [] };
+    o.searchable = o.hidden.length > 0;
+    o.parts = o.searchable ? (PARTS[o.kind] ?? 1) : 0;
   }
 
   return {
@@ -2296,7 +2291,7 @@ export function sampleCandidate(runSeed: number, roomNumber: number, attempt: nu
  * gives the same room. Failed attempts retry with the next sub-seed.
  */
 export function generateRoom(runSeed: number, roomNumber: number, recent: RecentRoom[] = []): Room {
-  const params = paramsFor(roomNumber);
+  const params = PARAMS;
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const seed = mixSeed(runSeed, roomNumber, attempt, GENERATOR_VERSION);
     let room: Room;

@@ -56,35 +56,47 @@ describe('generator', () => {
     expect(JSON.stringify(generateRoom(1, 5))).not.toBe(JSON.stringify(generateRoom(2, 5)));
   });
 
-  it('follows the difficulty table for areas', () => {
-    for (let seed = 1; seed <= 30; seed++) {
-      const sizes = [generateRoom(seed, 2), generateRoom(seed, 7), generateRoom(seed, 40)].map((r) => (r.fallback ? -1 : r.areas.length));
-      expect(sizes[0]).toBe(5);
-      expect(sizes[1]).toBeGreaterThanOrEqual(5);
-      expect(sizes[1]).toBeLessThanOrEqual(6);
-      expect(sizes[2]).toBe(7);
+  it('is as hard in room 1 as in any later room: five or six areas, both drawings, and plenty to work out', () => {
+    for (const n of [1, 2, 8, 20, 40]) {
+      let actions = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const room = generateRoom(seed, n);
+        expect(room.fallback).toBe(false);
+        expect([5, 6]).toContain(room.areas.length);
+        expect(room.mechanics).toEqual(expect.arrayContaining(['steam-code', 'shadow-code']));
+        const walk = solve(room);
+        expect(walk.locksOpened + (room.uses?.length ?? 0)).toBeGreaterThanOrEqual(16);
+        actions += walk.walkthrough.length;
+      }
+      expect(actions / 40).toBeGreaterThan(45);
     }
   });
 
-  it('opens several lines at once: the exit has 2 locks, or 3 in later houses, with at most two keyholes and one thing drawn in steam or light', () => {
+  it('has nothing to search that is empty, and only a few things to search in any one room', () => {
+    const per: number[] = [];
+    for (let seed = 1; seed <= 150; seed++) {
+      const room = generateRoom(seed, 1 + (seed % 40));
+      for (const o of room.objects) {
+        if (o.searchable) expect(o.hidden.length, `${o.kind} in seed ${seed}`).toBeGreaterThan(0);
+        if (o.container) expect(o.container.contents.length, `${o.kind} in seed ${seed}`).toBeGreaterThan(0);
+        if (o.kind === 'rug') expect(o.secret?.length).toBeGreaterThan(0);
+      }
+      for (const a of room.areas) per.push(room.objects.filter((o) => o.areaId === a.id && (o.searchable || o.container || o.secret?.length)).length);
+    }
+    expect(per.reduce((x, y) => x + y, 0) / per.length).toBeLessThan(2);
+    expect(per.filter((n) => n > 4).length / per.length).toBeLessThan(0.01);
+  });
+
+  it('opens several lines at once: the exit has 3 locks, at most two keyholes, and something drawn in steam or light', () => {
     for (let seed = 1; seed <= 60; seed++) {
       for (const n of [1, 8, 20, 40]) {
         const room = generateRoom(seed, n);
         if (room.fallback) continue;
         const locks = room.exitLockIds.map((id) => room.locks.find((l) => l.id === id));
-        expect(locks.length).toBe(n <= 10 ? 2 : 3);
+        expect(locks.length).toBe(3);
         expect(locks.some((l) => l?.kind === 'code' && l.scheme.type === 'mirror')).toBe(true);
         expect(locks.filter((l) => l?.kind === 'item').length).toBeLessThanOrEqual(2);
-        expect(room.areas.length).toBeGreaterThanOrEqual(3);
       }
-    }
-  });
-
-  it('has plenty to solve even in room 1: at least 9 locks and uses together', () => {
-    for (let seed = 1; seed <= 30; seed++) {
-      const room = generateRoom(seed, 1);
-      if (room.fallback) continue;
-      expect(solve(room).locksOpened + (room.uses?.length ?? 0)).toBeGreaterThanOrEqual(9);
     }
   });
 

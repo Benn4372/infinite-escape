@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 18;
+export const GENERATOR_VERSION = 19;
 
 /**
  * The piano's white keys, left to right, from middle C up two octaves. A

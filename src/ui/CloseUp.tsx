@@ -69,6 +69,15 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
 };
 
 /** Heavy furniture can be pushed; only pieces with drag marks actually move. */
+/** Said of furniture that holds nothing, so she need not look further into it. */
+const EMPTY: Partial<Record<ObjectKind, string>> = {
+  workbench: ' The drawer is empty.',
+  desk: ' The drawers are empty.',
+  bookshelf: ' Its shelves are bare.',
+  cabinet: ' There is nothing inside.',
+  'wall-shelf': '',
+};
+
 /** The house at work: these answer every click, used or not. */
 const SET_PIECES: ObjectKind[] = ['sink', 'cookstove', 'mirror', 'urn', 'chimney', 'fireplace', 'window', 'lamp', 'drain', 'winch', 'chandelier'];
 
@@ -521,6 +530,9 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
         );
       }
     }
+    // Furniture with nothing in it says so at once: no drawers to pull out one by one.
+    if (room.generatorVersion >= 19 && !o.searchable && !o.container) caption += EMPTY[o.kind] ?? '';
+    if (o.out?.some((c) => rs.revealed.includes(c.id))) caption = o.kind === 'wall-shelf' ? 'A wooden shelf on the wall. Something has been left on it.' : 'A small side table. Something has been left on top.';
     if (room.props.some((p) => p.holderId === o.id)) caption += ' A few bottles and jars stand on it.';
   }
 

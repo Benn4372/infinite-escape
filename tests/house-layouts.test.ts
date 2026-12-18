@@ -41,7 +41,7 @@ describe('houses across floors', () => {
 
   it('makes houses of different shapes, some with loops', () => {
     const shapes = new Set(rooms.map((r) => r.areas.map((a) => `${a.column},${a.floor}`).sort().join(' ')));
-    expect(shapes.size).toBeGreaterThan(rooms.length * 0.4);
+    expect(shapes.size).toBeGreaterThan(rooms.length * 0.2);
     expect(rooms.filter((r) => r.connectors.length >= r.areas.length).length).toBeGreaterThan(10);
   });
 
@@ -144,7 +144,7 @@ describe('puzzles that use the house', () => {
     expect([...seen].sort()).toEqual(['map', 'photo', 'scene']);
   });
 
-  it('a rug with a turned-up corner hides something; plain rugs hide nothing', () => {
+  it('a rug with a turned-up corner hides something, and there are no plain rugs', () => {
     let tells = 0;
     let plain = 0;
     for (const room of rooms) {
@@ -155,7 +155,7 @@ describe('puzzles that use the house', () => {
       }
     }
     expect(tells).toBeGreaterThan(20);
-    expect(plain).toBeGreaterThan(20);
+    expect(plain).toBe(0); // since v19 nothing is there only to be checked
   });
 
   it('never has two puzzles of the same kind in a room', () => {

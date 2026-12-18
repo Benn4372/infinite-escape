@@ -21,7 +21,7 @@
 // thing is knocked down to land in a fireplace below. See docs/set-pieces.md.
 // v18 built each house around three to six set pieces that share their tools,
 // with far fewer locks and drawers, and added the shadow lamp, the drain and
-// the chandelier.
+// the chandelier. v19 made every house as hard as the late ones, from room 1.
 
 export type MechanicId =
   | 'count-code'
