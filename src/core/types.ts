@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 19;
+export const GENERATOR_VERSION = 20;
 
 /**
  * The piano's white keys, left to right, from middle C up two octaves. A
@@ -100,9 +100,14 @@ export type PropColor = 'red' | 'blue' | 'green' | 'yellow';
  * - clock: the keypad has a small clock engraved on it; one clock has stopped at a time.
  */
 export type CodeScheme =
-  | { type: 'count'; colors: PropColor[]; areaId: AreaId }
+  /**
+   * From v20 several kinds of lock need an order as well (`orderId`): their
+   * parts go by the order of the colors on a string of flags somewhere in the
+   * house, and the lock itself shows no colors.
+   */
+  | { type: 'count'; colors: PropColor[]; areaId: AreaId; orderId?: ClueId }
   /** Colored dials again, but set from small colored tiles with dots, found around the house. */
-  | { type: 'tiles'; colors: PropColor[]; tileIds: ClueId[] }
+  | { type: 'tiles'; colors: PropColor[]; tileIds: ClueId[]; orderId?: ClueId }
   /** Color wheels: set to the colors of the bottles on one shelf, left to right. Code digits are COLORS indices. */
   | { type: 'shelf'; shelfId: ObjectId; colors: PropColor[] }
   /** Color wheels: set to the colors a watered plant blooms in, left to right. Code digits are COLORS indices. */
@@ -117,8 +122,9 @@ export type CodeScheme =
   /** Arrow lock: the route drawn on the plan of the house, room by room. Code letters are U, D, L, R (up and down a floor). */
   | { type: 'route'; mapId: ClueId }
   /** Picture wheels: set them to the paintings hung in one area, left to right. Code digits are MOTIFS indices. */
-  | { type: 'picture'; motifs: Motif[]; areaId: AreaId; rings?: PropColor[] }
-  | { type: 'clock'; clockId: ObjectId }
+  | { type: 'picture'; motifs: Motif[]; areaId: AreaId; rings?: PropColor[]; orderId?: ClueId }
+  /** From v20 the time is split: one clock has only its hour hand, another (`minuteId`) only its minute hand. */
+  | { type: 'clock'; clockId: ObjectId; minuteId?: ObjectId }
   /** Arrow lock: press the way the footprints in the dust go, step by step. Code letters are U, D, L, R. */
   | { type: 'trail'; objectId: ObjectId }
   /**
@@ -130,7 +136,7 @@ export type CodeScheme =
   /** Number pad: digits hidden in red scribbles on a poster, readable through a red glass lens. */
   | { type: 'ink'; clueId: ClueId }
   /** Number pad: the volume numbers of the books sticking out of a shelf, left to right. */
-  | { type: 'volumes'; rowId: ObjectId }
+  | { type: 'volumes'; rowId: ObjectId; orderId?: ClueId }
   /**
    * Piano: the clean keys among the dusty ones say which keys were played;
    * the notes on a sheet of music, or the pins on a music box's cylinder
@@ -207,6 +213,8 @@ export type Clue =
   | { id: ClueId; kind: 'pins'; notes: number[] }
   /** The flowers a wilted plant puts out once watered: one per stem, left to right. */
   | { id: ClueId; kind: 'bloom'; colors: PropColor[] }
+  /** The colors on a string of flags, left to right: the order other puzzles go by. */
+  | { id: ClueId; kind: 'order'; colors: PropColor[] }
   /** A drawing a finger left on a mirror, shown by steam: pictures, arrows or numbers. */
   | { id: ClueId; kind: 'steam'; motifs?: Motif[]; dirs?: Dir[]; digits?: string }
   /** Where a portrait's eyes are looking: the hiding place beside it. */
@@ -282,7 +290,9 @@ export type ObjectKind =
   | 'lamp'
   | 'drain'
   | 'winch'
-  | 'chandelier';
+  | 'chandelier'
+  /** A string of colored flags on the wall (v20). */
+  | 'bunting';
 
 /** Something tucked into one part of a searchable object (one drawer, one shelf). */
 export interface Hidden {
@@ -341,7 +351,11 @@ export interface RoomObject {
   /** Pianos: the white keys with no dust on them, by index from the left. */
   clean?: number[];
   /** Book rows: each volume's number, left to right, and whether it sticks out. */
-  books?: { n: number; out: boolean }[];
+  books?: { n: number; out: boolean; color?: PropColor }[];
+  /** Paintings: the color of the frame (v20). */
+  tint?: PropColor;
+  /** Clocks with a hand missing: the one that is left (v20). */
+  hand?: 'hour' | 'minute';
   /** Things only a use gets at (something floating in a vase, a key in the ash after it fell down the chimney). */
   held?: Content[];
   /** Things lying on top of it in plain sight, there to be picked up. */

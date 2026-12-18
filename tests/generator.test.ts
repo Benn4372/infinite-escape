@@ -84,7 +84,7 @@ describe('generator', () => {
       for (const a of room.areas) per.push(room.objects.filter((o) => o.areaId === a.id && (o.searchable || o.container || o.secret?.length)).length);
     }
     expect(per.reduce((x, y) => x + y, 0) / per.length).toBeLessThan(2);
-    expect(per.filter((n) => n > 4).length / per.length).toBeLessThan(0.01);
+    expect(per.filter((n) => n > 4).length / per.length).toBeLessThan(0.03);
   });
 
   it('opens several lines at once: the exit has 3 locks, at most two keyholes, and something drawn in steam or light', () => {

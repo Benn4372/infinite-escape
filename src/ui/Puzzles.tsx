@@ -4,8 +4,9 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { COLORS, colorDef, MOTIFS } from '../core/markers';
-import type { CodeLock, Room } from '../core/types';
+import type { CodeLock, PropColor, Room } from '../core/types';
 import { pianoKeyChar } from '../core/types';
+import { FlagStamp } from './Fittings';
 import { MotifIcon, Pips } from './Locks';
 import { Keyboard } from './Parlour';
 import { ValveBoardArt } from './Systems';
@@ -34,9 +35,14 @@ function press(onPress: () => void) {
   };
 }
 
+/** Where a lock's wheels start: never already at the answer, or it would open by being looked at. */
+export function startAway(initial: number[], toCode: (v: number[]) => string, code: string): number[] {
+  return toCode(initial) === code ? [...initial.slice(1), ...initial.slice(0, 1)] : initial;
+}
+
 /** Holds the settings, and reports the code once they match. */
 function useSettings(lock: CodeLock, initial: number[], toCode: (v: number[]) => string, onSolved: (code: string) => void) {
-  const [vals, setVals] = useState(initial);
+  const [vals, setVals] = useState(() => startAway(initial, toCode, lock.code));
   useEffect(() => {
     const code = toCode(vals);
     if (code === lock.code) onSolved(code);
@@ -48,20 +54,21 @@ function useSettings(lock: CodeLock, initial: number[], toCode: (v: number[]) =>
 /** One dial per bottle color; each click turns it one notch, shown as dots. */
 function DialPanel({ lock, onSolved }: PanelProps) {
   const s = lock.scheme.type === 'count' || lock.scheme.type === 'tiles' ? lock.scheme : null;
-  const colors = s?.colors ?? [];
+  // Dials that go by the flags are bare: nothing on them says which is which.
+  const colors: (PropColor | null)[] = s?.orderId ? s.colors.map(() => null) : (s?.colors ?? []);
   const { vals, turn } = useSettings(lock, colors.map(() => 0), (v) => v.join(''), onSolved);
   const W = colors.length * 150 + 40;
   return (
-    <svg class="puzzle-svg" viewBox={`0 0 ${W} 190`} role="group" aria-label="A brass plate with colored dials">
+    <svg class="puzzle-svg" viewBox={`0 0 ${W} 190`} role="group" aria-label={s?.orderId ? 'A brass plate with bare dials and a little string of flags stamped on it' : 'A brass plate with colored dials'}>
       <rect x="4" y="4" width={W - 8} height="182" rx="14" fill="url(#g-brass)" stroke="#4A3410" stroke-width="3" />
       {colors.map((c, i) => {
         const cx = 20 + 150 * i + 75;
         const n = vals[i] ?? 0;
-        const col = colorDef(c);
+        const col = c ? colorDef(c) : null;
         return (
-          <g key={i} {...press(() => turn(i, 10))} aria-label={`${col.name} dial, ${n} dots. Turn it.`}>
+          <g key={i} {...press(() => turn(i, 10))} aria-label={col ? `${col.name} dial, ${n} dots. Turn it.` : `Dial ${i + 1}, ${n} dots. Turn it.`}>
             <circle cx={cx} cy="95" r="66" fill="#000" opacity="0.2" />
-            <circle cx={cx} cy="92" r="64" fill="url(#g-steel)" stroke={col.hex} stroke-width="14" />
+            <circle cx={cx} cy="92" r="64" fill="url(#g-steel)" stroke={col?.hex ?? '#8A7A5A'} stroke-width="14" />
             {Array.from({ length: 10 }, (_, t) => {
               const a = ((t * 36 - 90) * Math.PI) / 180;
               return <circle key={t} cx={cx + Math.cos(a) * 50} cy={92 + Math.sin(a) * 50} r={t === n ? 4 : 2} fill={t === n ? '#2B2118' : '#6E777A'} />;
@@ -421,7 +428,22 @@ function PianoPanel({ lock, room, onSolved }: PanelProps) {
   );
 }
 
+/** Locks that go by the flags have them stamped over the plate, whatever kind of lock it is. */
 export function PuzzlePanel(props: PanelProps) {
+  const panel = <Panel {...props} />;
+  if (!('orderId' in props.lock.scheme) || !props.lock.scheme.orderId) return panel;
+  return (
+    <div class="stamped">
+      <svg class="flag-stamp" viewBox="-40 -16 80 36" role="img" aria-label="Stamped over the lock: a little string of flags">
+        <rect x="-38" y="-14" width="76" height="32" rx="7" fill="url(#g-brass)" stroke="#4A3410" stroke-width="2" />
+        <FlagStamp x={0} y={1} s={1.3} />
+      </svg>
+      {panel}
+    </div>
+  );
+}
+
+function Panel(props: PanelProps) {
   const t = props.lock.scheme.type;
   if (props.lock.scheme.type === 'mirror') {
     const f = props.lock.scheme.face;

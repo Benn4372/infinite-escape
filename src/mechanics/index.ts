@@ -22,6 +22,11 @@
 // v18 built each house around three to six set pieces that share their tools,
 // with far fewer locks and drawers, and added the shadow lamp, the drain and
 // the chandelier. v19 made every house as hard as the late ones, from room 1.
+// v20 gave every lock at least two parts: the colors' order moved off the locks
+// onto one string of flags that several puzzles share, the stopped clock became
+// two clocks with a hand each, and a locked door may need what only its own
+// keyhole shows. Retired: shelf-code, scene-clock, peep-clock, trail-code,
+// route-code and pipe-code, each read straight off one clue.
 
 export type MechanicId =
   | 'count-code'
@@ -50,6 +55,7 @@ export type MechanicId =
   | 'gear-lock'
   | 'ladder-lock'
   | 'gaze-spot'
+  | 'keyhole-part'
   | 'urn-spot'
   | 'chimney-spot'
   | 'drain-spot'
@@ -140,6 +146,7 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'photo-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
   { id: 'scene-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
   { id: 'map-spot', introducedIn: 9, minRoom: 1, weight: 0, cost: 4 },
+  { id: 'keyhole-part', introducedIn: 20, minRoom: 1, weight: 0, cost: 4 },
   { id: 'gaze-spot', introducedIn: 13, minRoom: 1, weight: 0, cost: 3 },
   { id: 'lift-spot', introducedIn: 10, minRoom: 1, weight: 0, cost: 3 },
   { id: 'musicbox-spot', introducedIn: 16, minRoom: 1, weight: 0, cost: 3 },

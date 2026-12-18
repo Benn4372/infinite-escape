@@ -62,17 +62,23 @@ async function hold(name: string | null): Promise<void> {
   await wait(80);
 }
 
-async function work(lock: Lock): Promise<void> {
+async function work(lock: Lock, again: () => Promise<void>): Promise<void> {
   if (lock.kind !== 'code') return;
   const s = lock.scheme;
   const p = '.lock-zoom';
+  const panel = async () => {
+    for (let t = 0; t < 15 && !page.querySelector(p); t++) await wait(80);
+    return !!page.querySelector(p);
+  };
+  // A click before the close-up has settled opens no panel: click again, as she would.
+  for (let t = 0; t < 3 && !(await panel()); t++) await again();
   const roll = async (i: number, shows: string) => {
     for (let n = 0; n < 14; n++) {
-      const all = labelled(/^(Wheel|\w+ dial)/, p);
+      const all = labelled(/^(Wheel|Dial|\w+ dial)/, p);
       // The wheels after this one may already stand right: the lock opens and its panel goes.
       if (!all.length && i + n > 0) return;
       if (all[i]?.getAttribute('aria-label')?.includes(shows)) return;
-      await click(/^(Wheel|\w+ dial)/, p, i);
+      await click(/^(Wheel|Dial|\w+ dial)/, p, i);
     }
     throw new Error(`cannot set ${shows}`);
   };
@@ -159,19 +165,22 @@ async function step(room: Room, st: RoomState, a: PlayAction): Promise<void> {
       const lock = lockById(room, a.lockId) as Lock;
       const g = lock.guard;
       await hold(a.type === 'use-item' ? item(a.itemId) : null);
-      if (g.type === 'connector') {
-        await toRoom();
-        await click(passage(g.connectorId), '.stage');
-        await click(connectorById(room, g.connectorId)?.kind === 'hatch' ? /^(Trapdoor|Hatch in the ceiling)$/ : 'Closed door', '.stage [aria-label^="Close-up"]');
-      } else if (g.type === 'exit') {
-        await object(g.objectId);
-        const same = room.exitLockIds.filter((id) => lockById(room, id)?.kind === lock.kind);
-        await click(lock.kind === 'code' ? 'Puzzle lock' : 'Lock', 'body', same.indexOf(lock.id));
-      } else {
-        await object(g.type === 'remote' ? g.panelId : g.objectId);
-        await click(g.type === 'remote' ? /^(Valves|Fuse holder)$/ : /^(Puzzle lock|Lock)$/);
-      }
-      await work(lock);
+      const touch = async () => {
+        if (g.type === 'connector') {
+          await toRoom();
+          await click(passage(g.connectorId), '.stage');
+          await click(connectorById(room, g.connectorId)?.kind === 'hatch' ? /^(Trapdoor|Hatch in the ceiling)$/ : 'Closed door', '.stage [aria-label^="Close-up"]');
+        } else if (g.type === 'exit') {
+          await object(g.objectId);
+          const same = room.exitLockIds.filter((id) => lockById(room, id)?.kind === lock.kind);
+          await click(lock.kind === 'code' ? 'Puzzle lock' : 'Lock', 'body', same.indexOf(lock.id));
+        } else {
+          await object(g.type === 'remote' ? g.panelId : g.objectId);
+          await click(g.type === 'remote' ? /^(Valves|Fuse holder)$/ : /^(Puzzle lock|Lock)$/);
+        }
+      };
+      await touch();
+      await work(lock, touch);
       await wait(200);
     }
   }

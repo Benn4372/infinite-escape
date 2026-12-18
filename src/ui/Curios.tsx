@@ -82,7 +82,7 @@ export function MusicBoxArt({ b, open, pins, fresh }: { b: Box; open: boolean; p
 }
 
 /** The mark that goes with each color, so a flower is never told by color alone. */
-function Glyph({ color, x, y, r }: { color: PropColor; x: number; y: number; r: number }) {
+export function Glyph({ color, x, y, r }: { color: PropColor; x: number; y: number; r: number }) {
   const ink = '#F6F0DE';
   if (color === 'red') return <circle cx={x} cy={y} r={r} fill={ink} />;
   if (color === 'blue') return <rect x={x - r} y={y - r} width={2 * r} height={2 * r} fill={ink} />;

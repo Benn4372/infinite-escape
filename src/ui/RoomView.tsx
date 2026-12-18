@@ -64,7 +64,7 @@ function FocusRing({ b }: { b: Box }) {
  * what. Clues are read in the close-up.
  */
 function SurfaceMarks({ o, b, rs }: { o: RoomObject; b: Box; rs: RoomState }) {
-  if (!o.surface.length || o.kind === 'clock' || o.kind === 'portrait' || o.scene) return null;
+  if (!o.surface.length || o.kind === 'clock' || o.kind === 'bunting' || o.kind === 'portrait' || o.scene) return null;
   if (o.kind === 'painting') {
     if (rs.moved.includes(o.id)) return null;
     const p = plaqueFor(o.kind, b);

@@ -62,6 +62,10 @@ export function lockFamily(lock: Lock): string {
  */
 export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string | null {
   const s = lock.scheme;
+  // Four colored things, put in the order of the flags: nothing without having seen the flags.
+  const order = 'orderId' in s && s.orderId ? room.clues.find((c) => c.id === s.orderId) : undefined;
+  if (order && !state.knownClues.includes(order.id)) return null;
+  const colors = order?.kind === 'order' ? order.colors : undefined;
   if (s.type === 'count') {
     if (!state.visitedAreas.includes(s.areaId)) return null;
     return s.colors.map((c) => String(room.props.filter((p) => p.areaId === s.areaId && p.color === c).length)).join('');
@@ -116,6 +120,8 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
   if (s.type === 'volumes') {
     const row = room.objects.find((o) => o.id === s.rowId);
     if (!row?.books || !state.visitedAreas.includes(row.areaId)) return null;
+    const books = row.books;
+    if (colors) return colors.map((c) => String(books.find((b) => b.out && b.color === c)?.n ?? '?')).join('');
     return row.books.filter((b) => b.out).map((b) => String(b.n)).join('');
   }
   if (s.type === 'piano') {
@@ -144,7 +150,9 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
   }
   if (s.type === 'picture') {
     if (!state.visitedAreas.includes(s.areaId)) return null;
-    return paintingsIn(room, s.areaId)
+    const hung = paintingsIn(room, s.areaId);
+    if (colors) return colors.map((c) => hung.find((o) => o.tint === c)?.motif).map((m) => (m ? String(MOTIFS.indexOf(m)) : '?')).join('');
+    return hung
       .map((o) => String(o.motif ? MOTIFS.indexOf(o.motif) : '?'))
       .join('');
   }
@@ -157,6 +165,12 @@ export function deduceCode(room: Room, state: RoomState, lock: CodeLock): string
   }
   const time = clock?.surface.map((id) => room.clues.find((c) => c.id === id)).find((c) => c?.kind === 'time');
   if (!time || time.kind !== 'time' || !state.knownClues.includes(time.id)) return null;
+  if (s.minuteId) {
+    // Each clock has one hand: the hour from one, the minutes from the other.
+    const other = room.objects.find((o) => o.id === s.minuteId)?.surface.map((id) => room.clues.find((c) => c.id === id)).find((c) => c?.kind === 'time');
+    if (other?.kind !== 'time' || !state.knownClues.includes(other.id)) return null;
+    return `${time.hour}${String(other.minute).padStart(2, '0')}`;
+  }
   return `${time.hour}${String(time.minute).padStart(2, '0')}`;
 }
 
@@ -210,7 +224,8 @@ export function uniquenessProblems(room: Room): string[] {
     const g = l.guard;
     if (g.areaId && room.objects.find((o) => o.id === g.panelId)?.areaId === g.areaId) problems.push(`lock ${l.id}: the fuse box is in the dark room`);
   }
-  if (room.objects.filter((o) => o.kind === 'clock').length > codeLocks.filter((l) => l.scheme.type === 'clock').length) problems.push('a clock that is not a puzzle');
+  if (room.objects.filter((o) => o.kind === 'clock').length > codeLocks.reduce((n, l) => n + (l.scheme.type === 'clock' ? (l.scheme.minuteId ? 2 : 1) : 0), 0)) problems.push('a clock that is not a puzzle');
+  if (room.objects.filter((o) => o.kind === 'bunting').length > 1) problems.push('two strings of flags');
   const motifsUsed = codeLocks.flatMap((l) => (l.scheme.type === 'picture' && !l.scheme.rings ? l.scheme.motifs : []));
   if (new Set(motifsUsed).size !== motifsUsed.length) problems.push('two picture codes share a picture');
 
@@ -323,7 +338,7 @@ export function solve(room: Room, from?: RoomState): SolveReport {
       return o?.areaId === areaId && !isDark(room, state, areaId) && (!u.item || state.inventory.includes(u.item)) && !(state.usesDone ?? []).includes(u.id) && useReady(state, u);
     });
 
-  // Locked doors out of an area whose keyhole shows a clock not yet read.
+  // Locked doors out of an area whose keyhole shows something not yet read.
   const peeks = (areaId: AreaId) =>
     exitsFrom(room, areaId)
       .filter((e) => e.connector.kind === 'walkway' && !isConnectorOpen(state, e.connector) && !isDark(room, state, areaId) && !isDark(room, state, e.to) && peekClues(room, e.to).some((id) => !state.knownClues.includes(id)))

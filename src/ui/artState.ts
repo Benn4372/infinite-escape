@@ -9,6 +9,8 @@ import type { ArtProps, DoorFixture, FixtureLook } from './ObjectArt';
 export function keypadMarks(lock: Lock): KeypadMark[] {
   if (lock.kind !== 'code') return [];
   const s = lock.scheme;
+  // Locks that go by the flags show no colors of their own.
+  if ('orderId' in s && s.orderId) return lock.code.split('').map(() => null);
   if (s.type === 'count' || s.type === 'tiles') return s.colors.map((color) => ({ color }));
   // Color wheels: plain, or each with a small picture above it.
   if (s.type === 'shelf') return s.colors.map(() => null);
@@ -108,6 +110,12 @@ export function artStateFor(room: Room, rs: RoomState, o: RoomObject): Omit<ArtP
     gaze: o.gaze,
     clean: o.clean,
     books: o.books,
+    tint: o.tint,
+    hand: o.hand,
+    flags: (() => {
+      const c = o.kind === 'bunting' ? room.clues.find((x) => o.surface.includes(x.id)) : undefined;
+      return c?.kind === 'order' ? c.colors : undefined;
+    })(),
     ink: (() => {
       const id = o.container?.contents.find((c) => room.clues.find((x) => x.id === c.id)?.kind === 'ink')?.id;
       const clue = room.clues.find((x) => x.id === id);

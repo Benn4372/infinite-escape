@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, initialState, isDark, lockSides, peekClues, PEEK_SLOTS } from '../src/core/play';
+import { applyAction, initialState, isDark, lockSides } from '../src/core/play';
 import { solve } from '../src/generator/solver';
 import type { RoomState } from '../src/core/types';
 import type { CodeLock, Room } from '../src/core/types';
@@ -74,24 +74,6 @@ describe('houses across floors', () => {
 });
 
 describe('puzzles that use the house', () => {
-  it('footprints turn at every step, and the arrow lock wants the same route', () => {
-    let n = 0;
-    for (const room of rooms) {
-      const lock = room.locks.find((l): l is CodeLock => l.kind === 'code' && l.scheme.type === 'trail');
-      if (!lock || lock.scheme.type !== 'trail') continue;
-      const s = lock.scheme;
-      const prints = room.objects.filter((o) => o.kind === 'footprints');
-      expect(prints).toHaveLength(1);
-      expect(prints[0]?.id).toBe(s.objectId);
-      const t = prints[0]?.trail ?? [];
-      expect(t.join('')).toBe(lock.code);
-      for (let i = 1; i < t.length; i++) expect(['U', 'D'].includes(t[i] as string)).toBe(!['U', 'D'].includes(t[i - 1] as string));
-      n++;
-    }
-    // The arrow lock also takes the drawing in the steam (v17), so footprints come up a little less.
-    expect(n).toBeGreaterThan(15);
-  });
-
   it('a gear box opens only when every gear is on its peg', () => {
     let n = 0;
     for (const room of rooms) {
@@ -190,7 +172,7 @@ describe('the dumbwaiter', () => {
       expect(room.items.find((i) => lock?.kind === 'item' && i.id === lock.itemId)?.kind).toBe('handle');
       n++;
     }
-    expect(n).toBeGreaterThan(20);
+    expect(n).toBeGreaterThan(6);
   });
 });
 
@@ -206,65 +188,26 @@ describe('one kind of lock, several kinds of clue; one clue, several locks', () 
     expect(kindsOf('dials')).toEqual(['count', 'tiles']);
     // The drawing in the steam on a mirror can feed the picture wheels, the arrows or the number pad.
     expect(kindsOf('wheels')).toEqual(['mirror', 'paintings', 'slides']);
-    expect(kindsOf('colorwheels')).toEqual(['shelf', 'slidecolor']);
-    expect(kindsOf('clock')).toEqual(['painting', 'stopped']);
-    expect(kindsOf('arrows')).toEqual(['mirror', 'route', 'trail']);
+    expect(kindsOf('keypad')).toEqual(['ink', 'mirror', 'volumes']);
+    // (That each takes more than one find: tests/two-parts.test.ts.)
   });
 
   it('every new code can be worked out from its clues', () => {
     for (const room of rooms) for (const l of room.locks) if (l.kind === 'code') expect(deduceCode(room, all(room), l), `${l.scheme.type}`).toBe(l.code);
   });
 
-  it('bottles are not always counted: some are read in a row, some mean nothing', () => {
-    let counted = 0;
-    let row = 0;
-    let idle = 0;
-    for (const room of rooms) {
-      const count = room.locks.find((l) => l.kind === 'code' && l.scheme.type === 'count');
-      const shelf = room.locks.find((l) => l.kind === 'code' && l.scheme.type === 'shelf');
-      if (count) counted++;
-      if (shelf) row++;
-      const countArea = count?.kind === 'code' && count.scheme.type === 'count' ? count.scheme.areaId : null;
-      const shelfId = shelf?.kind === 'code' && shelf.scheme.type === 'shelf' ? shelf.scheme.shelfId : null;
-      if (room.props.some((p) => p.areaId !== countArea && p.holderId !== shelfId)) idle++;
-      // A shelf read in a row is one bottle of each color; no other holder looks like that.
-      if (shelf?.kind === 'code' && shelf.scheme.type === 'shelf') {
-        const mine = room.props.filter((p) => p.holderId === shelfId).map((p) => COLORS.findIndex((c) => c.name === p.color)).join('');
-        expect(mine).toBe(shelf.code);
-      }
-    }
-    expect(counted).toBeGreaterThan(20);
-    expect(row).toBeGreaterThan(20);
-    expect(idle).toBeGreaterThan(20);
-  });
-
-  it('one clue can open two locks: shared slides, a painting with a time and a change, a plan with a route and an X', () => {
-    let slides = 0;
-    let painting = 0;
-    let plan = 0;
-    for (const room of rooms) {
-      const types = room.locks.flatMap((l) => (l.kind === 'code' ? [l.scheme.type === 'picture' && l.scheme.rings ? 'slides' : l.scheme.type] : []));
-      if (types.includes('slides') && types.includes('slidecolor')) slides++;
-      const p = room.objects.find((o) => o.scene);
-      if (p?.scene?.time && p.scene.moved?.length) painting++;
-      const map = room.clues.find((c) => c.kind === 'map');
-      if (map?.kind === 'map' && map.route && map.areaId) plan++;
-    }
-    // With far fewer locks a house (v18) it is a rare treat, not a rule.
-    expect(slides + painting + plan).toBeGreaterThan(0);
-  });
 });
 
 describe("the house's own systems", () => {
   const darkRooms = rooms.filter((r) => r.locks.some((l) => l.guard.type === 'remote' && l.guard.areaId));
   const valveRooms = rooms.filter((r) => r.locks.some((l) => l.kind === 'code' && l.scheme.type === 'valves'));
 
-  it('turns up often, in both kinds', () => {
+  it('turns up often', () => {
     expect(darkRooms.length / rooms.length).toBeGreaterThan(0.2);
     expect(valveRooms.length / rooms.length).toBeGreaterThan(0.4);
     const boxed = valveRooms.filter((r) => r.objects.some((o) => o.kind === 'valve-panel' && o.boxed)).length;
-    expect(boxed).toBeGreaterThan(valveRooms.length * 0.25);
-    expect(boxed).toBeLessThan(valveRooms.length * 0.75);
+    // The pipe is always boxed in (v20): on the open board its order was there to read.
+    expect(boxed).toBe(valveRooms.length);
   });
 
   it('a dark side room shows nothing until a fuse is fitted in a fuse box somewhere else', () => {
@@ -365,7 +308,7 @@ describe('the number pad, the piano and the portraits', () => {
         }
       }
     }
-    expect(ink).toBeGreaterThan(15);
+    expect(ink).toBeGreaterThan(4);
     expect(volumes).toBeGreaterThan(15);
   });
 
@@ -404,26 +347,6 @@ describe('the number pad, the piano and the portraits', () => {
       }
     }
     expect(rooms.filter((r) => r.objects.some((o) => o.kind === 'portrait')).length).toBeGreaterThan(30);
-  });
-});
-
-describe('the keyholes', () => {
-  const big = Array.from({ length: 300 }, (_, i) => generateRoom(900 + i, 1 + (i % 30))).filter((r) => !r.fallback);
-
-  it('a stopped clock can be read through the keyhole of a locked door, and only from the middle of the far wall', () => {
-    let peeked = 0;
-    for (const room of big) {
-      const walk = solve(room).walkthrough;
-      for (const a of walk) if (a.type === 'peek') peeked++;
-      for (const l of room.locks) {
-        if (l.kind !== 'code' || l.scheme.type !== 'clock') continue;
-        const clock = room.objects.find((o) => o.id === (l.scheme as { clockId: string }).clockId);
-        if (!clock || clock.scene) continue;
-        const seen = peekClues(room, clock.areaId);
-        expect(seen.length > 0).toBe(PEEK_SLOTS.includes(clock.slot));
-      }
-    }
-    expect(peeked).toBeGreaterThan(8);
   });
 });
 

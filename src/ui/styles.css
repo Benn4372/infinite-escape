@@ -1256,3 +1256,27 @@ button.tile-restart:hover:not(:disabled) {
 .reduced-motion .steam-in {
   animation: none;
 }
+
+/* A lock that goes by the flags: a small brass tag over its plate. */
+.stamped {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 86%;
+  height: 76%;
+  margin-bottom: 4%;
+}
+
+.lock-zoom .stamped .puzzle-svg {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  margin-bottom: 0;
+}
+
+.flag-stamp {
+  flex: none;
+  width: 84px;
+  height: 38px;
+}

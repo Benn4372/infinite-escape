@@ -3,7 +3,9 @@
 // it lets down. With them: a magnet, a curtain cord, the two tied together, a
 // lampshade and an oil can. Drawn in code, in the same painted style.
 
-import type { Dir, Motif } from '../core/types';
+import { colorDef } from '../core/markers';
+import type { Dir, Motif, PropColor } from '../core/types';
+import { Glyph } from './Curios';
 import type { Drawing } from './Household';
 import { MotifIcon } from './Locks';
 import type { Box } from './Systems';
@@ -211,6 +213,38 @@ export function OilShape({ x, y, s = 1 }: { x: number; y: number; s?: number }) 
       <ellipse cx="-3" cy="20" rx="19" ry="4" fill="#3C5446" stroke="#22302A" stroke-width="1.5" />
       <path d="M-15 2 C-32 0 -32 18 -20 16" fill="none" stroke="#22302A" stroke-width="3.5" />
       <path d="M32 -20 q4 7 0 9 q-4 -2 0 -9" fill="#C98A2A" />
+    </g>
+  );
+}
+
+/** A string of four flags on two nails. Each color has its own mark too. */
+export function BuntingArt({ b, colors }: { b: Box; colors: PropColor[] }) {
+  const sag = (f: number) => b.y + b.h * (0.12 + 0.9 * f * (1 - f));
+  const w = (b.w * 0.94) / Math.max(1, colors.length);
+  return (
+    <g>
+      <path d={`M${b.x} ${sag(0)} Q${b.x + b.w / 2} ${b.y + b.h * 0.57} ${b.x + b.w} ${sag(1)}`} fill="none" stroke="#4A3A28" stroke-width="3" />
+      {[0, 1].map((f) => <circle key={f} cx={b.x + b.w * f} cy={sag(f)} r="5" fill="url(#g-brass)" stroke="#4A3410" stroke-width="1.5" />)}
+      {colors.map((c, i) => {
+        const x = b.x + b.w * 0.03 + w * i;
+        const [y0, y1] = [sag((x + w * 0.08 - b.x) / b.w), sag((x + w * 0.92 - b.x) / b.w)];
+        return (
+          <g key={c}>
+            <path d={`M${x + w * 0.08} ${y0} L${x + w * 0.92} ${y1} L${x + w / 2} ${(y0 + y1) / 2 + b.h * 0.58} Z`} fill={colorDef(c).hex} stroke="#2B2118" stroke-width="2" stroke-linejoin="round" />
+            <Glyph color={c} x={x + w / 2} y={(y0 + y1) / 2 + b.h * 0.2} r={w * 0.14} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** A small plain flag stamped into a lock: it goes by the order of the flags. */
+export function FlagStamp({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`} aria-hidden="true" fill="none" stroke="#3A2810" stroke-width="2" stroke-linejoin="round" opacity="0.85">
+      <path d="M-17 -5 Q0 2 17 -5" />
+      <path d="M-13 -3.5 L-3 -1.5 L-8.5 9 Z M3 -1.5 L13 -3.5 L8.5 9 Z" fill="#3A2810" fill-opacity="0.35" />
     </g>
   );
 }

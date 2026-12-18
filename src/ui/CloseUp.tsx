@@ -44,6 +44,7 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
   lamp: 'A standing oil lamp with a glass chimney and no shade.',
   drain: 'An iron drain set in the floor. A long way down, something metal catches the light.',
   winch: 'An old winch bolted to the floor. Its chain goes down through a hole in the boards.',
+  bunting: 'Four coloured flags on a string.',
   chandelier: 'A chandelier high up against the ceiling. Its chain runs up through a hole in the plaster.',
   clock: 'A wall clock. It stopped long ago and nobody wound it again.',
   whiteboard: 'A chalk board.',
@@ -518,6 +519,9 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
     if (o.kind === 'piano' && art.open) caption = 'The top lid of the piano stands open.';
     if (o.kind === 'basin' && art.open) caption = 'The basin has drained. Only a green ring shows where the water stood.';
     if (o.kind === 'painting' && o.tilt && !moved) caption = 'A small framed painting. It hangs a little crooked.';
+    if (o.kind === 'painting' && o.tint && !moved) caption = 'A small painting in a coloured frame.';
+    if (o.kind === 'clock' && o.hand) caption = o.hand === 'hour' ? 'A wall clock, stopped. Its minute hand is gone.' : 'A wall clock, stopped. Its hour hand is gone.';
+    if (o.kind === 'book-row' && o.books?.some((x) => x.color)) caption = 'A row of numbered volumes in brown leather. Four of them stick out, bound in colour.';
     if (o.kind === 'painting' && o.scene) caption = 'An oil painting of a room in this house.';
     // The bottom of a dumbwaiter's shaft: the car can be seen, not reached.
     if (o.shaftOf) {

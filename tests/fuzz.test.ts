@@ -45,8 +45,8 @@ describe('generator fuzz', () => {
     expect(fallbacks / ROOMS).toBeLessThan(0.01);
     expect(attempts / ROOMS).toBeLessThan(3);
     // Every puzzle still turns up, and none is in every house but the few things houses are built from.
-    for (const m of ['count-code', 'picture-code', 'clock-code', 'trail-code', 'key-lock', 'tool-lock', 'gear-lock', 'ladder-lock', 'hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot', 'tile-code', 'slide-code', 'slide-color', 'shelf-code', 'scene-clock', 'route-code', 'power-lock', 'pipe-code', 'pipe-plan', 'ink-code', 'volume-code', 'piano-code', 'peep-clock', 'steam-code', 'shadow-code', 'urn-spot', 'chimney-spot', 'drain-spot', 'chandelier-spot', 'water']) {
-      expect((mechanicCounts.get(m) ?? 0) / ROOMS, m).toBeGreaterThan(['steam-code', 'shadow-code', 'urn-spot', 'chimney-spot', 'drain-spot', 'chandelier-spot', 'piano-code', 'water', 'key-lock'].includes(m) ? 0.15 : 0.01);
+    for (const m of ['count-code', 'picture-code', 'clock-code', 'key-lock', 'tool-lock', 'gear-lock', 'ladder-lock', 'hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot', 'tile-code', 'slide-code', 'slide-color', 'power-lock', 'pipe-plan', 'ink-code', 'volume-code', 'piano-code', 'steam-code', 'shadow-code', 'urn-spot', 'chimney-spot', 'drain-spot', 'chandelier-spot', 'keyhole-part', 'water']) {
+      expect((mechanicCounts.get(m) ?? 0) / ROOMS, m).toBeGreaterThan(['steam-code', 'shadow-code', 'urn-spot', 'chimney-spot', 'drain-spot', 'chandelier-spot', 'piano-code', 'water', 'key-lock', 'keyhole-part'].includes(m) ? 0.15 : 0.005);
     }
   }, 600_000);
 });

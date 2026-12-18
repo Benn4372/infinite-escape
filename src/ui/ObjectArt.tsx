@@ -10,7 +10,8 @@ import type { Dir, Emblem, Motif, ObjectKind, PropColor, Scene } from '../core/t
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
 import { ArrowLock, ClockLock, ColorWheelLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
 import { cylinderOf, FlowerpotArt, MusicBoxArt, winderPoint } from './Curios';
-import { ChandelierArt, crystalsOf, DrainArt, LampArt, WinchArt, WindowArt } from './Fittings';
+import { Glyph } from './Curios';
+import { BuntingArt, ChandelierArt, crystalsOf, DrainArt, LampArt, WinchArt, WindowArt } from './Fittings';
 import { ChimneyArt, FireplaceArt, hearthOf, MirrorArt, SinkArt, StoveArt, UrnArt, urnNeck, type Drawing } from './Household';
 import { BookRowArt, InkScribbles, keyboardOf, KeypadLock, PianoArt, pianoLidOf, PortraitArt } from './Parlour';
 import { BasinArt, bowlOf, FuseBoxArt, fuseSlot, ValveBoardArt, type Valve } from './Systems';
@@ -67,6 +68,7 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   drain: { w: 130, h: 56, wall: false, ground: true },
   winch: { w: 140, h: 150, wall: false },
   chandelier: { w: 190, h: 440, wall: true },
+  bunting: { w: 184, h: 120, wall: true },
   rug: { w: 300, h: 100, wall: false, ground: true },
   footprints: { w: 350, h: 128, wall: false, ground: true },
   floorboard: { w: 150, h: 30, wall: false, ground: true },
@@ -334,7 +336,11 @@ export interface ArtProps {
   /** Portraits: where the eyes look. Pianos: the clean keys. Book rows: the volumes. */
   gaze?: 'L' | 'R';
   clean?: number[];
-  books?: { n: number; out: boolean }[];
+  books?: { n: number; out: boolean; color?: PropColor }[];
+  /** Flags, left to right. Paintings: the frame's color. Clocks: the one hand left. */
+  flags?: PropColor[];
+  tint?: PropColor;
+  hand?: 'hour' | 'minute';
   /** Scribbled posters: the numbers under the scribbles, and whether the red lens has shown them. */
   ink?: { digits: string; shown: boolean };
   /** Music boxes: the tune pinned on the cylinder, if any. */
@@ -365,7 +371,7 @@ function Move({ on, kind, from, origin, children }: { on?: boolean; kind: 'swing
 const markColors = (marks?: KeypadMark[]) => (marks ?? []).flatMap((m) => (m && 'color' in m ? [m.color] : []));
 
 function lockArt(look: FixtureLook | null, x: number, y: number, s: number, emblem?: Emblem, marks?: KeypadMark[]) {
-  if (look === 'dials') return <DialLock x={x} y={y} s={s * 1.2} colors={markColors(marks)} />;
+  if (look === 'dials') return <DialLock x={x} y={y} s={s * 1.2} n={marks?.length} colors={markColors(marks)} />;
   if (look === 'clockface') return <ClockLock x={x} y={y} s={s * 1.2} />;
   if (look === 'arrows') return <ArrowLock x={x} y={y} s={s * 1.2} />;
   if (look === 'colorwheels') return <ColorWheelLock x={x} y={y} s={s * 1.2} marks={marks ?? []} />;
@@ -526,16 +532,17 @@ function PieceArt(props: ArtProps & { piece: Piece }) {
   );
 }
 
-function ClockHands({ b, time }: { b: Box; time: { hour: number; minute: number } }) {
+function ClockHands({ b, time, only }: { b: Box; time: { hour: number; minute: number }; only?: 'hour' | 'minute' }) {
   const cx = b.x + b.w / 2;
   const cy = b.y + b.h / 2;
   const r = b.w / 2;
   const ma = ((time.minute / 60) * 360 - 90) * (Math.PI / 180);
-  const ha = (((time.hour % 12) / 12) * 360 + (time.minute / 60) * 30 - 90) * (Math.PI / 180);
+  // Alone, the hour hand points straight at its hour.
+  const ha = (((time.hour % 12) / 12) * 360 + (only ? 0 : (time.minute / 60) * 30) - 90) * (Math.PI / 180);
   return (
     <g stroke="#2B2118" stroke-linecap="round">
-      <line x1={cx} y1={cy} x2={cx + Math.cos(ha) * r * 0.5} y2={cy + Math.sin(ha) * r * 0.5} stroke-width={r * 0.1} />
-      <line x1={cx} y1={cy} x2={cx + Math.cos(ma) * r * 0.78} y2={cy + Math.sin(ma) * r * 0.78} stroke-width={r * 0.06} />
+      {only !== 'minute' && <line x1={cx} y1={cy} x2={cx + Math.cos(ha) * r * 0.5} y2={cy + Math.sin(ha) * r * 0.5} stroke-width={r * 0.12} />}
+      {only !== 'hour' && <line x1={cx} y1={cy} x2={cx + Math.cos(ma) * r * 0.78} y2={cy + Math.sin(ma) * r * 0.78} stroke-width={r * 0.06} />}
       <circle cx={cx} cy={cy} r={r * 0.07} fill="#2B2118" />
     </g>
   );
@@ -858,6 +865,7 @@ function FlatArt(props: ArtProps) {
   if (kind === 'lamp') return <LampArt b={b} lit={!!props.house?.lit} shade={!!props.house?.shade} gloom={!!props.house?.gloom} drawing={props.house?.drawing} />;
   if (kind === 'drain') return <DrainArt b={b} full={!!props.house?.full} />;
   if (kind === 'winch') return <WinchArt b={b} oiled={!!props.house?.oiled} down={!!props.house?.down} />;
+  if (kind === 'bunting') return <BuntingArt b={b} colors={props.flags ?? []} />;
   if (kind === 'chandelier') return <ChandelierArt b={b} down={!!props.house?.down} full={!!props.house?.full} />;
   if (kind === 'music-box') return <MusicBoxArt b={b} open={props.open} pins={props.pins} fresh={props.fresh?.open} />;
   if (kind === 'flowerpot') return <FlowerpotArt b={b} stems={props.stems ?? 3} bloom={props.open ? props.bloom : undefined} fresh={props.fresh?.open} />;
@@ -880,7 +888,7 @@ function FlatArt(props: ArtProps) {
           const r2 = b.w / 2 - (i % 3 ? 16 : 20);
           return <line key={i} x1={b.x + b.w / 2 + Math.cos(a) * r1} y1={b.y + b.h / 2 + Math.sin(a) * r1} x2={b.x + b.w / 2 + Math.cos(a) * r2} y2={b.y + b.h / 2 + Math.sin(a) * r2} stroke="#4A3410" stroke-width={i % 3 ? 1.5 : 3} />;
         })}
-        {clockStyle === 'ticking' ? <LiveHands b={b} /> : time && <ClockHands b={b} time={time} />}
+        {clockStyle === 'ticking' ? <LiveHands b={b} /> : time && <ClockHands b={b} time={time} only={props.hand} />}
         {clockStyle === 'cracked' && <Cracks cx={b.x + b.w / 2} cy={b.y + b.h / 2} r={b.w / 2 - 8} />}
       </g>
     );
@@ -896,7 +904,7 @@ function FlatArt(props: ArtProps) {
         <Move on={props.fresh?.moved} kind="slide" from={`translateY(${b.h * 0.55}px)`}>
         <g transform={t}>
           <rect x={b.x + 3} y={b.y + 4} width={b.w} height={b.h} fill="#000" opacity="0.15" />
-          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="url(#g-brass-dark)" {...frame} />
+          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={props.tint ? colorDef(props.tint).hex : 'url(#g-brass-dark)'} {...frame} />
           <rect x={b.x + b.w * 0.07} y={b.y + b.h * 0.09} width={b.w * 0.86} height={b.h * 0.82} fill="#E9E2C8" />
           {scene ? null : motif ? (
             <MotifIcon motif={motif} x={cx} y={cy} r={Math.min(b.w, b.h) * 0.26} color="#5A4A33" />
@@ -906,6 +914,7 @@ function FlatArt(props: ArtProps) {
               fill="#9DAA86"
             />
           )}
+          {props.tint && [0.5].map((f) => <Glyph key={f} color={props.tint as PropColor} x={cx} y={b.y + b.h * 0.955} r={b.h * 0.035} />)}
         </g>
         </Move>
       </g>

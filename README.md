@@ -54,7 +54,7 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v19): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v20): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
@@ -71,26 +71,33 @@ Done:
 - Puzzles never state their method, and none needs arithmetic.
   Each lock is a mechanism worked by hand (`src/ui/Puzzles.tsx`) that springs
   open when set right, and no house has two locks of the same kind. So that
-  seeing a kind of lock (or a kind of clue) never tells her the recipe, every
-  kind of lock can be fed by more than one kind of clue, and some clues feed
-  more than one kind of lock (generator v11):
+  seeing a kind of lock never tells her the recipe, most kinds can be fed in
+  more than one way. Since v20 every lock takes at least two finds, and none
+  can be read straight off one clue:
 
   | Lock | Set from |
   |---|---|
-  | colored dials (dots like dice) | counting the bottles of each color in the lock's room, **or** small colored tiles with dots, found in different places |
-  | picture wheels | the paintings in one room, left to right, **or** the two glass slides laid together (the picture in each wheel's ring color) |
-  | color wheels | the one shelf with one bottle of each color, left to right, **or** the glass slides (the ring around each wheel's picture) |
-  | clock face (tap or drag the hands) | a stopped wall clock, **or** a painting of a room showing a clock (the real clock there just ticks), **or** a stopped clock in a room behind a locked door, read through its keyhole (v16). Every closed door has a keyhole to look through, so a keyhole is never a clue in itself |
-  | arrow lock | footprints through the dust (every step turns; up is towards the back wall), **or** a dotted route on the plan of the house (up and down a floor) |
-  | number pad (four numbers, v13) | numbers written in blue under thick red scribbles on a poster, which only show through a red glass lens hidden elsewhere (hold the lens, then tap the poster up close), **or** the volume numbers of the four books sticking out of a shelf, left to right |
+  | bare dials (dots like dice) | how many bottles of each color stand in the lock's room, **or** the dots on four small colored tiles found around the house; **and** the order, from the flags |
+  | picture wheels | four paintings in colored frames, **and** the flags; **or** two glass slides laid together; **or** a drawing in steam or light |
+  | number pad | the numbers on four books bound in color, **and** the flags; **or** numbers under red scribbles, **and** a red lens; **or** a drawing in steam or light |
+  | color wheels | two glass slides laid together (the ring around each wheel's picture) |
+  | clock face (tap or drag the hands) | two stopped clocks in different rooms: one has lost its minute hand, the other its hour hand |
+  | arrow lock | a drawing in steam or light |
+  | valves | the colored valves on a board, **and** a drawing of the pipes behind it |
   | piano (v13; two octaves from v15) | its clean keys among the dusty ones (which keys), and a page of sheet music found elsewhere (in what order). The sheet is real music on a treble staff: the ledger line below is middle C, the piano's leftmost key, and the keyboard runs two octaves up from there, so a musician can read the notes straight off and anyone else can match low notes to the left clean keys. The piano's top lid opens on what it hides |
 
-  One clue can serve two locks: the same glass slides can set both the
-  picture wheels and the color wheels; the same bottles can be counted and
-  read in a row; the painting of a room can show both the time and a piece of
-  furniture moved; the plan can carry both a route and an X. And bottles can
-  mean nothing: other rooms may have a shelf of bottles that is no puzzle
-  (never one of each color in a row, so it never looks like the answer).
+  **The flags** are one string of four colored flags somewhere in the house, and
+  a lock that goes by them shows no colors, only a small string of flags
+  stamped on it. The same flags often serve two locks. The colored things never
+  already stand in the flags' order.
+
+  **Keyholes:** every closed door has one to look through. In about three
+  houses in four, one door needs what only its own keyhole shows (the flags, or
+  one of the clocks, on the far wall), so she cannot open it without looking.
+  The other keyholes
+  are just keyholes: they show the room beyond, or darkness.
+
+  Other mechanisms:
   - gear box: a gear train on the wall with empty pegs; its gears are hidden
     in different places around the house, and the little drawer under it
     springs open once the last one is fitted
@@ -106,10 +113,9 @@ Done:
   - water: a stone basin of murky water with something glinting at the
     bottom, too deep to reach. A board of colored valves, usually in another
     room, drains it when the valves are turned in the order the water runs
-    through them. Either the pipe winds across the board from valve to valve
-    (never in reading order), or the pipes are boxed in and a drawing of them
-    is hidden elsewhere. A wrong order gurgles and the valves spin back. About
-    half of houses, nearly half of those boxed in.
+    through them. The pipes are boxed in, and a drawing of them is hidden
+    elsewhere. A wrong order gurgles and the valves spin back. About
+    three houses in four.
 - Set pieces (v17, made longer and the heart of each house in v18;
   `src/ui/Household.tsx`, `src/ui/Fittings.tsx`, design in
   `docs/set-pieces.md`): the leap is an unexpected use or an effect somewhere
@@ -268,7 +274,8 @@ asks for a hint before every step of whole playthroughs, generated and the
 house. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
 validation rejects them. `tests/set-pieces.test.ts` tries the pieces in every
-order, and `tests/clickable.test.ts` checks that everything there is to take has
+order, `tests/two-parts.test.ts` checks that no lock can be read off one clue and
+that the keyhole is needed, and `tests/clickable.test.ts` checks that everything there is to take has
 a spot to click.
 
 To see a house played to the end with real, hit-tested clicks, run this in the
@@ -279,10 +286,11 @@ finish, and why (`src/dev/playthrough.ts`):
 await (await import('/src/dev/playthrough.ts')).playAll([[1, 1], [2, 8], [3, 20]], console.log)
 ```
 
-Last run (generator v19): 10,000 rooms, 0 unfair, 0 fallbacks, 1.08 attempts per
-room on average, slowest room 94 ms. Every house has both drawings (steam and
-light); the other pieces are in 33-66% of them (piano 66%, valves 66%,
-chandelier 52%, vase 42%, drain 40%, chimney 33%).
+Last run (generator v20): 10,000 rooms, 0 unfair, 0 fallbacks, 1.12 attempts per
+room on average, slowest room 92 ms. Every house has both drawings (steam and
+light); 73% have a door that needs its own keyhole, and the other pieces are in
+22-78% of them (piano 78%, valves 77%, chandelier 63%, vase 36%, drain 23%,
+chimney 22%).
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.

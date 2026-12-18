@@ -82,6 +82,16 @@ until the kettle puts the fire out, whichever she does first.
   before any other hiding place, so pieces nest: the matches for the lamp may be
   up the chimney.
 
+## Puzzles that share their halves (v20)
+
+A lock's info is split in two, and the halves are kept apart: what to set
+(bottles, tiles, books, paintings) and in what order (`orderId`, one string of
+flags per house). Because the order is its own find, several locks can use it.
+`planPeep` picks one locked door before any lock is made and puts one half of
+its lock in the room behind it, where its keyhole looks (`PEEK_SLOTS`); the
+door's kind of lock is kept for it (`keptFor`). When adding a lock, give it two
+halves from different places; `tests/two-parts.test.ts` fails if one clue is enough.
+
 ## Adding a piece
 
 1. Object and item kinds in `types.ts`; art in `Fittings.tsx`; state in

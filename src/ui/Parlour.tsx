@@ -2,7 +2,9 @@
 // numbered volumes, a poster a child scribbled over, a red glass lens and a
 // page of sheet music. Drawn in code, in the same painted style as the rest.
 
-import { PIANO_KEYS } from '../core/types';
+import { colorDef } from '../core/markers';
+import { PIANO_KEYS, type PropColor } from '../core/types';
+import { Glyph } from './Curios';
 import type { Box } from './Systems';
 
 const KEYS = PIANO_KEYS;
@@ -159,7 +161,7 @@ const SPINES = ['#6B2E2A', '#2E4A3A', '#3A3E5A', '#7A5A2E', '#4A2E4A', '#2E3A2E'
  * its number. Books that stick out stand forward of the rest: lower, a
  * little wider, with their side showing and a shadow beside them.
  */
-export function BookRowArt({ b, books = [] }: { b: Box; books?: { n: number; out: boolean }[] }) {
+export function BookRowArt({ b, books = [] }: { b: Box; books?: { n: number; out: boolean; color?: PropColor }[] }) {
   const n = Math.max(1, books.length);
   const bw = (b.w * 0.9) / n;
   const shelfY = b.y + b.h * 0.88;
@@ -171,7 +173,8 @@ export function BookRowArt({ b, books = [] }: { b: Box; books?: { n: number; out
       {books.map((book, i) => {
         const x = b.x + b.w * 0.05 + bw * i;
         const hgt = b.h * (0.62 + ((book.n * 7) % 5) * 0.04);
-        const c = SPINES[(book.n * 4) % SPINES.length] as string;
+        // The ones that matter are bound in a color of their own; the rest are all brown leather.
+        const c = book.color ? colorDef(book.color).hex : books.some((x) => x.color) ? (['#5A4230', '#4A382A', '#665040'][book.n % 3] as string) : (SPINES[(book.n * 4) % SPINES.length] as string);
         // Pulled forward: shifted down a little onto the shelf's front edge, with its side showing.
         const dy = book.out ? b.h * 0.1 : 0;
         const grow = book.out ? bw * 0.12 : 0;
@@ -185,6 +188,7 @@ export function BookRowArt({ b, books = [] }: { b: Box; books?: { n: number; out
             <text x={x + bw / 2 - 0.5} y={shelfY - hgt + dy + hgt * 0.59} text-anchor="middle" font-size={Math.min(bw * 0.62, hgt * 0.18)} font-family="Georgia, serif" font-weight="700" fill="#2B2118">
               {book.n}
             </text>
+            {book.color && <Glyph color={book.color} x={x + bw / 2 - 0.5} y={shelfY - hgt + dy + hgt * 0.82} r={bw * 0.2} />}
           </g>
         );
       })}

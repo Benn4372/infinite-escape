@@ -151,6 +151,8 @@ export function describeContent(room: Room, c: Content): string {
       return 'a page of sheet music';
     case 'pins':
       return "the music box's tune";
+    case 'order':
+      return 'a string of flags';
     case 'bloom':
       return 'the flowers';
     default:

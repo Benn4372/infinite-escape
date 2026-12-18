@@ -80,14 +80,14 @@ export const partKey = (objectId: ObjectId, part: number) => `${objectId}:${part
 export const PEEK_SLOTS = [2, 3, 4];
 
 /**
- * What a keyhole shows of an area that counts as read: the time on a clock
- * on the middle of the far wall. (She sees the rest too, but only a clock's
- * face is small and plain enough to read through a keyhole.)
+ * What a keyhole shows of an area that counts as read: a clock, or a string of
+ * flags, on the middle of the far wall. (She sees the rest too, but only those
+ * are plain enough to read through a keyhole.)
  */
 export function peekClues(room: Room, areaId: AreaId): string[] {
   return room.objects
-    .filter((o) => o.areaId === areaId && o.kind === 'clock' && PEEK_SLOTS.includes(o.slot))
-    .flatMap((o) => o.surface.filter((id) => room.clues.find((c) => c.id === id)?.kind === 'time'));
+    .filter((o) => o.areaId === areaId && (o.kind === 'clock' || o.kind === 'bunting') && PEEK_SLOTS.includes(o.slot))
+    .flatMap((o) => o.surface.filter((id) => ['time', 'order'].includes(room.clues.find((c) => c.id === id)?.kind ?? '')));
 }
 
 /** Clues read the moment a container opens, never picked up: writing under a lens, a cylinder's pins, a plant's flowers. */

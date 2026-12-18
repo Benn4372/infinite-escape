@@ -103,6 +103,7 @@ const DIR_WORDS: Record<Dir, string> = { U: 'up', D: 'down', L: 'left', R: 'righ
 function answer(lock: Lock): string {
   if (lock.kind !== 'code') return '';
   const s = lock.scheme;
+  if ((s.type === 'count' || s.type === 'tiles') && s.orderId) return `Turn the dials to ${lock.code.split('').join(', ')}, from left to right.`;
   if (s.type === 'count' || s.type === 'tiles') return `Turn the dials to ${s.colors.map((c, i) => `${lock.code.charAt(i)} on the ${colorDef(c).name}`).join(', ')}.`;
   if (s.type === 'shelf' || s.type === 'slidecolor' || s.type === 'bloom') return `Turn the color wheels to ${lock.code.split('').map((d) => COLORS[Number(d)]?.name).join(', ')}.`;
   if (s.type === 'route') return `Press ${lock.code.split('').map((d) => ({ U: 'up', D: 'down', L: 'left', R: 'right' })[d as Dir]).join(', ')}.`;
@@ -124,10 +125,31 @@ function answer(lock: Lock): string {
 }
 
 /** The three steps for working a puzzle lock. */
+/** "through the keyhole of the door ...", if that is the only way to see this for now. */
+function peekAt(room: Room, state: RoomState, o: RoomObject): string | null {
+  if (state.visitedAreas.includes(o.areaId) || !PEEK_SLOTS.includes(o.slot)) return null;
+  const door = room.connectors.find((c) => c.kind === 'walkway' && c.lockId && !state.openedLocks.includes(c.lockId) && (c.from === o.areaId || c.to === o.areaId));
+  return door ? `through the keyhole of the door between ${the(room, door.from)} and ${the(room, door.to)}` : null;
+}
+
 function codeSteps(room: Room, lock: Lock, state: RoomState): string[] {
   if (lock.kind !== 'code') return [];
   const s = lock.scheme;
   const at = lockName(room, lock);
+  const flags = 'orderId' in s && s.orderId ? room.objects.find((o) => o.surface.includes(s.orderId as string)) : undefined;
+  if (flags && 'orderId' in s) {
+    // Two halves: the four colored things, and the flags that put them in order.
+    const seen = state.knownClues.includes(s.orderId as string);
+    const look = peekAt(room, state, flags);
+    const order = seen ? 'in the order of the flags' : look ? `in the order of some flags. You can see them ${look}` : `in the order of the flags in ${the(room, flags.areaId)}`;
+    const row = s.type === 'volumes' ? objectById(room, s.rowId) : undefined;
+    const [what, how] =
+      s.type === 'count' ? ['Bottles and jars come in four colours', `Count the bottles and jars of each colour in ${the(room, s.areaId)}`]
+      : s.type === 'tiles' ? ['You can find small tiles in four colours', 'Take the number of dots on each coloured tile']
+      : s.type === 'volumes' ? ['Four books are bound in colour', `Take the numbers on the four coloured books in ${row ? the(room, row.areaId) : 'the house'}`]
+      : ['Four paintings have coloured frames', `Take the pictures in the four coloured frames in ${s.type === 'picture' ? the(room, s.areaId) : 'the house'}`];
+    return [`There is a little string of flags stamped on ${at}. ${what}. Which comes first?`, `${how}, and put them ${order}.`, answer(lock)];
+  }
   if (s.type === 'count') {
     return [`The dials on ${at} are coloured. What else in ${the(room, s.areaId)} comes in those colours?`, `Count the bottles and jars of each colour in ${the(room, s.areaId)}, and set each dial to its count.`, answer(lock)];
   }
@@ -204,6 +226,11 @@ function codeSteps(room: Room, lock: Lock, state: RoomState): string[] {
   const where = clock ? the(room, clock.areaId) : 'the house';
   if (clock?.scene) {
     return [`${cap(at)} has a clock face. Has anyone painted a clock?`, `The painting of a room in ${where} shows a clock. Read the time on it, not on the real one.`, answer(lock)];
+  }
+  const minutes = s.minuteId ? objectById(room, s.minuteId) : undefined;
+  if (clock && minutes) {
+    const tell = (o: RoomObject) => peekAt(room, state, o) ?? `in ${the(room, o.areaId)}`;
+    return [`${cap(at)} has a clock face. Two clocks in this house have each lost a hand.`, `One clock still has its hour hand: look ${tell(clock)}. The other has only its minute hand: look ${tell(minutes)}.`, answer(lock)];
   }
   const door = clock ? room.connectors.find((c) => c.kind === 'walkway' && c.lockId && (c.from === clock.areaId || c.to === clock.areaId)) : undefined;
   if (clock && door && !state.visitedAreas.includes(clock.areaId) && PEEK_SLOTS.includes(clock.slot)) {

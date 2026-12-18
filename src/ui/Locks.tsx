@@ -252,18 +252,19 @@ export function Pips({ x, y, r, n, color = '#2B2118' }: { x: number; y: number; 
 }
 
 /** A brass plate with one dial per color: the bottle-counting lock. */
-export function DialLock({ x, y, s = 1, colors = [] }: { x: number; y: number; s?: number; colors?: PropColor[] }) {
-  const n = Math.max(1, colors.length);
+export function DialLock({ x, y, s = 1, n: dials, colors = [] }: { x: number; y: number; s?: number; n?: number; colors?: PropColor[] }) {
+  const n = Math.max(1, dials ?? colors.length);
   const w = (n * 17 + 8) * s;
   return (
     <g aria-hidden="true">
       <rect x={x - w / 2 + 2 * s} y={y - 13 * s + 3 * s} width={w} height={26 * s} rx={5 * s} fill="#000" opacity="0.18" />
       <rect x={x - w / 2} y={y - 13 * s} width={w} height={26 * s} rx={5 * s} fill="url(#g-brass)" stroke={rim} stroke-width={1.4 * s} />
-      {colors.map((c, i) => {
+      {Array.from({ length: n }, (_, i) => {
+        const c = colors[i];
         const cx = x - w / 2 + (8 + 17 * i + 8.5) * s;
         return (
           <g key={i}>
-            <circle cx={cx} cy={y} r={7 * s} fill="url(#g-steel)" stroke={colorDef(c).hex} stroke-width={2.6 * s} />
+            <circle cx={cx} cy={y} r={7 * s} fill="url(#g-steel)" stroke={c ? colorDef(c).hex : rim} stroke-width={(c ? 2.6 : 1.4) * s} />
             <line x1={cx} y1={y - 6 * s} x2={cx} y2={y - 2 * s} stroke="#2B2118" stroke-width={1.2 * s} />
           </g>
         );

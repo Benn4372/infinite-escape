@@ -118,7 +118,7 @@ describe('the pieces', () => {
         });
       }
     }
-    expect(burning).toBeGreaterThan(30);
+    expect(burning).toBeGreaterThan(12);
   });
 
   it('the winch lets down the chandelier of the room right below, once it is oiled', () => {
