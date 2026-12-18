@@ -19,6 +19,7 @@ import {
   pianoKeyChar,
   type ItemId,
   type Use,
+  type Reaction,
   type Area,
   type AreaId,
   type Clue,
@@ -132,6 +133,11 @@ const KIND_NAMES: Record<ObjectKind, string> = {
   urn: 'tall vase',
   chimney: 'chimney breast',
   fireplace: 'fireplace',
+  window: 'window',
+  lamp: 'standing lamp',
+  drain: 'drain',
+  winch: 'winch',
+  chandelier: 'chandelier',
 };
 // No color words: the art decides what color things are, and a wrong color would mislead.
 const QUALIFIERS = ['tall', 'small', 'old', 'narrow', 'scratched', 'wide', 'low', 'worn', 'heavy', 'chipped', 'plain', 'dusty'];
@@ -158,6 +164,9 @@ class Builder {
   clues: Clue[] = [];
   /** Set pieces: hold this, click that. */
   uses: Use[] = [];
+  reactions: Reaction[] = [];
+  /** The set pieces this house is built around: which hiding places, and which drawings for code locks. */
+  plan_: { hides: string[]; codes: LockMechanic[] } = { hides: [], codes: [] };
   /** deps.get(a) = locks that must be open before lock a can be opened. */
   deps = new Map<LockId, Set<LockId>>();
   queue: Need[] = [];
@@ -501,7 +510,10 @@ class Builder {
       if (this.peepPlan(lockId)) opts.push('peep-clock');
     }
     // The drawing in the steam on a mirror can feed any of three kinds of lock.
-    if ((free('wheels') || free('arrows') || free('keypad')) && !this.steamPlaced && this.steamAreaFor(lockId)) opts.push('steam-code');
+    if (free('wheels') || free('arrows') || free('keypad')) {
+      if (this.plan_.codes.includes('steam-code') && !this.steamPlaced && this.steamAreaFor(lockId)) opts.push('steam-code');
+      if (this.plan_.codes.includes('shadow-code') && !this.shadowPlaced && this.shadowPlan(lockId)) opts.push('shadow-code');
+    }
     if (free('keypad')) {
       if (this.inkAreaFor(lockId)) opts.push('ink-code');
       if (this.rowAreaFor(lockId)) opts.push('volume-code');
@@ -604,6 +616,8 @@ class Builder {
       lock = this.newBloomLock(id, guard, thread);
     } else if (k === 'steam-code') {
       lock = this.newSteamLock(id, guard, thread);
+    } else if (k === 'shadow-code') {
+      lock = this.newShadowLock(id, guard, thread);
     } else if (k === 'peep-clock') {
       lock = this.newPeepClockLock(id, guard);
     } else if (k === 'shelf-code') {
@@ -730,7 +744,7 @@ class Builder {
     const areas = this.candidateAreas(forLocks).filter((a) => this.slotsFor(a, 'sink').length > 0);
     const sink = (near && areas.includes(near) ? near : undefined) ?? areas.find((a) => near && this.areaGates(a).join() === this.areaGates(near).join()) ?? areas[0];
     if (!sink) return null;
-    return { full: this.id('i'), fill: this.id('u'), sink, handle: this.rng.chance(1, 2) ? this.id('u') : undefined };
+    return { full: this.id('i'), fill: this.id('u'), sink, handle: this.rng.chance(2, 3) ? this.id('u') : undefined };
   }
 
   makeWater(plan: { full: ItemId; fill: string; sink: AreaId; handle?: string }, thread: number) {
@@ -770,21 +784,8 @@ class Builder {
     return plan;
   }
 
-  steamPlaced = false;
-
-  /** An area with wall for a mirror and floor for a stove. */
-  steamAreaFor(lockId: LockId): AreaId | undefined {
-    return this.candidateAreas(lockId).find((a) => this.freeSlots(a, ['wall']).length > 0 && this.slotsFor(a, 'cookstove').length > 0);
-  }
-
-  /**
-   * A drawing a finger once left on a mirror, by a cold stove: light the stove
-   * (the matches are elsewhere), boil the kettle on it, and the steam shows the
-   * drawing. Pictures, arrows or numbers, for whichever lock is free.
-   */
-  newSteamLock(id: LockId, guard: Guard, thread: number): CodeLock {
-    const area = this.steamAreaFor(id);
-    if (!area) throw new GenFail('no room for the stove and mirror');
+  /** Pictures, arrows or numbers in a row, for whichever kind of lock is free. */
+  newDrawing(): { clue: Clue; code: string; face: 'wheels' | 'arrows' | 'keypad' } {
     const faces = (['wheels', 'arrows', 'keypad'] as const).filter((f) => !this.families.has(f));
     const face = this.rng.pick(faces);
     const n = face === 'keypad' ? 4 : this.params.codeLength;
@@ -804,6 +805,113 @@ class Builder {
       clue = this.addClue({ kind: 'steam', digits });
       code = digits;
     }
+    return { clue, code, face };
+  }
+
+  /**
+   * Things that serve more than one set piece (matches, an oil can), so that
+   * finding one never says what it is for. Each has a node in the dependency
+   * graph that stands for having it in her bag.
+   */
+  tools = new Map<string, { node: LockId; item: ItemId }>();
+
+  toolFor(kind: ItemDef['kind'], name: string, locks: LockId[], thread: number): { node: LockId; item: ItemId } | null {
+    const have = this.tools.get(kind);
+    if (have) return locks.every((l) => this.allowed(l, [have.node])) ? have : null;
+    const t = { node: this.id('u'), item: this.id('i') };
+    this.items.push({ id: t.item, kind, name, lockId: t.node });
+    this.queue.push({ content: { type: 'item', id: t.item }, forLock: t.node, thread });
+    this.tools.set(kind, t);
+    return t;
+  }
+
+  /**
+   * The house's one window that matters: its curtain is drawn with empty
+   * hands. That darkens the room (for the lamp), and where the drain needs a
+   * line, its cord comes away in her hand. One click, two puzzles.
+   */
+  window: { area: AreaId; use: Use } | null = null;
+
+  windowIn(area: AreaId): { area: AreaId; use: Use } {
+    const o = this.addObject('window', area, this.rng.pick(this.freeSlots(area, ['wall'])));
+    const use: Use = {
+      id: this.id('u'),
+      target: o.id,
+      sets: [`dark:${area}`],
+      says: 'You draw the curtains together. The daylight goes, and the room sinks into gloom.',
+      hint: [`It is very bright in the ${this.areaName(area)}.`, `The curtains of ${this.where(o)} can be drawn.`, 'With nothing in your hand, click the window.'],
+    };
+    this.uses.push(use);
+    this.addDeps(use.id, this.areaGates(area));
+    this.window = { area, use };
+    return this.window;
+  }
+
+  areaName(area: AreaId): string {
+    return (this.areas.find((a) => a.id === area)?.name ?? 'house').toLowerCase();
+  }
+
+  shadowPlaced = false;
+
+  /** A lit room with floor for a lamp and wall for a window (or the window it has). */
+  shadowPlan(lockId: LockId): AreaId | undefined {
+    const w = this.window;
+    return this.candidateAreas(lockId).find((a) => a !== this.dark?.areaId && (!w || w.area === a) && this.slotsFor(a, 'lamp').length > 0 && (!!w || this.freeSlots(a, ['wall']).length > 1));
+  }
+
+  /**
+   * A standing lamp with a bare, dry burner. Filled with oil, lit, hooded with
+   * a lampshade somebody pricked full of holes, and the curtains drawn, it
+   * throws a drawing on the wall. In any order; each step says what it lacks.
+   */
+  newShadowLock(id: LockId, guard: Guard, thread: number): CodeLock {
+    const area = this.shadowPlan(id);
+    if (!area) throw new GenFail('no room for the lamp');
+    const { clue, code, face } = this.newDrawing();
+    const gates = this.areaGates(area);
+    const lamp = this.addObject('lamp', area, this.freeSlotFor(area, 'lamp') as number);
+    const win = this.window ?? this.windowIn(area);
+    const oil = this.toolFor('oil', 'oil can', [id], thread);
+    const matches = this.toolFor('matches', 'box of matches', [id], thread);
+    if (!oil || !matches || !this.allowed(id, [win.use.id])) throw new GenFail('the lamp cannot be lit');
+    const shade: ItemDef = { id: this.id('i'), kind: 'shade', name: 'pierced lampshade', lockId: '' };
+    const [fill, light, hood] = [this.id('u'), this.id('u'), this.id('u')] as [string, string, string];
+    shade.lockId = hood;
+    this.items.push(shade);
+    const where = this.where(lamp);
+    const f = (x: string) => `${x}:${lamp.id}`;
+    this.uses.push(
+      { id: fill, item: oil.item, target: lamp.id, keep: true, sets: [f('oil')], says: 'You fill the dry lamp with oil. The wick darkens as it soaks.', hint: [`The wick of ${where} is bone dry.`, 'A lamp like this burns oil. Is there an oil can in the house?', 'Hold the oil can and click the lamp.'] },
+      { id: light, item: matches.item, target: lamp.id, keep: true, needs: [f('oil')], sets: [f('lamp')], says: 'You touch a match to the wick, and the lamp burns with a clear, steady flame.', not: 'The match burns down to your fingers. The wick will not take: it is bone dry.', hint: [`${this.where(lamp).replace(/^the/, 'The')} is ready to light.`, 'It only needs a match now.', 'Hold the box of matches and click the lamp.'] },
+      { id: hood, item: shade.id, target: lamp.id, sets: [f('shade')], says: 'You set the lampshade on the lamp. It is pricked all over with tiny holes.', hint: ['Somebody pricked that lampshade full of holes, and not at random.', `It would fit ${where}.`, 'Hold the pierced lampshade and click the lamp.'] },
+    );
+    const fire = this.id('u');
+    this.reactions.push({ id: fire, needs: [f('lamp'), f('shade'), `dark:${area}`], at: lamp.id, sets: [f('shadow')], shows: [clue.id], says: 'In the gloom the light comes through the holes, and a drawing hangs on the wall, made of small bright points.' });
+    this.addDeps(fill, [oil.node, ...gates]);
+    this.addDeps(light, [matches.node, fill, ...gates]);
+    this.addDeps(hood, gates);
+    this.addDeps(id, [light, hood, win.use.id, ...gates]);
+    this.queue.push({ content: { type: 'item', id: shade.id }, forLock: hood, thread });
+    this.shadowPlaced = true;
+    return { id, kind: 'code', guard, code, scheme: { type: 'mirror', clueId: clue.id, face } };
+  }
+
+  steamPlaced = false;
+
+  /** An area with wall for a mirror and floor for a stove. */
+  steamAreaFor(lockId: LockId): AreaId | undefined {
+    return this.candidateAreas(lockId).find((a) => this.freeSlots(a, ['wall']).length > 0 && this.slotsFor(a, 'cookstove').length > 0);
+  }
+
+  /**
+   * A drawing a finger once left on a mirror, by a cold stove: light the stove
+   * (the matches are elsewhere), boil the kettle on it, and the steam shows the
+   * drawing. Pictures, arrows or numbers, for whichever lock is free.
+   */
+  newSteamLock(id: LockId, guard: Guard, thread: number): CodeLock {
+    const area = this.steamAreaFor(id);
+    if (!area) throw new GenFail('no room for the stove and mirror');
+    const { clue, code, face } = this.newDrawing();
     const gates = this.areaGates(area);
     const stove = this.addObject('cookstove', area, this.freeSlotFor(area, 'cookstove') as number);
     const mirror = this.addObject('mirror', area, this.rng.pick(this.freeSlots(area, ['wall'])));
@@ -812,13 +920,14 @@ class Builder {
     const water = this.water ?? this.planWater([id], area);
     if (!water || !this.allowed(id, [water.fill, ...this.areaGates(water.sink)])) throw new GenFail('no sink for the kettle');
     this.water ??= this.makeWater(water, thread);
-    const matches: ItemDef = { id: this.id('i'), kind: 'matches', name: 'box of matches', lockId: light };
-    this.items.push(matches);
+    const matches = this.toolFor('matches', 'box of matches', [id], thread);
+    if (!matches) throw new GenFail('no matches for the stove');
     const lit = `lit:${stove.id}`;
     this.uses.push({
       id: light,
-      item: matches.id,
+      item: matches.item,
       target: stove.id,
+      keep: true,
       sets: [lit],
       says: 'You strike a match and hold it to the kindling in the firebox. It catches, and soon the stove is ticking with heat.',
       hint: [`${this.where(stove).replace(/^the/, 'The')} is cold.`, 'There is kindling in the firebox. It only needs a flame.', 'Hold the box of matches and click the stove.'],
@@ -835,10 +944,9 @@ class Builder {
       not: 'You set the kettle on the stove, but the stove is stone cold.',
       hint: [`There are faint smudges on ${this.where(mirror)}. Something would bring them out.`, 'Steam would. Boil the kettle of water on the stove beside it.', 'Hold the kettle of water and click the stove.'],
     });
-    this.addDeps(light, gates);
+    this.addDeps(light, [matches.node, ...gates]);
     this.addDeps(boil, [light, this.water.fill, ...gates]);
     this.addDeps(id, [boil, ...gates]);
-    this.queue.push({ content: { type: 'item', id: matches.id }, forLock: light, thread });
     this.steamPlaced = true;
     // Matches, the stove, the kettle and the steam: a line of its own.
     this.threadSteps[thread] = (this.threadSteps[thread] ?? 0) + 4;
@@ -1258,22 +1366,42 @@ class Builder {
     if (need.content.type === 'item' && this.items.find((i) => i.id === need.content.id)?.kind === 'handle') {
       if (this.tryStrategy('loose', need)) return;
     }
-    if (budget >= 2) strategies.push('container', 'container', 'container');
-    if (budget >= 1) strategies.push('search', 'search', 'join', 'secret', 'secret');
-    if (budget >= 1 && !this.spots.has('rug')) strategies.push('rug', 'rug');
-    // The portrait's gaze (v13) is retired: eyes turned aside did not say which piece, or that it moves.
-    if (budget >= 2) for (const spot of ['photo', 'scene', 'map', 'lift', 'basin', 'piano']) if (!this.spots.has(spot)) strategies.push(spot, spot);
-    // Set pieces: they take thinking, so they come up more than the rest.
-    if (budget >= 2) for (const spot of ['urn', 'chimney']) if (!this.spots.has(spot)) strategies.push(spot, spot, spot);
+    const thing = this.items.find((i) => i.id === need.content.id);
+    // The set pieces the house is built around come first: they are what the rest hangs from.
+    const placed = this.plan_.hides.filter((x) => this.spots.has(x)).length;
+    if (placed < this.params.hides) for (const piece of this.plan_.hides) if (!this.spots.has(piece) && this.tryStrategy(piece, need)) return;
+    // Things to use are mostly in plain sight: working out what they are for is the puzzle.
+    const tool = !!thing && ['matches', 'broom', 'kettle', 'shade', 'oil', 'magnet', 'tap-handle'].includes(thing.kind);
+    if (tool && (this.bulky(need) || this.rng.chance(1, 2)) && this.tryStrategy('out', need)) return;
+    const old = ['rug', 'photo', 'scene', 'map', 'lift'];
+    const roomForOld = old.filter((x) => this.spots.has(x)).length < this.params.spots;
+    if (budget >= 2) strategies.push('container');
+    if (budget >= 1) strategies.push('search', 'join', 'secret');
+    if (roomForOld && !this.bulky(need)) for (const spot of old) if (!this.spots.has(spot) && budget >= (spot === 'rug' ? 1 : 2)) strategies.push(spot);
     // The music box is also the piano's tune half the time: as a hiding place it comes up less, so it never feels like a fixture.
     if (USE_SHELVED_PIECES && budget >= 2 && !this.spots.has('musicbox') && this.rng.chance(1, 3)) strategies.push('musicbox');
     if (need.content.type === 'clue') strategies.push('surface', 'surface');
     strategies.push('drawer', 'join');
-    const order = this.rng.shuffle(strategies);
+    let order = this.rng.shuffle(strategies);
     order.push('drawer', 'search', 'join', 'secret');
     if (need.content.type === 'clue') order.push('surface');
+    if (this.bulky(need)) order = [...order.filter((x) => x === 'container' || x === 'join'), 'out', 'secret'];
     for (const s of order) if (this.tryStrategy(s, need)) return;
     throw new GenFail('could not place a need');
+  }
+
+  /** Counts a set piece as placed: a whole line of its own. */
+  placedPiece(kind: 'urn' | 'chimney' | 'drain' | 'chandelier', need: Need): true {
+    this.spots.add(kind);
+    this.mechanicsUsed.add(`${kind}-spot`);
+    this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 4;
+    return true;
+  }
+
+  /** Things that do not go in a drawer, a vase or a chandelier. */
+  bulky(need: Need): boolean {
+    const item = this.items.find((i) => i.id === need.content.id);
+    return !!item && ['ladder', 'crowbar', 'can', 'broom', 'kettle', 'shade', 'oil'].includes(item.kind);
   }
 
   /** Too big for a music box's tray: tools, a ladder, a watering can. */
@@ -1297,11 +1425,12 @@ class Builder {
   tryStrategy(s: string, need: Need): boolean {
     for (const areaId of this.candidateAreas(this.locksOf(need))) {
       const gates = this.areaGates(areaId);
+      const item = this.items.find((i) => i.id === need.content.id);
       if (s === 'join') {
         // Cross into another line: hide this in a container that line locks.
         const target = this.rng
           .shuffle(this.objectsIn(areaId))
-          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.kind !== 'basin' && o.kind !== 'poster' && o.kind !== 'flowerpot' && !(o.kind === 'music-box' && this.tooBigForBox(need)) && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowedFor(need, [...gates, o.container.lockId]));
+          .find((o) => o.container?.lockId && o.kind !== 'dumbwaiter' && o.kind !== 'basin' && o.kind !== 'poster' && o.kind !== 'flowerpot' && !(['music-box', 'piano', 'safe', 'wall-panel', 'gear-box'].includes(o.kind) && this.bulky(need)) && o.container.contents.length < 2 && !this.holdsSibling(o, need) && this.allowedFor(need, [...gates, o.container.lockId]));
         if (!target?.container?.lockId) continue;
         target.container.contents.push(need.content);
         this.addDepsFor(need, [...gates, target.container.lockId]);
@@ -1411,7 +1540,6 @@ class Builder {
         // A key in a dumbwaiter: wound up from this floor by its winch, whose
         // handle is missing; from the floor below the key can be seen in the car.
         if (this.spots.has('lift') || this.usedTools.includes('handle')) return false;
-        const item = this.items.find((i) => i.id === need.content.id);
         if (item?.kind !== 'key') return false;
         const up = this.areas.find((a) => a.id === areaId);
         const down = this.areas.find((a) => up && a.column === up.column && a.floor === up.floor - 1);
@@ -1437,8 +1565,7 @@ class Builder {
         // in another room if there is one: which valves, and in what order, is the puzzle.
         if (this.spots.has('basin') || this.families.has('valves')) return false;
         // Small things only: a ladder or a crowbar would stick out of the water.
-        const big = this.items.find((i) => i.id === need.content.id);
-        if (big && (big.kind === 'ladder' || big.kind === 'crowbar')) return false;
+        if (this.bulky(need)) return false;
         const slot = this.freeSlotFor(areaId, 'basin');
         if (slot === undefined) continue;
         const boards = this.candidateAreas(this.locksOf(need)).filter((a) => this.freeSlots(a, ['wall']).length > 0);
@@ -1455,6 +1582,7 @@ class Builder {
       }
       if (s === 'urn') {
         // Far down a narrow-necked vase, floating: fill it with water and it comes up.
+        if (!item || this.bulky(need)) return false;
         const slot = this.freeSlotFor(areaId, 'urn');
         if (slot === undefined) continue;
         const pour = this.id('u');
@@ -1473,47 +1601,125 @@ class Builder {
           target: urn.id,
           keep: true,
           reveals: [need.content],
-          says: 'You pour water into the vase. Slowly the level rises, and what was floating at the bottom bobs up to the neck.',
+          says: 'You pour water into the vase. Slowly the level rises, and what was floating at the bottom bobs up to the neck, tied to a cork.',
           hint: [`Something is floating far down inside ${where}. Your hand will not go in. How could you bring it up?`, `Water would lift it. Fill the kettle and bring it to ${where}.`, 'Hold the kettle of water and click the vase.'],
         });
         this.addDeps(pour, [this.water.fill, ...gates]);
         this.addDepsFor(need, [...gates, pour]);
-        this.spots.add('urn');
-        this.mechanicsUsed.add('urn-spot');
-        // The vase and the water for it (kettle, tap, maybe a handle) are a whole line of their own.
-        this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 5;
-        return true;
+        return this.placedPiece('urn', need);
       }
       if (s === 'chimney') {
-        // On the ledge inside a chimney upstairs: knocked off with a broom, it lands in the fireplace below.
-        if (this.tooBigForBox(need)) return false;
+        // On the ledge inside a chimney upstairs: knocked off with a broom, it lands in the fireplace below,
+        // where a fire may be burning: then it lies among the coals until the fire is put out.
+        if (!item || this.bulky(need)) return false;
         const area = this.areas.find((a) => a.id === areaId);
         const slot = this.freeSlotFor(areaId, 'fireplace');
         if (!area || slot === undefined) continue;
         const above = this.rng.shuffle(this.areas.filter((a) => a.column === area.column && a.floor > area.floor && this.slotsFor(a.id, 'chimney').length > 0));
         const up = above.find((a) => this.allowedFor(need, this.areaGates(a.id)) && this.dark?.areaId !== a.id);
         if (!up) continue;
-        const knock = this.id('u');
         const fire = this.addObject('fireplace', areaId, slot, { held: [need.content] });
+        let water = item.kind === 'matches' ? null : (this.water ?? this.planWater(this.locksOf(need), areaId));
+        if (water && !this.allowedFor(need, [...gates, water.fill, ...this.areaGates(water.sink)])) water = null;
+        // Better a thing that can land in a fire: most others wait for another hiding place.
+        if (!water && this.rng.chance(3, 4)) {
+          this.objects.splice(this.objects.indexOf(fire), 1);
+          return false;
+        }
+        if (water) this.water ??= this.makeWater(water, need.thread);
+        const knock = this.id('u');
         const chimney = this.addObject('chimney', up.id, this.freeSlotFor(up.id, 'chimney') as number, { fallsTo: fire.id });
         const broom: ItemDef = { id: this.id('i'), kind: 'broom', name: 'long broom', lockId: knock };
         this.items.push(broom);
-        const thing = this.describe(need.content);
+        const fell = `fell:${chimney.id}`;
+        const out = `out:${fire.id}`;
         this.uses.push({
           id: knock,
           item: broom.id,
           target: chimney.id,
-          sets: [`fell:${chimney.id}`],
-          reveals: [need.content],
-          says: `You reach in with the broom and nudge ${thing}. It slides off the ledge and drops away down the chimney, clattering against the bricks as it falls.`,
-          hint: [`There is something on the ledge inside ${this.where(chimney)}, out of reach.`, `Push it off with something long. Then think about where a chimney goes: down, past the floors below.`, `Hold the broom and click the chimney breast. Then look in ${this.where(fire)}.`],
+          sets: [fell],
+          says: `You reach in with the broom and nudge the ${item.name}. It slides off the ledge and drops away down the chimney, clattering against the bricks as it falls.`,
+          hint: [`There is something on the ledge inside ${this.where(chimney)}, out of reach.`, 'Push it off with something long. Then think about where a chimney goes: down, past the floors below.', 'Hold the broom and click the chimney breast.'],
         });
         this.addDeps(knock, this.areaGates(up.id));
-        this.addDepsFor(need, [...gates, ...this.areaGates(up.id), knock]);
+        const deps = [knock];
+        if (water && this.water) {
+          const douse = this.id('u');
+          this.uses.push({
+            id: douse,
+            item: this.water.full,
+            target: fire.id,
+            keep: true,
+            sets: [out],
+            says: 'You tip water over the fire. It goes out with a hiss and a great cloud of steam, and the coals turn black.',
+            hint: [`The fire in ${this.where(fire)} is much too hot to reach into.`, 'Fires do not like water. The kettle holds plenty.', 'Hold the kettle of water and click the fireplace.'],
+          });
+          this.addDeps(douse, [this.water.fill, ...gates]);
+          deps.push(douse);
+        }
+        this.reactions.push({ id: this.id('u'), needs: water ? [fell, out] : [fell], at: fire.id, reveals: [need.content], says: water ? `Among the black, wet coals lies the ${item.name}.` : '' });
+        this.addDepsFor(need, [...gates, ...this.areaGates(up.id), ...deps]);
         this.queue.push({ content: { type: 'item', id: broom.id }, forLock: knock, thread: need.thread });
-        this.spots.add('chimney');
-        this.mechanicsUsed.add('chimney-spot');
-        this.threadSteps[need.thread] = (this.threadSteps[need.thread] ?? 0) + 4;
+        return this.placedPiece('chimney', need);
+      }
+      if (s === 'drain') {
+        // Under the bars of a drain, far too deep for an arm: fished up with a magnet on a curtain cord.
+        if (!item || !['key', 'handle'].includes(item.kind)) return false;
+        const slot = this.freeSlotFor(areaId, 'drain');
+        if (slot === undefined) continue;
+        const locks = this.locksOf(need);
+        const at = this.window ? this.window.area : this.candidateAreas(locks).find((a) => a !== this.dark?.areaId && this.freeSlots(a, ['wall']).length > 0);
+        if (!at || !this.allowedFor(need, this.areaGates(at)) || (this.window && !this.allowedFor(need, [this.window.use.id]))) continue;
+        const drain = this.addObject('drain', areaId, slot, { held: [need.content] });
+        const win = this.window ?? this.windowIn(at);
+        const [tie, fish] = [this.id('u'), this.id('u')] as [string, string];
+        const magnet: ItemDef = { id: this.id('i'), kind: 'magnet', name: 'horseshoe magnet', lockId: tie };
+        const cord: ItemDef = { id: this.id('i'), kind: 'cord', name: 'curtain cord', lockId: tie };
+        const line: ItemDef = { id: this.id('i'), kind: 'line', name: 'magnet on a cord', lockId: fish };
+        this.items.push(magnet, cord, line);
+        win.use.gives = [cord.id];
+        win.use.says = 'You pull the cord. The curtains sweep together, the room sinks into gloom, and the whole length of cord comes away in your hand.';
+        win.use.hint = [`Nobody has touched the curtains in the ${this.areaName(win.area)}.`, 'Try the cord that draws them.', 'With nothing in your hand, click the window.'];
+        this.uses.push(
+          { id: tie, item: magnet.id, with: cord.id, gives: [line.id], says: 'You knot the cord to the magnet. It hangs and turns at the end of its line.', hint: ['Two things you carry would be more use together.', 'A magnet can lift a thing, and a cord can reach it.', 'Hold the magnet, then click the cord in your bag.'] },
+          { id: fish, item: line.id, target: drain.id, reveals: [need.content], says: `You let the magnet down between the bars on its cord. A click. Hand over hand you draw it up, and the ${item.name} comes with it.`, hint: [`Something glints far down ${this.where(drain)}.`, 'It is metal, and it is a long way down. Something could be let down to it.', 'Hold the magnet on its cord and click the drain.'] },
+        );
+        this.addDeps(tie, [win.use.id]);
+        this.addDeps(fish, [tie, ...gates]);
+        this.addDepsFor(need, [...gates, fish]);
+        this.queue.push({ content: { type: 'item', id: magnet.id }, forLock: tie, thread: need.thread });
+        return this.placedPiece('drain', need);
+      }
+      if (s === 'chandelier') {
+        // Among the crystals of a chandelier, let down by a winch in the room over it, which has rusted solid.
+        if (this.bulky(need)) return false;
+        const area = this.areas.find((a) => a.id === areaId);
+        const up = this.areas.find((a) => area && a.column === area.column && a.floor === area.floor + 1);
+        const slot = this.freeSlotFor(areaId, 'chandelier');
+        if (!up || slot === undefined || this.dark?.areaId === areaId || this.dark?.areaId === up.id || !this.slotsFor(up.id, 'winch').length || !this.allowedFor(need, this.areaGates(up.id))) continue;
+        if (item?.kind === 'oil') return false;
+        const oil = this.toolFor('oil', 'oil can', this.locksOf(need), need.thread);
+        if (!oil) return false;
+        const light = this.addObject('chandelier', areaId, slot, { held: [need.content] });
+        const winch = this.addObject('winch', up.id, this.freeSlotFor(up.id, 'winch') as number);
+        const [grease, wind] = [this.id('u'), this.id('u')] as [string, string];
+        this.uses.push(
+          { id: grease, item: oil.item, target: winch.id, keep: true, sets: [`oiled:${winch.id}`], says: 'You work oil into the rusty cogs until it runs out brown. The crank gives a little under your hand.', hint: [`${this.where(winch).replace(/^the/, 'The')} will not turn.`, 'It is rusted solid. Something would loosen it.', 'Hold the oil can and click the winch.'] },
+          { id: wind, target: winch.id, needs: [`oiled:${winch.id}`], sets: [`down:${light.id}`], reveals: [need.content], says: 'You lean on the crank, and it turns. Link by link the chain runs out through the hole in the floor, and somewhere under your feet glass tinkles.', not: 'You throw your weight on the crank. It does not move at all: the cogs are one lump of rust.', hint: [`Something in ${this.where(light)} is worth reaching, and its chain goes up through the ceiling.`, `The chain comes up at ${this.where(winch)}, right above.`, 'With nothing in your hand, click the winch.'] },
+        );
+        this.addDeps(grease, [oil.node, ...this.areaGates(up.id)]);
+        this.addDeps(wind, [grease]);
+        this.addDepsFor(need, [...gates, wind]);
+        return this.placedPiece('chandelier', need);
+      }
+      if (s === 'out') {
+        // In plain sight, on top of something: what it is for is the puzzle, not where it is.
+        if (!item) return false;
+        const tops: ObjectKind[] = ['workbench', 'cabinet', 'filing-cabinet', 'safe'];
+        const host = this.rng.shuffle(this.objectsIn(areaId)).find((o) => tops.includes(o.kind) && !o.out && !o.scuff && !o.secret && !o.loose) ?? this.tryAdd(areaId, ['workbench', 'cabinet']);
+        if (!host) continue;
+        host.out = [need.content];
+        this.addDepsFor(need, gates);
         return true;
       }
       if (s === 'musicbox') {
@@ -1535,8 +1741,7 @@ class Builder {
       if (s === 'piano') {
         // Inside the piano, under its lid: it opens when the right tune is played.
         if (this.spots.has('piano') || this.families.has('piano')) return false;
-        const big = this.items.find((i) => i.id === need.content.id);
-        if (big && (big.kind === 'ladder' || big.kind === 'crowbar')) return false;
+        if (this.bulky(need)) return false;
         const slot = this.freeSlotFor(areaId, 'piano');
         if (slot === undefined) continue;
         const lockId = this.id('l');
@@ -1826,6 +2031,10 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   });
 
   // 2. Lines of clues: each ends at its own lock on the exit door.
+  // In order of preference: one that does not fit this house makes way for the next.
+  const hides = puzzles.shuffle(['urn', 'chimney', 'drain', 'chandelier', 'basin', 'piano']);
+  const drawn = puzzles.shuffle<LockMechanic>(['steam-code', 'shadow-code']).slice(0, params.drawings);
+  b.plan_ = { hides, codes: drawn };
   const threads = puzzles.range(params.threadsLo, params.threadsHi);
   const total = puzzles.range(params.stepsLo, params.stepsHi);
   for (let t = 0; t < threads; t++) {
@@ -1837,20 +2046,31 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   // behind a door that only gets locked later.
   const order = [...b.connectors].sort((x, y) => b.depth(b.nearSide(x)) - b.depth(b.nearSide(y)));
   let ladderPlanned = false;
-  for (const c of order) {
-    // Doors on a loop stay open: there is always another way round them.
-    if (!isBridge(b, c)) continue;
-    if (!puzzles.chance(params.lockedWalkwayOutOf4, 4)) continue;
+  // Only a few doors are locked, and each has much of the house behind it:
+  // the ones on the way to the front door, then those with the most rooms beyond.
+  const beyond = (c: Connector) => {
+    const passes = (a: AreaId) => {
+      for (let t = b.tree.get(a); t?.conn; t = t.parent ? b.tree.get(t.parent) : undefined) if (t.conn === c) return true;
+      return false;
+    };
+    return b.areas.filter((a) => passes(a.id)).length + (passes(exitArea.id) ? 2 : 0) + puzzles.int(10) / 10;
+  };
+  // Doors on a loop stay open: there is always another way round them.
+  const lockable = order.filter((c) => isBridge(b, c)).map((c) => ({ c, n: beyond(c) })).sort((x, y) => y.n - x.n);
+  let doors = params.doors;
+  for (const { c } of lockable) {
+    if (!doors) break;
     // Only one ladder in a house: a second hatch in a ceiling stays open, with its ladder fixed in place.
     if (c.kind === 'hatch' && b.nearSide(c) === c.to) {
       if (ladderPlanned) continue;
       ladderPlanned = true;
     }
     c.lockId = b.id('l');
+    doors--;
   }
   // The house's power: a side room with one way in is dark until its fuse box is mended.
   const leaves = b.areas.filter((a) => a.id !== 'a0' && a.id !== exitArea.id && b.connectors.filter((c) => c.from === a.id || c.to === a.id).length === 1);
-  if (leaves.length && puzzles.chance(2, 3)) b.dark = { areaId: puzzles.pick(leaves).id, lockId: b.id('l') };
+  if (leaves.length && puzzles.chance(1, 3)) b.dark = { areaId: puzzles.pick(leaves).id, lockId: b.id('l') };
   // The exit door's locks first, so the door gets its pick of puzzles; the
   // doors on the way are already decided, so their gates are known.
   const exitGates = b.areaGates(exitArea.id);
@@ -1870,7 +2090,9 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
       const m = info.find((x) => x.id === k);
       return m ? recentPenaltyWeight(m, recent) : 1;
     });
-    const lock = b.newLock({ type: 'exit', objectId: exitDoor.id }, exitGates, t, kind);
+    // The planned drawings open the way out; what is left is picked as before.
+    const planned = b.plan_.codes.find((k) => (kinds as LockMechanic[]).includes(k));
+    const lock = b.newLock({ type: 'exit', objectId: exitDoor.id }, exitGates, t, planned ?? kind);
     b.finishCount(lock);
     exitLocks.push(lock);
   }
@@ -1895,7 +2117,7 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
       else if (b.lockOptions(guard, c.lockId).includes('key-lock')) kind = 'key-lock';
     } else {
       const kinds = b.lockOptions(guard, c.lockId).filter((k) => k !== 'tool-lock' && k !== 'gear-lock');
-      if (kinds.length) kind = puzzles.pick(kinds);
+      if (kinds.length) kind = kinds.includes('key-lock') && puzzles.chance(2, 3) ? 'key-lock' : puzzles.pick(kinds);
     }
     if (!kind) {
       delete c.lockId;
@@ -1931,7 +2153,7 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
   // 6. Decor: dead-end drawers and shelves, wall pieces, red herrings.
   let herrings = params.herrings;
   for (const a of b.areas) {
-    const floorTarget = decor.range(3, 5);
+    const floorTarget = decor.range(1, 3);
     let tries = 0;
     while (b.objectsIn(a.id).filter((o) => !WALL_KINDS_ALL.includes(o.kind) && !GROUND_KINDS.includes(o.kind)).length < floorTarget && tries++ < 10) {
       const kinds = b.kindsFor(a.id, SEARCH_KINDS);
@@ -1976,8 +2198,9 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     }
   }
 
-  // Every room has at least two hands-on puzzles, not just keys.
-  if (b.locks.filter((l) => l.kind === 'code').length < 2) throw new GenFail('too few puzzles');
+  // Every house has the set pieces it was planned around (one may not have found a place).
+  const placed = hides.filter((x) => b.spots.has(x)).length + (b.steamPlaced ? 1 : 0) + (b.shadowPlaced ? 1 : 0);
+  if (placed < params.hides + params.drawings - (params.hides > 2 ? 1 : 0)) throw new GenFail('too few set pieces');
 
   // 7. Anything that looks like it opens, opens: drawers pull out and doors
   // swing open even when there is nothing inside.
@@ -2004,11 +2227,12 @@ function buildRoom(runSeed: number, roomNumber: number, seed: number, recent: Re
     items: b.items,
     clues: b.clues,
     uses: b.uses,
+    reactions: b.reactions,
     startArea: 'a0',
     exitObjectId: exitDoor.id,
     exitLockIds: exitLocks.map((l) => l.id),
     mechanics: b.mechanicUses
-      .concat((['hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot', 'gaze-spot', 'musicbox-spot', 'musicbox-tune', 'urn-spot', 'chimney-spot', 'water'] as MechanicId[]).filter((m) => b.mechanicsUsed.has(m)))
+      .concat((['hidden-object', 'secret-spot', 'rug-spot', 'photo-spot', 'scene-spot', 'map-spot', 'lift-spot', 'gaze-spot', 'musicbox-spot', 'musicbox-tune', 'urn-spot', 'chimney-spot', 'drain-spot', 'chandelier-spot', 'water'] as MechanicId[]).filter((m) => b.mechanicsUsed.has(m)))
       .sort(),
     difficulty: 0,
     fallback: false,

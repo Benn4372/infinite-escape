@@ -166,7 +166,40 @@ function exitProgress(room: Room, state: RoomState): string {
 /** What she finds in a room with no light. */
 export const DARK_TEXT = "It's pitch dark in here. You feel for the light switch by the door and flick it: nothing. The power must be off.";
 
-function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: string, revealed: Content[]): string | null {
+/** Sensible things that do not work: why not, which is worth knowing. */
+function nearMiss(item: string | undefined, on: string | undefined): string | null {
+  const at = `${item}>${on}`;
+  const lines: Record<string, string> = {
+    'magnet>drain': 'You hold the magnet to the bars. Something down there stirs and clinks, but it is much too far down.',
+    'cord>drain': 'You let the cord down between the bars. It reaches the bottom easily, but there is nothing on the end to catch hold with.',
+    'broom>drain': 'The broom handle is far too thick to go between the bars.',
+    'broom>fireplace': 'You poke about in the grate. Nothing but coals and ash.',
+    'broom>chandelier': 'Even with the broom you cannot reach. The chandelier sways a little on its chain.',
+    'broom>urn': 'You poke the broom handle down the neck. Whatever is in there only bobs out of the way.',
+    'magnet>urn': 'You lower your hand with the magnet as far as the neck allows. Not nearly far enough.',
+    'line>urn': 'You let the magnet down on its cord. It bumps against cork, and nothing sticks.',
+    'kettle>urn': 'The kettle is empty.',
+    'kettle>cookstove': 'There is no use in heating an empty kettle.',
+    'kettle>fireplace': 'The kettle is empty.',
+    'kettle-full>chimney': 'Water would only run down the chimney.',
+    'kettle-full>drain': 'You pour a little down the drain. It gurgles away, and what is down there stays where it is.',
+    'kettle-full>lamp': 'This lamp burns oil, not water.',
+    'matches>fireplace': 'There is nothing left in the grate worth lighting.',
+    'matches>window': 'Setting fire to the curtains will not help.',
+    'oil>cookstove': 'The stove burns wood. Oil on it would be a very bad idea.',
+    'oil>fireplace': 'Oil on an open fire would be a very bad idea.',
+    'oil>sink': 'The tap does not squeak.',
+    'shade>cookstove': 'The stove has no use for a lampshade.',
+    'shade>chandelier': 'The chandelier is out of reach, and it has candles, not a lamp.',
+    'matches>chandelier': 'The candles are far out of reach.',
+    'cord>winch': 'The winch has a good chain already. It just will not turn.',
+    'handle>sink': 'The old handle is the wrong shape for the tap.',
+    'tap-handle>winch': 'The winch has its own crank. It is the rust that stops it.',
+  };
+  return lines[at] ?? null;
+}
+
+function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: string, revealed: Content[], fired: string[] = []): string | null {
   const name = (id: string) => objectById(room, id)?.name ?? 'it';
   if (outcome === 'dark') return action.type === 'peek' ? 'You put your eye to the keyhole. Beyond it, nothing but darkness.' : DARK_TEXT;
   const lockIsExit = (lockId: string) => room.exitLockIds.includes(lockId);
@@ -243,12 +276,15 @@ function messageFor(room: Room, state: RoomState, action: PlayAction, outcome: s
       return null;
     case 'peek':
       return null;
+    case 'combine':
+      return outcome === 'ok' ? ((room.uses ?? []).find((u) => u.with && [action.a, action.b].includes(u.with) && (state.usesDone ?? []).includes(u.id))?.says ?? null) : null;
     case 'use-on': {
       const item = room.items.find((i) => i.id === action.itemId);
       const mine = (room.uses ?? []).filter((u) => u.item === action.itemId && u.target === action.objectId);
-      if (outcome === 'ok') return mine.find((u) => (state.usesDone ?? []).includes(u.id))?.says ?? null;
+      const after = (room.reactions ?? []).filter((r) => fired.includes(r.id)).map((r) => r.says);
+      if (outcome === 'ok') return [mine.filter((u) => (state.usesDone ?? []).includes(u.id)).at(-1)?.says, ...after].filter(Boolean).join(' ') || null;
       if (outcome === 'locked') return mine.find((u) => !(state.usesDone ?? []).includes(u.id))?.not ?? 'Not yet.';
-      if (outcome === 'wrong') return mine.length ? 'You have done that already.' : `You try the ${item?.name ?? 'thing'} on the ${name(action.objectId)}. Nothing comes of it.`;
+      if (outcome === 'wrong') return mine.length ? 'You have done that already.' : nearMiss(item?.kind, objectById(room, action.objectId)?.kind) ?? `You try the ${item?.name ?? 'thing'} on the ${name(action.objectId)}. Nothing comes of it.`;
       return null;
     }
   }
@@ -275,7 +311,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
       if (!state.room || !state.roomState) return state;
       const res = applyAction(state.room, state.roomState, action.action);
       if (res.outcome === 'invalid') return state;
-      const message = messageFor(state.room, res.state, action.action, res.outcome, res.revealed);
+      const message = messageFor(state.room, res.state, action.action, res.outcome, res.revealed, res.fired);
       const wrong = res.outcome === 'wrong';
       let next: GameState = {
         ...state,
@@ -286,7 +322,8 @@ export function reduce(state: GameState, action: GameAction): GameState {
           message,
           messageSeq: state.ui.messageSeq + 1,
           lastOutcome: res.outcome,
-          selectedItem: action.action.type === 'use-item' && res.outcome === 'ok' ? null : state.ui.selectedItem,
+          // What she used up leaves her hand; what still has a use stays in it.
+          selectedItem: res.outcome === 'ok' && (action.action.type === 'use-item' || (state.ui.selectedItem && !res.state.inventory.includes(state.ui.selectedItem))) ? null : state.ui.selectedItem,
         },
       };
       // A lock that just opened closes its close-up, except containers, which show their contents.

@@ -140,6 +140,12 @@ function codeSteps(room: Room, lock: Lock, state: RoomState): string[] {
     return [`The wheels on ${at} turn through colours. Is there a row of colours somewhere?`, `Look for the shelf in ${where} with one bottle of each colour, and read it from left to right.`, answer(lock)];
   }
   if (s.type === 'mirror') {
+    const shadow = (room.reactions ?? []).find((r) => r.shows?.includes(s.clueId));
+    const lamp = shadow ? objectById(room, shadow.at) : undefined;
+    if (lamp) {
+      const want = s.face === 'keypad' ? 'numbers' : s.face === 'arrows' ? 'a way to go' : 'pictures';
+      return [`${cap(at)} wants ${want}. Have you seen any made of light?`, `Read what the lampshade throws on the wall over ${ref(lamp)} of ${the(room, lamp.areaId)}, from left to right.`, answer(lock)];
+    }
     const boil = (room.uses ?? []).find((u) => u.shows?.includes(s.clueId));
     const mirror = room.objects.find((o) => boil?.sets?.includes(`steam:${o.id}`));
     const where = mirror ? `${ref(mirror)} of ${the(room, mirror.areaId)}` : 'the mirror';
@@ -231,6 +237,8 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
       const h = holderOf(room, a.contentId);
       if (!h) return null;
       if (h.kind === 'fireplace') return { area: h.areaId, steps: ['Something went down the chimney. Where does a chimney come out?', `It landed in the ash of ${ref(h)} of ${the(room, h.areaId)}, on a floor below.`, `Take ${contentName(room, a.contentId)} from the fireplace.`] };
+      if (h.out?.some((c) => c.id === a.contentId)) return { area: h.areaId, steps: [`Something is lying about in plain sight in ${the(room, h.areaId)}.`, `Look on top of ${ref(h)}.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
+      if (h.kind === 'drain' || h.kind === 'chandelier' || h.kind === 'urn') return { area: h.areaId, steps: [`Something in ${the(room, h.areaId)} can be reached now.`, `Look at ${ref(h)} again.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
       return { area: h.areaId, steps: ['You have found something but not picked it up yet.', `Look at ${ref(h)} again.`, `Take ${contentName(room, a.contentId)} from ${ref(h)}.`] };
     }
     case 'search': {
@@ -273,6 +281,10 @@ function stepsFor(room: Room, before: RoomState, a: PlayAction): { area: AreaId;
       if (item.kind === 'gear') return { area, steps: ['You are carrying a gear. Where would a gear go?', `The ${objectById(room, lock.guard.type === 'container' ? lock.guard.objectId : '')?.name ?? 'gear box'} has empty pegs.`, `Tap the ${item.name}, then tap ${at} to fit it.`] };
       return { area, steps: [`Something you are carrying opens a lock nearby.`, `Try the ${item.name} on ${at}.`, `Tap the ${item.name} below the room, then tap ${at}.`] };
     }
+    case 'combine': {
+      const use = (room.uses ?? []).find((u) => u.with && ((u.item === a.a && u.with === a.b) || (u.item === a.b && u.with === a.a)));
+      return use ? { area: before.currentArea, steps: [...use.hint] } : null;
+    }
     case 'use-on': {
       const use = (room.uses ?? []).find((u) => u.item === a.itemId && u.target === a.objectId && !(before.usesDone ?? []).includes(u.id));
       const o = objectById(room, a.objectId);
@@ -302,11 +314,12 @@ export function hintFor(room: Room, rs: RoomState): Hint | null {
       a.type === 'use-item' ||
       a.type === 'enter-code' ||
       a.type === 'use-on' ||
+      a.type === 'combine' ||
       ((a.type === 'search' || a.type === 'open') && res.revealed.length > 0);
     if (useful) {
       const s = stepsFor(room, state, a);
       if (s) {
-        const area = a.type === 'use-item' || a.type === 'enter-code' ? state.currentArea : s.area;
+        const area = a.type === 'combine' ? rs.currentArea : a.type === 'use-item' || a.type === 'enter-code' ? state.currentArea : s.area;
         const here = area === rs.currentArea;
         const steps = here ? s.steps : [`There is something to do in ${the(room, area)}.`, `In ${the(room, area)}: ${s.steps[1] ?? ''}`, s.steps[2] ?? ''];
         return { key: JSON.stringify(a), steps };

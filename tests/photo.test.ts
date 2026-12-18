@@ -9,7 +9,7 @@ type PhotoClue = Extract<Clue, { kind: 'photo' }>;
 describe('the torn photo', () => {
   it('has the circle whole on one piece, never cut by a tear', () => {
     let seen = 0;
-    for (let seed = 1; seed <= 150; seed++) {
+    for (let seed = 1; seed <= 1500; seed++) {
       const room = generateRoom(seed, 1 + (seed % 4));
       const piece = room.clues.find((c): c is PhotoClue => c.kind === 'photo');
       if (!piece) continue;
@@ -30,7 +30,7 @@ describe('the torn photo', () => {
   });
 
   it('puts every piece in the house, and she has them all before the circled spot is needed', () => {
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= 400; seed++) {
       const room = generateRoom(seed, 1);
       const pieces = room.clues.filter((c): c is PhotoClue => c.kind === 'photo');
       if (!pieces.length) continue;

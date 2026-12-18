@@ -8,11 +8,12 @@
 // place in the room. A painting's close-up is all wall; a trapdoor's, floor.
 
 import { useEffect, useState } from 'preact/hooks';
-import { isDark, locksOn, objectById, partKey, PEEK_SLOTS, type PlayAction } from '../core/play';
+import { isDark, locksOn, objectById, partKey, PEEK_SLOTS, useFor, type PlayAction } from '../core/play';
 import type { GameAction, GameState } from '../core/state';
 import type { CodeLock, Fixture, Lock, ObjectKind, Room, RoomObject, RoomState } from '../core/types';
 import { artStateFor, variantFor } from './artState';
 import { AreaPicture } from './AreaPicture';
+import { lightOf } from './Fittings';
 import { ClueSvg } from './ClueView';
 import { fitRect, pieceFor } from './glitchArt';
 import { cameraFor, FULL } from './motion';
@@ -39,6 +40,11 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
   urn: 'A tall vase with a narrow neck. Far down inside, something floats on a little water.',
   chimney: 'A chimney breast. Where a stove pipe once went in there is a dark opening, with a brick ledge inside.',
   fireplace: 'A brick fireplace, long cold, with grey ash in the grate.',
+  window: 'A tall window with heavy curtains. Daylight pours in.',
+  lamp: 'A standing oil lamp with a glass chimney and no shade.',
+  drain: 'An iron drain set in the floor. A long way down, something metal catches the light.',
+  winch: 'An old winch bolted to the floor. Its chain goes down through a hole in the boards.',
+  chandelier: 'A chandelier high up against the ceiling. Its chain runs up through a hole in the plaster.',
   clock: 'A wall clock. It stopped long ago and nobody wound it again.',
   whiteboard: 'A chalk board.',
   plant: 'A vase of pale roses.',
@@ -64,7 +70,7 @@ const DESCRIPTIONS: Record<ObjectKind, string> = {
 
 /** Heavy furniture can be pushed; only pieces with drag marks actually move. */
 /** The house at work: these answer every click, used or not. */
-const SET_PIECES: ObjectKind[] = ['sink', 'cookstove', 'mirror', 'urn', 'chimney', 'fireplace'];
+const SET_PIECES: ObjectKind[] = ['sink', 'cookstove', 'mirror', 'urn', 'chimney', 'fireplace', 'window', 'lamp', 'drain', 'winch', 'chandelier'];
 
 const PUSHABLE: ObjectKind[] = ['bookshelf', 'desk', 'cabinet', 'locker', 'filing-cabinet', 'specimen-tank', 'workbench'];
 
@@ -368,12 +374,32 @@ export function useCloseUp(state: GameState, rs: RoomState, dispatch: (a: GameAc
         : o.kind === 'mirror' ? (h.steam ? 'The drawing in the steam is already fading at its edges.' : 'You wipe the glass with your sleeve. Just your reflection, and the smudges again as it dries.')
         : o.kind === 'urn' ? 'You reach in, but your hand will not go past the neck.'
         : o.kind === 'chimney' ? (h.ledge ? 'You reach in, but the ledge is too far back. Your fingers just brush the bricks. Something is lying on it.' : 'The ledge is bare now.')
-        : 'Cold ash.';
+        : o.kind === 'fireplace' ? (h.glow ? 'Something metal lies among the coals. The heat drives your hand back.' : h.fire === 'burning' ? 'You warm your hands. The fire is burning well.' : 'Nothing but ash and cold coals.')
+        : o.kind === 'window' ? 'The curtains are drawn. Hardly any light gets through.'
+        : o.kind === 'lamp' ? (h.lit ? (h.gloom ? 'The lamp burns steadily.' : 'The lamp is lit, though in this daylight you can hardly tell.') : h.oiled ? 'The wick is soaked and ready.' : 'You touch the wick. It is bone dry.')
+        : o.kind === 'drain' ? 'You lie flat and push your arm through the bars to the shoulder. Not even close.'
+        : o.kind === 'winch' ? 'The chain has run out as far as it will go.'
+        : h.down ? 'The crystals swing and chime.' : 'You stretch. It is far over your head. Something in it glints that is not glass.';
+      // Some things are done with empty hands: draw the curtain, turn the crank.
+      const bare = held ? undefined : useFor(room, rs, undefined, o.id);
       layers.push(
-        <g key="use" {...hot(held ? `Use the ${held.name} on the ${o.name}` : `Look at the ${o.name}`, () => (held ? play({ type: 'use-on', itemId: held.id, objectId: o.id }) : setHint(look)))}>
+        <g key="use" {...hot(held ? `Use the ${held.name} on the ${o.name}` : `Try the ${o.name}`, () => (held ? play({ type: 'use-on', itemId: held.id, objectId: o.id }) : bare ? play({ type: 'use-on', objectId: o.id }) : setHint(look)))}>
           <rect x={pr.x} y={pr.y} width={pr.w} height={pr.h} fill="transparent" />
         </g>,
       );
+      if (o.kind === 'fireplace' && h.fire) caption = h.glow ? 'A fire burns in the grate. Something metal glows in the middle of it.' : h.fire === 'burning' ? 'A brick fireplace with a good fire burning in the grate.' : 'A brick fireplace. The coals are black and wet.';
+      if (o.kind === 'window' && h.drawn) caption = 'The curtains are drawn, and the room is dim.';
+      if (o.kind === 'lamp') {
+        const lacks = [!h.shade && 'it has no shade', !h.lit && (h.oiled ? 'it is not lit' : 'the wick is dry'), h.lit && !h.gloom && 'its light is lost in the daylight'].filter(Boolean);
+        caption = h.lit && h.shade && h.gloom ? 'The lamp throws a drawing on the wall, in small bright points of light.' : `A standing oil lamp: ${lacks.join(', and ')}.`;
+        if (h.lit && h.shade && h.gloom) {
+          const l = lightOf(b);
+          focus = { x: l.x, y: l.y, w: l.w, h: b.y + b.h - l.y };
+        }
+      }
+      if (o.kind === 'drain' && !h.full) caption = 'An iron drain set in the floor. Only black water down there now.';
+      if (o.kind === 'winch') caption += h.down ? ' The chain has run out.' : h.oiled ? ' The cogs shine with oil.' : ' The cogs are thick with rust.';
+      if (o.kind === 'chandelier' && h.down) caption = 'The chandelier has come down to where you can reach it.';
       if (o.kind === 'sink' && h.bare) caption = 'A stone sink with a brass tap. The tap has no handle, only a bare square spindle.';
       if (o.kind === 'cookstove' && h.lit) caption = 'The stove is lit, ticking with heat.';
       if (o.kind === 'mirror' && h.steam) caption = 'The mirror has clouded over in the steam, and a drawing shows clear where a finger once traced it.';

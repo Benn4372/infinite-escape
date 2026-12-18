@@ -19,6 +19,9 @@
 // tap in a kettle, a vase filled to float something up, a stove lit to boil
 // the kettle so a drawing shows in the steam on a mirror, and a chimney a
 // thing is knocked down to land in a fireplace below. See docs/set-pieces.md.
+// v18 built each house around three to six set pieces that share their tools,
+// with far fewer locks and drawers, and added the shadow lamp, the drain and
+// the chandelier.
 
 export type MechanicId =
   | 'count-code'
@@ -41,6 +44,7 @@ export type MechanicId =
   | 'bloom-color'
   | 'peep-clock'
   | 'steam-code'
+  | 'shadow-code'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
@@ -48,6 +52,8 @@ export type MechanicId =
   | 'gaze-spot'
   | 'urn-spot'
   | 'chimney-spot'
+  | 'drain-spot'
+  | 'chandelier-spot'
   | 'water'
   | 'musicbox-spot'
   | 'hidden-object'
@@ -78,6 +84,7 @@ export type LockMechanic =
   | 'bloom-color'
   | 'peep-clock'
   | 'steam-code'
+  | 'shadow-code'
   | 'key-lock'
   | 'tool-lock'
   | 'gear-lock'
@@ -117,6 +124,9 @@ export const MECHANICS: MechanicInfo[] = [
   { id: 'peep-clock', introducedIn: 16, minRoom: 1, weight: 10, cost: 4 },
   // Set pieces (v17): uses that take thinking, not fetching.
   { id: 'steam-code', introducedIn: 17, minRoom: 1, weight: 14, cost: 6 },
+  { id: 'shadow-code', introducedIn: 18, minRoom: 1, weight: 14, cost: 8 },
+  { id: 'drain-spot', introducedIn: 18, minRoom: 1, weight: 0, cost: 7 },
+  { id: 'chandelier-spot', introducedIn: 18, minRoom: 1, weight: 0, cost: 6 },
   { id: 'urn-spot', introducedIn: 17, minRoom: 1, weight: 0, cost: 5 },
   { id: 'chimney-spot', introducedIn: 17, minRoom: 1, weight: 0, cost: 6 },
   { id: 'water', introducedIn: 17, minRoom: 1, weight: 0, cost: 2 },

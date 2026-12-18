@@ -15,8 +15,9 @@ function removeContent(room: Room, id: string) {
     if (o.loose) o.loose = o.loose.filter((c) => c.id !== id);
     if (o.container) o.container.contents = o.container.contents.filter((c) => c.id !== id);
     if (o.held) o.held = o.held.filter((c) => c.id !== id);
+    if (o.out) o.out = o.out.filter((c) => c.id !== id);
   }
-  for (const u of room.uses ?? []) if (u.reveals) u.reveals = u.reveals.filter((c) => c.id !== id);
+  for (const u of [...(room.uses ?? []), ...(room.reactions ?? [])]) if (u.reveals) u.reveals = u.reveals.filter((c) => c.id !== id);
 }
 
 function codeLock(room: Room, type: CodeLock['scheme']['type']): CodeLock | undefined {
@@ -58,33 +59,32 @@ describe('generator', () => {
   it('follows the difficulty table for areas', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const sizes = [generateRoom(seed, 2), generateRoom(seed, 7), generateRoom(seed, 40)].map((r) => (r.fallback ? -1 : r.areas.length));
-      expect(sizes[0]).toBeGreaterThanOrEqual(6);
-      expect(sizes[0]).toBeLessThanOrEqual(7);
-      expect(sizes[1]).toBeGreaterThanOrEqual(7);
-      expect(sizes[2]).toBeGreaterThanOrEqual(8);
+      expect(sizes[0]).toBe(5);
+      expect(sizes[1]).toBeGreaterThanOrEqual(5);
+      expect(sizes[1]).toBeLessThanOrEqual(6);
+      expect(sizes[2]).toBe(7);
     }
   });
 
-  it('opens 3+ lines at once: the exit has 3 or more locks, a mix of at most two keyholes and at most two puzzles', () => {
+  it('opens several lines at once: the exit has 2 locks, or 3 in later houses, with at most two keyholes and one thing drawn in steam or light', () => {
     for (let seed = 1; seed <= 60; seed++) {
       for (const n of [1, 8, 20, 40]) {
         const room = generateRoom(seed, n);
         if (room.fallback) continue;
         const locks = room.exitLockIds.map((id) => room.locks.find((l) => l.id === id));
-        expect(locks.length).toBeGreaterThanOrEqual(3);
+        expect(locks.length).toBe(n <= 10 ? 2 : 3);
+        expect(locks.some((l) => l?.kind === 'code' && l.scheme.type === 'mirror')).toBe(true);
         expect(locks.filter((l) => l?.kind === 'item').length).toBeLessThanOrEqual(2);
-        expect(locks.filter((l) => l?.kind === 'code').length).toBeLessThanOrEqual(2);
         expect(room.areas.length).toBeGreaterThanOrEqual(3);
       }
     }
   });
 
-  it('has plenty to solve even in room 1: at least 5 locks, 2 of them codes', () => {
+  it('has plenty to solve even in room 1: at least 9 locks and uses together', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const room = generateRoom(seed, 1);
       if (room.fallback) continue;
-      expect(solve(room).locksOpened).toBeGreaterThanOrEqual(5);
-      expect(room.locks.filter((l) => l.kind === 'code').length).toBeGreaterThanOrEqual(2);
+      expect(solve(room).locksOpened + (room.uses?.length ?? 0)).toBeGreaterThanOrEqual(9);
     }
   });
 
@@ -117,7 +117,7 @@ describe('used things go away', () => {
   });
 });
 
-const rooms = Array.from({ length: 120 }, (_, i) => generateRoom(1000 + i, 6 + (i % 30)));
+const rooms = Array.from({ length: 700 }, (_, i) => generateRoom(1000 + i, 6 + (i % 30)));
 
 describe('observation puzzles', () => {
   it('keys carry no shapes to match: each fits one lock, and no two look the same', () => {
@@ -128,7 +128,7 @@ describe('observation puzzles', () => {
         expect(item.emblem).toBeUndefined();
         const fits = room.locks.filter((l) => l.kind === 'item' && (l.itemIds ?? [l.itemId]).includes(item.id));
         // A set piece's things are used, not fitted: the kettle of water serves the vase and the stove.
-        const used = (room.uses ?? []).filter((u) => u.item === item.id);
+        const used = (room.uses ?? []).filter((u) => u.item === item.id || u.with === item.id);
         if (used.length) expect(fits).toHaveLength(0);
         else expect(fits).toHaveLength(1);
         if (item.kind === 'key') keys++;

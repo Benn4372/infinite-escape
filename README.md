@@ -54,16 +54,17 @@ means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 Done:
 
-- Seeded generator (`src/generator/generate.ts`, generator v17): each room is a
+- Seeded generator (`src/generator/generate.ts`, generator v18): each room is a
   whole house. Areas grow off one another side by side (doors) and above and
   below (hatches: a trapdoor in the floor above, a hatch in the ceiling
   below), from a cellar one floor down to an attic two floors up. Houses come
   out as long corridors, towers, or spread both ways, and from room 2 on some
-  loop back on themselves. Rooms 1-3 have 6-7 areas and about 13 locks
-  (about a quarter longer than before v12), rising to 9 areas and about 14
-  locks from room 26 (`src/generator/params.ts`). The exit door carries 3-4 locks, and each
-  heads its own line of clues built by backward chaining, so several lines are
-  open at once and converge at (or a few steps before) the door. A trapdoor
+  loop back on themselves. Since v18 a house is built around a few long set
+  pieces instead of many small locks: rooms 1-3 have 5 areas, about 5 locks and
+  three pieces, rising to 7 areas, about 7 locks and five pieces from room 26
+  (`src/generator/params.ts`). The exit door carries 2 locks (3 from room 11),
+  at least one of them set from a drawing made of steam or light, and each
+  heads its own line of clues built by backward chaining. A trapdoor
   is padlocked from above; a hatch in a ceiling needs the house's one folding
   ladder brought to it. Only doors that are the sole way through get locks,
   and every locked door must have something she needs behind it.
@@ -101,32 +102,41 @@ Done:
     but sees only shapes by the doorway and can touch nothing ("the power
     must be off"). A steel fuse box elsewhere has one empty fuse holder; the
     fuse is hidden somewhere in the house, and fitting it lights the room.
-    Everything in the dark room waits on it. About two houses in three.
+    Everything in the dark room waits on it. About two houses in five.
   - water: a stone basin of murky water with something glinting at the
     bottom, too deep to reach. A board of colored valves, usually in another
     room, drains it when the valves are turned in the order the water runs
     through them. Either the pipe winds across the board from valve to valve
     (never in reading order), or the pipes are boxed in and a drawing of them
     is hidden elsewhere. A wrong order gurgles and the valves spin back. About
-    nine houses in ten, nearly half of them boxed in.
-- Set pieces (generator v17, `src/ui/Household.tsx`, design in
-  `docs/set-pieces.md`): puzzles worked by holding something and clicking
-  something else, where the leap is an unexpected use or an effect somewhere
-  else, not a key for a lock:
-  - water: an empty kettle somewhere, and a stone sink whose tap may have lost
-    its handle (the handle is elsewhere). Filled at the tap, the kettle of
-    water serves both the vase and the stove, so finding it never says which.
-  - the vase: something floats far down a narrow-necked vase. Pour the kettle
-    in and it bobs up to be taken.
-  - steam on the mirror: a mirror with faint smudges, by a cold stove. Light
-    the stove (the matches are elsewhere), boil the kettle on it, and a finger
-    drawing shows in the steam: pictures for the picture wheels, arrows for
-    the arrow lock, or numbers for the number pad.
-  - down the chimney: something lies on the ledge inside a chimney breast,
-    out of reach. Knock it off with a broom and it falls down the chimney to
-    the fireplace of the room right below, a floor or more down.
-  Each house carries a few of these in place of filler: about 11 locks
-  instead of 13, with the uses counted as steps of their own.
+    half of houses, nearly half of those boxed in.
+- Set pieces (v17, made longer and the heart of each house in v18;
+  `src/ui/Household.tsx`, `src/ui/Fittings.tsx`, design in
+  `docs/set-pieces.md`): the leap is an unexpected use or an effect somewhere
+  else, not a key for a lock. She clicks with something in hand, clicks with
+  empty hands, or holds one thing and clicks another in her bag to put them
+  together. Tools are mostly in plain sight and serve several pieces, so
+  finding one never says what it is for; a thing leaves her bag only once
+  nothing in the house needs it any more:
+  - water: an empty kettle, and a sink whose tap has often lost its handle. The
+    kettle of water serves the vase, the stove and the fire.
+  - the vase: something floats far down a narrow neck. Pour water in.
+  - steam on the mirror: light the stove, boil the kettle, and a finger drawing
+    shows in the steam.
+  - light on the wall: a standing lamp with a dry wick and no shade. Oil it,
+    light it, hood it with a lampshade somebody pricked full of holes, and draw
+    the curtains, in any order, and a drawing hangs on the wall.
+  - down the chimney: knock a thing off a ledge with a broom and it falls to the
+    fireplace below, often into a burning fire that has to be put out.
+  - the drain: metal glints far down. The cord that draws the curtains comes
+    away in her hand; tied to a magnet it makes a line to fish with. (The same
+    click darkens the room for the lamp.)
+  - the chandelier: something hangs among the crystals, out of reach. The winch
+    in the room above lets it down, once the rust is oiled.
+  - the murky basin with its valves, and the piano (below), count as pieces too.
+  Drawings (steam or light) are pictures, arrows or numbers, for the picture
+  wheels, the arrow lock or the number pad. Sensible things that do not work say
+  why (the magnet alone does not reach; the cord alone has nothing to catch with).
 - Hiding places, each kind at most once per house except the first:
   - a crooked painting lifts off the wall; furniture with drag marks slides
     aside
@@ -219,13 +229,9 @@ Done:
   with wood grain, all textured with SVG noise filters. Each area of a room
   gets its own scheme.
 
-Not yet (later milestones): more set pieces, so houses stop repeating and
-some take far longer to work out: combining things in her bag (a magnet on a
-cord to fish something out), a chandelier wound down to two heights, a
-pierced lampshade's shadow on the wall, a rug whose pattern only reads from
-above, a room on the plan that is not in the house (behind a bookcase), and
-harder versions of each (longer chains, things that work on the wrong
-thing); story mode; the tutorial room; save
+Not yet (later milestones): more set pieces (a rug whose pattern only reads
+from above, a room on the plan that is not in the house); houses that take an
+hour or more; story mode; the tutorial room; save
 codes; sound; offline/Home Screen support; fonts.
 
 ## Run it
@@ -252,21 +258,28 @@ npm run typecheck
 
 The fuzz test (`tests/fuzz.test.ts`) generates 10,000 rooms across room numbers
 1-300 and fails if any room is unfair, if fallbacks exceed 1%, if rooms need
-more than 3 attempts on average, or if any mechanic appears in under 20% of
-rooms. It takes a few minutes. `tests/house-layouts.test.ts` checks floors,
+more than 3 attempts on average, or if any set piece appears in under 15% of
+rooms (any other puzzle in under 1%). It takes a few minutes. `tests/house-layouts.test.ts` checks floors,
 hatches, the front door's place and each new puzzle; `tests/hints.test.ts`
 asks for a hint before every step of whole playthroughs, generated and the
 house. Set `FUZZ_ROOMS` to change the count. Mutation tests in
 `tests/generator.test.ts` break valid rooms on purpose and check that
-validation rejects them.
+validation rejects them. `tests/set-pieces.test.ts` tries the pieces in every
+order, and `tests/clickable.test.ts` checks that everything there is to take has
+a spot to click.
 
-Last run (generator v17): 10,000 rooms, no unfair rooms, under 1% fallbacks
-and under 3 attempts per room. In a 300-house sample, the water chain was in
-87% of houses, the vase in 66%, the chimney in 59% and the steamed mirror in
-51%. The clock read through a keyhole appears in
-about 12-15% of houses: it needs a door that is already locked when its clock
-is placed. (Generator v13 measured each way of feeding a lock at 37-49% of
-rooms, the piano at 80%, the dark room at 68% and the valves at 80%.)
+To see a house played to the end with real, hit-tested clicks, run this in the
+console of the dev server's home page. It returns only the houses it could not
+finish, and why (`src/dev/playthrough.ts`):
+
+```
+await (await import('/src/dev/playthrough.ts')).playAll([[1, 1], [2, 8], [3, 20]], console.log)
+```
+
+Last run (generator v18): 10,000 rooms, 0 unfair, 0 fallbacks, 1.06 attempts per
+room on average, slowest room 234 ms. Most of those rooms are late ones, which
+have both drawings (steam and light); the other pieces are in 35-66% of them
+(piano 66%, valves 65%, chandelier 54%, vase 41%, drain 38%, chimney 35%).
 
 Older saves are migrated (schema 1 to 8): the run keeps its room number and
 gets a fresh room in the current format.

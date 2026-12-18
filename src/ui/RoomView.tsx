@@ -180,6 +180,8 @@ export function RoomView({ room, rs, dispatch, arrivedFrom, camera, focusLayers,
           </g>
         );
       })}
+      {/* Curtains drawn: the room goes dim, but she can still see. */}
+      {!dark && rs.flags?.includes(`dark:${area.id}`) && <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="#0A0E1C" opacity="0.4" pointer-events="none" />}
       {dark && <rect x="0" y="0" width={STAGE_W} height={STAGE_H} fill="url(#no-light)" pointer-events="none" />}
       {unlocking.map((l) => {
         const at = lockSpot(room, rs, area.id, l);

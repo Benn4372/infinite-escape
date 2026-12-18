@@ -4,7 +4,7 @@
 // Design rule: clicking everything gives the pieces, never the answer. Every
 // code lock's answer passes through one deduction (count, legend or order).
 
-export const GENERATOR_VERSION = 17;
+export const GENERATOR_VERSION = 18;
 
 /**
  * The piano's white keys, left to right, from middle C up two octaves. A
@@ -157,7 +157,9 @@ export interface ItemDef {
   id: ItemId;
   kind: 'key' | 'screwdriver' | 'crowbar' | 'handle' | 'ladder' | 'gear' | 'fuse' | 'lens' | 'winder' | 'can'
     /** Set pieces (v17): the kettle, empty and full; matches; a broom; the handle off a tap. */
-    | 'kettle' | 'kettle-full' | 'matches' | 'broom' | 'tap-handle';
+    | 'kettle' | 'kettle-full' | 'matches' | 'broom' | 'tap-handle'
+    /** v18: a magnet and a curtain cord (together, a line to fish with), a pierced lampshade, an oil can. */
+    | 'magnet' | 'cord' | 'line' | 'shade' | 'oil';
   /** Describes the item's look, never which lock it opens. */
   name: string;
   lockId: LockId;
@@ -273,8 +275,14 @@ export type ObjectKind =
   | 'urn'
   /** A chimney breast in an upper room (v17), with a brick ledge inside. */
   | 'chimney'
-  /** A fireplace (v17): things that fall down the chimney land in its ash. */
-  | 'fireplace';
+  /** A fireplace (v17): things that fall down the chimney land in its ash. From v18 a fire may be burning in it. */
+  | 'fireplace'
+  /** v18: a window with curtains and a cord; a standing oil lamp; a drain in the floor; a winch, and the chandelier it lowers into the room below. */
+  | 'window'
+  | 'lamp'
+  | 'drain'
+  | 'winch'
+  | 'chandelier';
 
 /** Something tucked into one part of a searchable object (one drawer, one shelf). */
 export interface Hidden {
@@ -336,26 +344,47 @@ export interface RoomObject {
   books?: { n: number; out: boolean }[];
   /** Things only a use gets at (something floating in a vase, a key in the ash after it fell down the chimney). */
   held?: Content[];
+  /** Things lying on top of it in plain sight, there to be picked up. */
+  out?: Content[];
   /** A chimney breast: the room below whose fireplace things fall into. */
   fallsTo?: ObjectId;
 }
 
 /**
- * A use: holding `item` and clicking `target` does something. Uses only ever
+ * Something that happens by itself once everything it needs is so, in
+ * whatever order she brought it about: the shadow on the wall once the lamp
+ * is lit, shaded and the curtain drawn.
+ */
+export interface Reaction {
+  id: string;
+  needs: string[];
+  /** Where it happens. */
+  at: ObjectId;
+  sets?: string[];
+  reveals?: Content[];
+  shows?: ClueId[];
+  says: string;
+}
+
+/**
+ * A use: holding `item` and clicking `target` does something. With no item it
+ * is done with empty hands (draw the curtain); with `with` instead of a
+ * target, two things in her bag go together (a magnet on a cord). Uses only ever
  * add (flags, things in her bag, things to take, clues seen), so a greedy
  * solver that applies whatever it can always finds the way.
  */
 export interface Use {
   id: string;
-  item: ItemId;
-  target: ObjectId;
+  item?: ItemId;
+  target?: ObjectId;
+  with?: ItemId;
   /** Flags that must already be set, or the use does not work yet. */
   needs?: string[];
   /** Flags it sets: the stove lit, the tap running, steam on the mirror. */
   sets?: string[];
   /** Into her bag: the full kettle. */
   gives?: ItemId[];
-  /** She keeps what she used (the kettle still has water in it). */
+  /** She keeps what she used while it still has another use (the kettle still has water in it). */
   keep?: boolean;
   /** Things that show at an object, to be taken there. */
   reveals?: Content[];
@@ -416,6 +445,8 @@ export interface Room {
   fallback: boolean;
   /** Uses (from generator v17): hold this, click that. Older rooms have none. */
   uses?: Use[];
+  /** What follows from several uses together (from v18). */
+  reactions?: Reaction[];
 }
 
 /** What the player (or the solver) has done in the current room. */

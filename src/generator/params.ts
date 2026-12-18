@@ -6,6 +6,8 @@
 // enough for 15+ minutes. Areas sit side by side and on floors above and below (v9);
 // v12 made every tier about a quarter longer. v17 gave back some of that:
 // set pieces (uses) take longer to think through than the fetching they replace.
+// v18 builds each house around a few long set pieces and cuts the rest: about
+// half the locks, and half the drawers to look in.
 
 export interface GenParams {
   areasLo: number;
@@ -16,11 +18,16 @@ export interface GenParams {
   /** Target number of required actions (locks opened + useful searches), whole room. */
   stepsLo: number;
   stepsHi: number;
+  /** Set pieces to build the house around: hiding places, and drawings for code locks. */
+  hides: number;
+  drawings: number;
+  /** Most other special hiding places (rug, photo, plan, basin, piano...). */
+  spots: number;
   codeLength: number;
   herrings: number;
-  /** Chance (out of 4) that a walkway between areas is locked. */
-  lockedWalkwayOutOf4: number;
-  /** Fewest locks a room may have, so even room 1 is a proper room. */
+  /** How many doors and hatches between areas are locked. */
+  doors: number;
+  /** Fewest locks and uses together a house may have, so even room 1 is a proper one. */
   minLocks: number;
   /** Accepted band for the solver's difficulty score. */
   scoreLo: number;
@@ -28,14 +35,9 @@ export interface GenParams {
 }
 
 export function paramsFor(roomNumber: number): GenParams {
-  if (roomNumber <= 3) {
-    return { areasLo: 6, areasHi: 7, threadsLo: 4, threadsHi: 4, stepsLo: 32, stepsHi: 38, codeLength: 3, herrings: 1, lockedWalkwayOutOf4: 3, minLocks: 10, scoreLo: 90, scoreHi: 160 };
-  }
-  if (roomNumber <= 10) {
-    return { areasLo: 7, areasHi: 8, threadsLo: 4, threadsHi: 4, stepsLo: 32, stepsHi: 38, codeLength: 3, herrings: 2, lockedWalkwayOutOf4: 3, minLocks: 10, scoreLo: 95, scoreHi: 165 };
-  }
-  if (roomNumber <= 25) {
-    return { areasLo: 8, areasHi: 9, threadsLo: 4, threadsHi: 4, stepsLo: 36, stepsHi: 42, codeLength: 4, herrings: 2, lockedWalkwayOutOf4: 3, minLocks: 11, scoreLo: 105, scoreHi: 180 };
-  }
-  return { areasLo: 9, areasHi: 9, threadsLo: 4, threadsHi: 4, stepsLo: 38, stepsHi: 44, codeLength: 4, herrings: 3, lockedWalkwayOutOf4: 3, minLocks: 11, scoreLo: 110, scoreHi: 190 };
+  const base = { scoreLo: 40, scoreHi: 200 };
+  if (roomNumber <= 3) return { ...base, areasLo: 5, areasHi: 5, threadsLo: 2, threadsHi: 2, doors: 2, stepsLo: 8, stepsHi: 11, hides: 2, drawings: 1, spots: 1, codeLength: 3, herrings: 1, minLocks: 9 };
+  if (roomNumber <= 10) return { ...base, areasLo: 5, areasHi: 6, threadsLo: 2, threadsHi: 2, doors: 2, stepsLo: 10, stepsHi: 13, hides: 3, drawings: 1, spots: 1, codeLength: 3, herrings: 2, minLocks: 11 };
+  if (roomNumber <= 25) return { ...base, areasLo: 6, areasHi: 7, threadsLo: 3, threadsHi: 3, doors: 3, stepsLo: 14, stepsHi: 18, hides: 3, drawings: 2, spots: 1, codeLength: 4, herrings: 2, minLocks: 15 };
+  return { ...base, areasLo: 7, areasHi: 7, threadsLo: 3, threadsHi: 3, doors: 3, stepsLo: 16, stepsHi: 20, hides: 3, drawings: 2, spots: 2, codeLength: 4, herrings: 3, minLocks: 16 };
 }

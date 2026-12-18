@@ -16,8 +16,10 @@ export type PlayAction =
   | { type: 'enter-code'; lockId: LockId; code: string }
   /** Look through the keyhole of a closed door into the room beyond. */
   | { type: 'peek'; connectorId: string }
-  /** Hold something and click a thing in the room with it (set pieces). */
-  | { type: 'use-on'; itemId: string; objectId: ObjectId };
+  /** Hold something and click a thing in the room with it, or click it with empty hands (set pieces). */
+  | { type: 'use-on'; itemId?: string; objectId: ObjectId }
+  /** Hold one thing and click another in the bag. */
+  | { type: 'combine'; a: string; b: string };
 
 /** 'dark': she is in a room with no light, and cannot make anything out. */
 export type Outcome = 'ok' | 'locked' | 'wrong' | 'invalid' | 'nothing' | 'dark';
@@ -26,6 +28,8 @@ export interface PlayResult {
   state: RoomState;
   outcome: Outcome;
   revealed: Content[];
+  /** Reactions that followed from a use. */
+  fired?: string[];
 }
 
 export function objectById(room: Room, id: ObjectId): RoomObject | undefined {
@@ -49,6 +53,7 @@ export function holderOf(room: Room, contentId: string): RoomObject | undefined 
       o.secret?.some((c) => c.id === contentId) ||
       o.loose?.some((c) => c.id === contentId) ||
       o.held?.some((c) => c.id === contentId) ||
+      o.out?.some((c) => c.id === contentId) ||
       o.surface.includes(contentId),
   );
 }
@@ -110,7 +115,7 @@ export function initialState(room: Room): RoomState {
     openedContainers: [],
     searched: [],
     // Loose parts are in plain sight: they can be picked up as soon as she sees them.
-    revealed: room.objects.flatMap((o) => (o.loose ?? []).map((c) => c.id)),
+    revealed: room.objects.flatMap((o) => [...(o.loose ?? []), ...(o.out ?? [])].map((c) => c.id)),
     moved: [],
     knownClues: surfaceCluesIn(room, room.startArea),
     pickedUp: [],
@@ -121,9 +126,44 @@ export function initialState(room: Room): RoomState {
 }
 
 /** The use that holding this and clicking that would do now, done or not. */
-export function useFor(room: Room, state: RoomState, itemId: string, objectId: ObjectId): Use | undefined {
+export function useFor(room: Room, state: RoomState, itemId: string | undefined, objectId: ObjectId): Use | undefined {
   const done = state.usesDone ?? [];
   return (room.uses ?? []).find((u) => u.item === itemId && u.target === objectId && !done.includes(u.id));
+}
+
+/** The use that puts these two things together, either way round. */
+export function combineFor(room: Room, state: RoomState, a: string, b: string): Use | undefined {
+  return (room.uses ?? []).find((u) => u.with && ((u.item === a && u.with === b) || (u.item === b && u.with === a)) && !(state.usesDone ?? []).includes(u.id));
+}
+
+/** Does a use, then whatever follows from it. A thing with nothing left to do leaves her bag. */
+function doUse(room: Room, state: RoomState, use: Use): PlayResult {
+  const done = addUnique(state.usesDone ?? [], [use.id]);
+  const needed = (id: string) => (room.uses ?? []).some((u) => !done.includes(u.id) && (u.item === id || u.with === id));
+  const spent = [use.item, use.with].filter((id): id is string => !!id && !(use.keep && needed(id)));
+  let next: RoomState = {
+    ...state,
+    inventory: addUnique(state.inventory.filter((id) => !spent.includes(id)), use.gives ?? []),
+    usedItems: addUnique(state.usedItems, spent),
+    usesDone: done,
+    flags: addUnique(state.flags ?? [], use.sets ?? []),
+  };
+  const revealed = [...(use.reveals ?? [])];
+  const shows = [...(use.shows ?? [])];
+  const fired: string[] = [];
+  for (let more = true; more; ) {
+    more = false;
+    for (const r of room.reactions ?? []) {
+      if ((next.usesDone ?? []).includes(r.id) || !r.needs.every((f) => (next.flags ?? []).includes(f))) continue;
+      next = { ...next, usesDone: addUnique(next.usesDone ?? [], [r.id]), flags: addUnique(next.flags ?? [], r.sets ?? []) };
+      revealed.push(...(r.reveals ?? []));
+      shows.push(...(r.shows ?? []));
+      fired.push(r.id);
+      more = true;
+    }
+  }
+  next = { ...next, revealed: addUnique(next.revealed, revealed.map((c) => c.id)), knownClues: addUnique(next.knownClues, shows) };
+  return { state: next, outcome: 'ok', revealed, fired };
 }
 
 /** Does this use have everything it needs? */
@@ -249,22 +289,17 @@ export function applyAction(room: Room, state: RoomState, action: PlayAction): P
     }
     case 'use-on': {
       const o = objectById(room, action.objectId);
-      if (!o || o.areaId !== state.currentArea || !state.inventory.includes(action.itemId)) return invalid(state);
+      if (!o || o.areaId !== state.currentArea || (action.itemId && !state.inventory.includes(action.itemId))) return invalid(state);
       if (isDark(room, state, o.areaId)) return dark(state);
       const use = useFor(room, state, action.itemId, action.objectId);
       if (!use) return { state, outcome: 'wrong', revealed: [] };
       if (!useReady(state, use)) return { state, outcome: 'locked', revealed: [] };
-      const inventory = (use.keep ? state.inventory : state.inventory.filter((id) => id !== use.item)).concat((use.gives ?? []).filter((id) => !state.inventory.includes(id)));
-      const next: RoomState = {
-        ...state,
-        inventory,
-        usedItems: use.keep ? state.usedItems : addUnique(state.usedItems, [use.item]),
-        usesDone: addUnique(state.usesDone ?? [], [use.id]),
-        flags: addUnique(state.flags ?? [], use.sets ?? []),
-        revealed: addUnique(state.revealed, (use.reveals ?? []).map((c) => c.id)),
-        knownClues: addUnique(state.knownClues, use.shows ?? []),
-      };
-      return { state: next, outcome: 'ok', revealed: use.reveals ?? [] };
+      return doUse(room, state, use);
+    }
+    case 'combine': {
+      if (!state.inventory.includes(action.a) || !state.inventory.includes(action.b)) return invalid(state);
+      const use = combineFor(room, state, action.a, action.b);
+      return use ? doUse(room, state, use) : { state, outcome: 'wrong', revealed: [] };
     }
     case 'peek': {
       const exit = exitsFrom(room, state.currentArea).find((e) => e.connector.id === action.connectorId);

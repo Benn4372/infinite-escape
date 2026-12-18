@@ -176,8 +176,8 @@ export function ChimneyArt({ b, ledge }: { b: Box; ledge: boolean }) {
   );
 }
 
-/** A brick fireplace with an iron grate and grey ash. */
-export function FireplaceArt({ b }: { b: Box }) {
+/** A brick fireplace with an iron grate: grey ash, a fire burning in it, or the black coals of one put out. */
+export function FireplaceArt({ b, fire, glow }: { b: Box; fire?: 'burning' | 'out'; glow?: boolean }) {
   return (
     <g>
       <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="#9A4E34" stroke="#5A2E18" stroke-width="2.5" />
@@ -187,6 +187,18 @@ export function FireplaceArt({ b }: { b: Box }) {
       <rect x={b.x - b.w * 0.06} y={b.y - b.h * 0.06} width={b.w * 1.12} height={b.h * 0.1} rx="3" fill="#6B4226" stroke="#24140C" stroke-width="2" />
       <path d={`M${b.x + b.w * 0.18} ${b.y + b.h} L${b.x + b.w * 0.18} ${b.y + b.h * 0.42} Q${b.x + b.w * 0.5} ${b.y + b.h * 0.18} ${b.x + b.w * 0.82} ${b.y + b.h * 0.42} L${b.x + b.w * 0.82} ${b.y + b.h} Z`} fill="#140E0A" />
       <ellipse cx={b.x + b.w / 2} cy={b.y + b.h * 0.92} rx={b.w * 0.28} ry={b.h * 0.06} fill="#8A8680" />
+      {fire && [0.34, 0.44, 0.54, 0.64].map((f, n) => <circle key={`c${f}`} cx={b.x + b.w * f} cy={b.y + b.h * (n % 2 ? 0.86 : 0.83)} r={b.w * 0.05} fill={fire === 'burning' ? '#B8401E' : '#2A2624'} stroke="#1C1410" stroke-width="1.5" />)}
+      {fire === 'burning' &&
+        [1, 0.62].map((k) => (
+          <g key={k} class={k < 1 ? 'fire-flicker' : undefined}>
+            {[[0.36, 0.26], [0.5, 0.38], [0.64, 0.28]].map(([f = 0, full = 0]) => {
+              const h = full * k;
+              const w = 0.075 * k;
+              return <path key={f} d={`M${b.x + b.w * (f - w)} ${b.y + b.h * 0.84} Q${b.x + b.w * (f - w)} ${b.y + b.h * (0.84 - h * 0.6)} ${b.x + b.w * f} ${b.y + b.h * (0.84 - h)} Q${b.x + b.w * (f + w)} ${b.y + b.h * (0.84 - h * 0.6)} ${b.x + b.w * (f + w)} ${b.y + b.h * 0.84} Z`} fill={k < 1 ? '#FFE08A' : '#F07A1E'} />;
+            })}
+          </g>
+        ))}
+      {glow && <circle class="glint" cx={b.x + b.w * 0.52} cy={b.y + b.h * 0.8} r="6" fill="#FFF4C8" />}
       {[0.3, 0.4, 0.5, 0.6, 0.7].map((f) => <line key={f} x1={b.x + b.w * f} y1={b.y + b.h * 0.7} x2={b.x + b.w * f} y2={b.y + b.h * 0.88} stroke="#2A2624" stroke-width="3" />)}
       <line x1={b.x + b.w * 0.26} y1={b.y + b.h * 0.72} x2={b.x + b.w * 0.74} y2={b.y + b.h * 0.72} stroke="#2A2624" stroke-width="3" />
     </g>

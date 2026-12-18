@@ -10,6 +10,7 @@ import type { Dir, Emblem, Motif, ObjectKind, PropColor, Scene } from '../core/t
 import { fitRect, fracRect, insideOf, NICHE, pieceFor, pieceUrl, type Frac, type Inside, type Piece } from './glitchArt';
 import { ArrowLock, ClockLock, ColorWheelLock, DialLock, GearShape, HandleArt, Keyhole, MotifIcon, Padlock, Screws, Socket, WheelLock, type KeypadMark } from './Locks';
 import { cylinderOf, FlowerpotArt, MusicBoxArt, winderPoint } from './Curios';
+import { ChandelierArt, crystalsOf, DrainArt, LampArt, WinchArt, WindowArt } from './Fittings';
 import { ChimneyArt, FireplaceArt, hearthOf, MirrorArt, SinkArt, StoveArt, UrnArt, urnNeck, type Drawing } from './Household';
 import { BookRowArt, InkScribbles, keyboardOf, KeypadLock, PianoArt, pianoLidOf, PortraitArt } from './Parlour';
 import { BasinArt, bowlOf, FuseBoxArt, fuseSlot, ValveBoardArt, type Valve } from './Systems';
@@ -61,6 +62,11 @@ export const SHAPES: Record<ObjectKind, Shape> = {
   urn: { w: 96, h: 200, wall: false },
   chimney: { w: 170, h: 420, wall: false },
   fireplace: { w: 220, h: 170, wall: false },
+  window: { w: 136, h: 190, wall: true },
+  lamp: { w: 110, h: 270, wall: false },
+  drain: { w: 130, h: 56, wall: false, ground: true },
+  winch: { w: 140, h: 150, wall: false },
+  chandelier: { w: 190, h: 440, wall: true },
   rug: { w: 300, h: 100, wall: false, ground: true },
   footprints: { w: 350, h: 128, wall: false, ground: true },
   floorboard: { w: 150, h: 30, wall: false, ground: true },
@@ -92,7 +98,8 @@ export function boxFor(o: { kind: ObjectKind; scene?: Scene }, cx: number): Box 
     const y = o.kind === 'floorboard' ? FLOOR_Y + 88 : FLOOR_Y + 36;
     return { x: x - s.w / 2, y, w: s.w, h: s.h };
   }
-  const y = s.wall ? WALL_CENTER_Y - s.h / 2 : FLOOR_Y - s.h;
+  // A chandelier hangs from the ceiling; its box is all the way it can come down.
+  const y = o.kind === 'chandelier' ? 10 : s.wall ? WALL_CENTER_Y - s.h / 2 : FLOOR_Y - s.h;
   // A piano stands across two slots.
   const x = o.kind === 'piano' ? cx + 96 : cx;
   return { x: x - s.w / 2, y, w: s.w, h: s.h };
@@ -145,6 +152,8 @@ export function doorBox(kind: ObjectKind, box: Box, variant = 0): Box {
   if (kind === 'flowerpot') return { x: box.x + box.w * 0.2, y: box.y + box.h * 0.5, w: box.w * 0.6, h: box.h * 0.12 };
   if (kind === 'urn') return urnNeck(box);
   if (kind === 'fireplace') return hearthOf(box);
+  if (kind === 'chandelier') return crystalsOf(box);
+  if (kind === 'drain') return { x: box.x, y: box.y - box.h * 0.5, w: box.w, h: box.h };
   const piece = pieceFor(kind, variant);
   const d = piece?.door;
   const b = piece ? fitRect(piece, box) : box;
@@ -334,7 +343,7 @@ export interface ArtProps {
   stems?: number;
   bloom?: PropColor[];
   /** Set pieces: the house at work, from the flags she has set. */
-  house?: { running?: boolean; bare?: boolean; lit?: boolean; steam?: boolean; drawing?: Drawing; full?: boolean; ledge?: boolean };
+  house?: { running?: boolean; bare?: boolean; lit?: boolean; steam?: boolean; drawing?: Drawing; full?: boolean; ledge?: boolean; fire?: 'burning' | 'out'; glow?: boolean; drawn?: boolean; cord?: boolean; shade?: boolean; gloom?: boolean; oiled?: boolean; down?: boolean };
   /** What has only just happened, so it moves into place instead of appearing. */
   fresh?: { open?: boolean; moved?: boolean; parts?: boolean[] };
 }
@@ -844,7 +853,12 @@ function FlatArt(props: ArtProps) {
   if (kind === 'mirror') return <MirrorArt b={b} steam={!!props.house?.steam} drawing={props.house?.drawing} />;
   if (kind === 'urn') return <UrnArt b={b} full={!!props.house?.full} />;
   if (kind === 'chimney') return <ChimneyArt b={b} ledge={!!props.house?.ledge} />;
-  if (kind === 'fireplace') return <FireplaceArt b={b} />;
+  if (kind === 'fireplace') return <FireplaceArt b={b} fire={props.house?.fire} glow={props.house?.glow} />;
+  if (kind === 'window') return <WindowArt b={b} drawn={!!props.house?.drawn} cord={!!props.house?.cord} />;
+  if (kind === 'lamp') return <LampArt b={b} lit={!!props.house?.lit} shade={!!props.house?.shade} gloom={!!props.house?.gloom} drawing={props.house?.drawing} />;
+  if (kind === 'drain') return <DrainArt b={b} full={!!props.house?.full} />;
+  if (kind === 'winch') return <WinchArt b={b} oiled={!!props.house?.oiled} down={!!props.house?.down} />;
+  if (kind === 'chandelier') return <ChandelierArt b={b} down={!!props.house?.down} full={!!props.house?.full} />;
   if (kind === 'music-box') return <MusicBoxArt b={b} open={props.open} pins={props.pins} fresh={props.fresh?.open} />;
   if (kind === 'flowerpot') return <FlowerpotArt b={b} stems={props.stems ?? 3} bloom={props.open ? props.bloom : undefined} fresh={props.fresh?.open} />;
   if (kind === 'basin') return <BasinArt b={b} drained={props.open} fresh={props.fresh?.open} />;

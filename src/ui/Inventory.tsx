@@ -4,6 +4,7 @@
 // lock tries that item on it. Notes and glass slides are held up large to look at.
 
 import { useEffect, useState } from 'preact/hooks';
+import { combineFor } from '../core/play';
 import type { Clue, ItemDef, Room, RoomState } from '../core/types';
 import { MapView, PhotoView } from './Papers';
 import { SheetMusic } from './Parlour';
@@ -89,7 +90,7 @@ function Art({ h, room, large = false }: { h: Held; room: Room; large?: boolean 
   return null;
 }
 
-export function Inventory({ room, rs, selected, onSelect }: { room: Room; rs: RoomState; selected: string | null; onSelect: (itemId: string | null) => void }) {
+export function Inventory({ room, rs, selected, onSelect, onCombine }: { room: Room; rs: RoomState; selected: string | null; onSelect: (itemId: string | null) => void; onCombine: (a: string, b: string) => void }) {
   const held = heldThings(room, rs);
   const [look, setLook] = useState<string | null>(null);
   const looking = held.find((h) => keyOf(h) === look);
@@ -115,7 +116,8 @@ export function Inventory({ room, rs, selected, onSelect }: { room: Room; rs: Ro
                 class={`slot ${look === keyOf(h) || (h.kind === 'item' && selected === h.item.id) ? 'held' : ''}`}
                 aria-label={labelOf(h)}
                 aria-pressed={h.kind === 'item' ? selected === h.item.id : undefined}
-                onClick={() => (h.kind === 'item' ? onSelect(h.item.id) : setLook(look === keyOf(h) ? null : keyOf(h)))}
+                // Holding one thing and tapping another puts them together, if they go together.
+                onClick={() => (h.kind === 'item' ? (selected && selected !== h.item.id && combineFor(room, rs, selected, h.item.id) ? onCombine(selected, h.item.id) : onSelect(h.item.id)) : setLook(look === keyOf(h) ? null : keyOf(h)))}
               >
                 <svg viewBox="-60 -40 120 80" aria-hidden="true">
                   <Art h={h} room={room} />

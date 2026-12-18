@@ -259,7 +259,7 @@ export function App() {
         {notice && <p class="frame-notice">{notice}</p>}
       </div>
       <div class="inventory-band">
-        <Inventory room={room} rs={rs} selected={state.ui.selectedItem} onSelect={(itemId) => dispatch({ type: 'select-item', itemId })} />
+        <Inventory room={room} rs={rs} selected={state.ui.selectedItem} onSelect={(itemId) => dispatch({ type: 'select-item', itemId })} onCombine={(a, b) => dispatch({ type: 'play', action: { type: 'combine', a, b } })} />
       </div>
       </div>
       <p class="turn-hint" aria-hidden="true">Turn your phone sideways for a bigger room.</p>

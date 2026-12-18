@@ -73,6 +73,23 @@ function houseState(room: Room, rs: RoomState, o: RoomObject): ArtProps['house']
   }
   if (o.kind === 'urn') return { full: uses.some((u) => u.target === o.id && done(u)) };
   if (o.kind === 'chimney') return { ledge: !flags.includes(`fell:${o.id}`) };
+  if (o.kind === 'fireplace') {
+    const burns = uses.some((u) => u.target === o.id);
+    const out = flags.includes(`out:${o.id}`);
+    const fell = room.objects.some((c) => c.fallsTo === o.id && flags.includes(`fell:${c.id}`));
+    return { fire: burns ? (out ? 'out' : 'burning') : undefined, glow: burns && !out && fell };
+  }
+  if (o.kind === 'window') {
+    const u = uses.find((x) => x.target === o.id);
+    return { drawn: flags.includes(`dark:${o.areaId}`), cord: !u?.gives?.length || !done(u) };
+  }
+  if (o.kind === 'lamp') {
+    const c = room.clues.find((x) => (room.reactions ?? []).some((r) => r.at === o.id && r.shows?.includes(x.id)));
+    return { lit: flags.includes(`lamp:${o.id}`), oiled: flags.includes(`oil:${o.id}`), shade: flags.includes(`shade:${o.id}`), gloom: flags.includes(`dark:${o.areaId}`), drawing: c?.kind === 'steam' ? { motifs: c.motifs, dirs: c.dirs, digits: c.digits } : undefined };
+  }
+  if (o.kind === 'drain') return { full: !uses.some((u) => u.target === o.id && done(u)) };
+  if (o.kind === 'winch') return { oiled: flags.includes(`oiled:${o.id}`), down: uses.some((u) => u.target === o.id && !u.item && done(u)) };
+  if (o.kind === 'chandelier') return { down: flags.includes(`down:${o.id}`), full: true };
   return undefined;
 }
 

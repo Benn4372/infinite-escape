@@ -242,9 +242,9 @@ export function uniquenessProblems(room: Room): string[] {
   }
 
   for (const item of room.items) {
-    const fits = room.locks.filter((l) => itemsFor(l).includes(item.id)).length + (room.uses ?? []).filter((u) => u.item === item.id).length;
+    const fits = room.locks.filter((l) => itemsFor(l).includes(item.id)).length + (room.uses ?? []).filter((u) => u.item === item.id || u.with === item.id).length;
     // An item from a set piece may serve two uses (the kettle: the vase and the stove); a key fits one lock.
-    if (fits < 1 || (fits > 1 && !(room.uses ?? []).some((u) => u.item === item.id))) problems.push(`item ${item.id} fits ${fits} locks`);
+    if (fits < 1 || (fits > 1 && !(room.uses ?? []).some((u) => u.item === item.id || u.with === item.id))) problems.push(`item ${item.id} fits ${fits} locks`);
   }
   if (new Set(room.items.map((i) => i.name)).size !== room.items.length) problems.push('two keys look the same');
   // A tell must always mean something, and something hidden must always have a tell.
@@ -320,7 +320,7 @@ export function solve(room: Room, from?: RoomState): SolveReport {
   const readyUses = (areaId: AreaId) =>
     (room.uses ?? []).filter((u) => {
       const o = room.objects.find((x) => x.id === u.target);
-      return o?.areaId === areaId && !isDark(room, state, areaId) && state.inventory.includes(u.item) && !(state.usesDone ?? []).includes(u.id) && useReady(state, u);
+      return o?.areaId === areaId && !isDark(room, state, areaId) && (!u.item || state.inventory.includes(u.item)) && !(state.usesDone ?? []).includes(u.id) && useReady(state, u);
     });
 
   // Locked doors out of an area whose keyhole shows a clock not yet read.
@@ -394,8 +394,14 @@ export function solve(room: Room, from?: RoomState): SolveReport {
       // Uses here: whatever she can do with what she holds, again and again, as one use can ready the next.
       for (let more = true; more; ) {
         more = false;
+        for (const u of room.uses ?? []) {
+          if (!u.item || !u.with || (state.usesDone ?? []).includes(u.id) || !state.inventory.includes(u.item) || !state.inventory.includes(u.with)) continue;
+          act({ type: 'combine', a: u.item, b: u.with });
+          more = true;
+        }
         for (const u of readyUses(area.id)) {
-          act({ type: 'use-on', itemId: u.item, objectId: u.target });
+          if ((state.usesDone ?? []).includes(u.id)) continue;
+          act({ type: 'use-on', itemId: u.item, objectId: u.target as string });
           takeAll();
           more = true;
         }
@@ -434,6 +440,7 @@ export function solve(room: Room, from?: RoomState): SolveReport {
   // Every lock is on the way out: a lock she could skip would make its whole chain busywork.
   if (solved && !from) for (const l of room.locks) if (!state.openedLocks.includes(l.id)) problems.push(`lock ${l.id} is never needed`);
   if (solved && !from) for (const u of room.uses ?? []) if (!(state.usesDone ?? []).includes(u.id)) problems.push(`use ${u.id} is never needed`);
+  if (solved && !from) for (const r of room.reactions ?? []) if (!(state.usesDone ?? []).includes(r.id)) problems.push(`reaction ${r.id} never happens`);
 
   const locksOpened = state.openedLocks.length;
   const mechanics = room.mechanics.reduce((n, m) => n + mechanicCost(m), 0);
@@ -464,8 +471,12 @@ function without(room: Room, lock: Lock): Room {
       hidden: o.hidden.filter((h) => keep(h.content)),
       secret: o.secret?.filter(keep),
       loose: o.loose?.filter(keep),
+      out: o.out?.filter(keep),
+      held: o.held?.filter(keep),
       container: o.container ? { ...o.container, contents: o.container.contents.filter(keep) } : undefined,
     })),
+    uses: room.uses?.map((u) => ({ ...u, reveals: u.reveals?.filter(keep) })),
+    reactions: room.reactions?.map((r) => ({ ...r, reveals: r.reveals?.filter(keep) })),
   };
 }
 

@@ -60,9 +60,40 @@ for a step hidden behind that step) cover them too.
 
 The kettle serves the vase and the steam, so finding it never says which.
 
+In v18 the fireplace may be burning: what falls lies glowing among the coals
+until the kettle puts the fire out, whichever she does first.
+
+## Longer chains (v18)
+
+- **No item:** a use with no item is done with empty hands (draw the curtain,
+  turn the winch). **`with`:** two things in her bag go together.
+- **Reactions** (`Room.reactions`) happen by themselves once all their flags are
+  set, so a piece with several parts works in any order: the lamp's drawing
+  needs `lamp`, `shade` and `dark`.
+- **Shared tools** (`toolFor`): matches (stove, lamp), oil (lamp, winch), water
+  (vase, stove, fire). Each has one node in the dependency graph that stands
+  for "she has it". A thing leaves her bag when no use is left for it.
+- **One click, two puzzles:** pulling the curtain cord darkens the room for the
+  lamp and gives her the cord for the drain.
+- **In plain sight** (`out` on an object): tools lie on top of furniture. What
+  they are for is the puzzle, not where they are.
+- **The plan** (`plan_`): each house prefers a few pieces in a random order; one
+  that does not fit makes way for the next. Hiding things in pieces comes
+  before any other hiding place, so pieces nest: the matches for the lamp may be
+  up the chimney.
+
+## Adding a piece
+
+1. Object and item kinds in `types.ts`; art in `Fittings.tsx`; state in
+   `houseState` (`artState.ts`); words in `CloseUp.tsx`.
+2. A strategy in `generate.ts` that adds its uses, their deps and hints, and
+   calls `placedPiece`. Put its name in the `hides` list in `buildRoom`.
+3. Near misses in `state.ts`, and a test in `tests/set-pieces.test.ts`.
+4. Play houses that have it with `src/dev/playthrough.ts`. The solver knowing
+   the way is not enough: in v17 things in the vase and the fireplace could be
+   "taken" by the solver but not clicked by her.
+
 ## Later pieces
 
-Combining things in her bag (magnet and cord), the chandelier wound to two
-heights, the pierced lampshade's shadow, the rug seen from above (built on the
-keyhole view), the room that is on the plan but not in the house, and harder
-versions of each (longer chains, decoys that work on the wrong thing).
+The rug seen from above (built on the keyhole view), the room that is on the
+plan but not in the house, the chandelier at two heights.
