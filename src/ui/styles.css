@@ -1317,3 +1317,140 @@ button.tile-restart:hover:not(:disabled) {
 .reduced-motion .shutter-up {
   animation: none;
 }
+
+/* The Clockmaker's House: the light of the hour, the hand, and what moves. */
+.hour-light {
+  mix-blend-mode: multiply;
+  transition: fill 1600ms ease-in-out;
+  pointer-events: none;
+}
+
+.clock-hand {
+  transition: transform 1400ms cubic-bezier(0.5, 0, 0.2, 1);
+}
+
+.figure {
+  transition: transform 2200ms ease-in-out;
+  animation: figure-out 1200ms ease-out;
+}
+
+@keyframes figure-out {
+  from {
+    opacity: 0;
+  }
+}
+
+.bolt {
+  transition: transform 900ms ease-in-out 600ms;
+}
+
+.front-door {
+  transition: transform 2200ms ease-in-out 500ms;
+}
+
+.scrap {
+  transition: transform 700ms ease-in-out;
+}
+
+.heart {
+  animation: heart 1600ms ease-out 2200ms both;
+}
+
+@keyframes heart {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.25);
+  }
+}
+
+.flicker {
+  animation: flicker 1100ms ease-in-out infinite alternate;
+}
+
+@keyframes flicker {
+  to {
+    transform: scale(1.08, 0.93);
+  }
+}
+
+.arrow-flight {
+  animation: arrow-flight 420ms ease-in both;
+}
+
+@keyframes arrow-flight {
+  to {
+    transform: translateX(-620px);
+  }
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #fffbe6;
+  pointer-events: none;
+  animation: flash 700ms ease-out both;
+}
+
+@keyframes flash {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.stage.bang-0 {
+  animation: bang-0 600ms linear;
+}
+
+.stage.bang-1 {
+  animation: bang-1 600ms linear;
+}
+
+@keyframes bang-0 {
+  20% { translate: -9px 5px; }
+  40% { translate: 8px -5px; }
+  60% { translate: -5px 3px; }
+  80% { translate: 3px -2px; }
+}
+
+@keyframes bang-1 {
+  20% { translate: 9px 5px; }
+  40% { translate: -8px -5px; }
+  60% { translate: 5px 3px; }
+  80% { translate: -3px -2px; }
+}
+
+/* There is more to read here: along the bottom, over the floor, with the whole width to itself. */
+.house-frame .closeup-caption,
+.house-frame .house-message {
+  top: auto;
+  bottom: 0;
+  z-index: 3;
+  padding: 0.45em 2em;
+}
+
+.house-frame .closeup-caption strong,
+.house-message strong {
+  font-weight: 600;
+}
+
+.reduced-motion .hour-light,
+.reduced-motion .clock-hand,
+.reduced-motion .figure,
+.reduced-motion .bolt,
+.reduced-motion .front-door,
+.reduced-motion .scrap {
+  transition: none;
+  animation: none;
+}
+
+.reduced-motion .flicker,
+.reduced-motion .heart {
+  animation: none;
+}

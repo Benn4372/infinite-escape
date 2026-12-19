@@ -3,17 +3,18 @@
 // where she is right now, because it is worked out from here.
 
 import { useEffect, useState } from 'preact/hooks';
-import { hintFor, type Hint } from '../core/hints';
-import type { Room, RoomState } from '../core/types';
 
-export function HintButton({ room, rs }: { room: Room; rs: RoomState }) {
+export type Hint = { key: string; steps: string[] };
+
+/** `find` works the hint out; `changed` is whatever it is worked out from. */
+export function HintButton({ find, changed }: { find: () => Hint | null; changed: unknown }) {
   const [hint, setHint] = useState<Hint | null>(null);
   const [step, setStep] = useState(0);
   const [open, setOpen] = useState(false);
   // Once she does something, the hint she was reading may be out of date: put it away.
-  useEffect(() => setOpen(false), [rs]);
+  useEffect(() => setOpen(false), [changed]);
   const ask = () => {
-    const h = hintFor(room, rs);
+    const h = find();
     if (!h) return;
     // The same advice as last time goes one step further; new advice starts from the nudge.
     setStep(hint && h.key === hint.key ? Math.min(step + (open ? 1 : 0), h.steps.length - 1) : 0);

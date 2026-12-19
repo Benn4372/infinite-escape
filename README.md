@@ -4,8 +4,8 @@ A browser point-and-click escape room game. Built as a gift; runs entirely in
 the browser with no server. The home screen offers two games as picture tiles,
 each showing its first screen:
 
-- **The Clockmaker's House**: one hand-made room in three parts, about ten
-  minutes.
+- **The Clockmaker's House**: one hand-made house of four rooms, with one long
+  puzzle running through it.
 - **Infinite**: a new, fair, generated house every time you escape, spread
   over two to four floors.
 
@@ -19,36 +19,18 @@ Design docs (the source of truth for decisions):
 
 ## The Clockmaker's House
 
-`src/levels/clockmaker.ts`. One house on three floors: Parlour (start, front
-door) and Study on the ground floor, a Cellar under a trapdoor in the Parlour
-floor, an Attic above a hatch in the Study ceiling, and a dumbwaiter whose
-shaft runs from the Cellar up to the Study. Every puzzle in it is a different
-kind, none is arithmetic, and the two keys are reached by different routes:
+`src/house/`. Remade from scratch (version 3). The great clock in the hall does
+not tell the hour, it sets it: light, shadows, flowers, the cat and the clock's
+weight all follow its hand. What she does at one hour shows at every later one,
+and never earlier. Everything in the house belongs to one thread, and most
+things are used more than once, for something else each time.
 
-- **Painting:** a Parlour painting shows the Study as it once was, strongbox
-  open and the clocks at 4:15. The strongbox's clock lock opens at 4:15 (a
-  glass slide with colored rings).
-- **Drag marks:** scratches beside the Study bookcase; it slides aside on the
-  small iron key.
-- **Trapdoor:** the iron key opens the padlocked trapdoor. In the Cellar a tall
-  cupboard holds a folding ladder.
-- **Ladder:** the Study ceiling hatch is out of reach until the ladder stands
-  under it. In the Attic, a wall cabinet is screwed shut (the screwdriver is
-  in a Study desk drawer): a glass slide with pictures.
-- **Dumbwaiter:** from the Cellar the lift car can be seen at the bottom of its
-  shaft, behind a grille, something brass inside. Upstairs the winch has a
-  bare spindle; the loose handle on the Parlour stove fits it. Wound up, the
-  car brings the front door key.
-- **Slides:** held together, each picture sits in a ring (boat in red, bird in
-  green, fish in blue, a sun outside them all). The front door's picture
-  wheels sit in rings of those colors.
-
-Red herrings are quiet: nothing planted is always wrong. The Study clock just
-keeps the real time, the landscapes are only landscapes, and the attic has a
-child's drawing of a sun. `tests/clockmaker.test.ts` plays the route through the
-game's rules, checks no kind of puzzle repeats and the keys come by different
-routes, and that the locked floors stay shut until opened. Changing the house
-means bumping `HOUSE_VERSION`, so an older saved house starts again.
+It has rules of its own (`rules.ts`), apart from the generated rooms, because
+those have no hours. [docs/clockmakers-house.md](docs/clockmakers-house.md)
+explains the design and the whole route (it gives everything away).
+`tests/house.test.ts` plays the route, checks the rules about time, and wanders
+at random 1,500 times to check that the hints always lead out. Changing the
+house means bumping `HOUSE_VERSION`, so an older saved house starts again.
 
 ## Status
 
@@ -308,7 +290,14 @@ that the keyhole is needed, `tests/lines.test.ts` plays each whole line and chec
 differ, and `tests/clickable.test.ts` checks that everything there is to take has
 a spot to click.
 
-To see a house played to the end with real, hit-tested clicks, run this in the
+To see the Clockmaker's House played to the end with real clicks, run this in
+the browser's console on the home screen (`src/dev/playHouse.ts`):
+
+```js
+await (await import('/src/dev/playHouse.ts')).playHouse()
+```
+
+To see a generated house played to the end with real, hit-tested clicks, run this in the
 console of the dev server's home page. It returns only the houses it could not
 finish, and why (`src/dev/playthrough.ts`):
 
@@ -341,11 +330,11 @@ Pages to "GitHub Actions" as the source.
 ```
 src/core/       rng.ts (seeded PRNG), types.ts, play.ts (room rules), state.ts (reducer), hints.ts, markers.ts
 src/generator/  generate.ts, solver.ts, params.ts (how big and hard a house is)
-src/levels/     hand-made rooms (clockmaker.ts)
+src/house/      the Clockmaker's House: rules, scenes, things, the game view
 src/mechanics/  registry with the version each mechanic was introduced in
 src/save/       saveService.ts
 src/ui/         App (home screen), RoomView, CloseUp, Puzzles, HintButton, Papers (photo, plan), AreaPicture, ObjectArt, ClueView, theme, styles.css
-tests/          fuzz, generator (determinism and mutation), house-layouts, hints, state and save, clockmaker, camera, theme contrast
+tests/          fuzz, generator (determinism and mutation), house-layouts, hints, state and save, house, camera, theme contrast
 ```
 
 `core`, `generator`, `levels` and `mechanics` import nothing from `ui`, so they run in

@@ -2,7 +2,10 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { emptyState, reduce, type Mode, type Shelved } from '../core/state';
 import type { Room } from '../core/types';
 import { generateRoom } from '../generator/generate';
-import { clockmakerHouse, HOUSE_TITLE } from '../levels/clockmaker';
+import { hintFor } from '../core/hints';
+import { HouseGame } from '../house/HouseGame';
+import { HOUSE_TITLE, newHouse } from '../house/rules';
+import { HAND_AT, HouseScene, lightOf } from '../house/scenes';
 import { AreaPicture } from './AreaPicture';
 import { browserStorage, claimWriterLock, loadSave, SaveService } from '../save/saveService';
 import { useCloseUp } from './CloseUp';
@@ -21,20 +24,28 @@ function formatTime(ms: number): string {
 
 /** Each game's first screen, drawn once for the home screen's tiles. */
 const PREVIEW_SEED = 7;
-let previews: Record<Mode, Room> | null = null;
-function previewRooms(): Record<Mode, Room> {
-  previews ??= { infinite: generateRoom(PREVIEW_SEED, 1, []), house: clockmakerHouse() };
-  return previews;
+let preview: Room | null = null;
+function Preview({ mode }: { mode: Mode }) {
+  if (mode === 'house') {
+    const s = newHouse();
+    return (
+      <>
+        <HouseScene s={s} id="tile-house" angle={HAND_AT[s.hour]} finale={0} />
+        <rect class="hour-light" width={STAGE_W} height={STAGE_H} style={{ fill: lightOf(s) }} />
+      </>
+    );
+  }
+  preview ??= generateRoom(PREVIEW_SEED, 1, []);
+  return <AreaPicture room={preview} areaId={preview.startArea} id="tile-infinite" />;
 }
 
 /** One game on the home screen: a picture of its first screen, its name, and where she is in it. */
 function GameTile({ mode, title, blurb, progress, onOpen, onRestart }: { mode: Mode; title: string; blurb: string; progress: string | null; onOpen: () => void; onRestart: (() => void) | null }) {
-  const room = previewRooms()[mode];
   return (
     <div class="game-tile">
       <button class="tile-face" onClick={onOpen} aria-label={`${title}. ${blurb}${progress ? ` ${progress}.` : ''}`}>
         <svg class="tile-picture" viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} aria-hidden="true">
-          <AreaPicture room={room} areaId={room.startArea} id={`tile-${mode}`} />
+          <Preview mode={mode} />
         </svg>
         <span class="tile-text">
           <span class="tile-title">{title}</span>
@@ -52,9 +63,8 @@ function GameTile({ mode, title, blurb, progress, onOpen, onRestart }: { mode: M
 }
 
 /** Where she is in a game, for its tile: null when it has not been started. */
-function progressOf(g: Shelved | undefined, mode: Mode): string | null {
+function progressOf(g: Shelved | undefined): string | null {
   if (!g?.room) return null;
-  if (mode === 'house') return g.roomState?.escaped ? 'Escaped' : 'In progress';
   return g.roomState?.escaped ? `Room ${g.roomNumber} escaped` : `Room ${g.roomNumber}`;
 }
 
@@ -169,9 +179,31 @@ export function App() {
   const rootClass = `app ${reduced ? 'reduced-motion' : ''}`;
   const rootStyle = { '--text-scale': String(state.settings.textScale) } as Record<string, string>;
 
+  if (state.mode === 'house' && state.clock && state.screen === 'room')
+    return (
+      <main class={`${rootClass} playing`} style={rootStyle}>
+        <HouseGame state={state} dispatch={dispatch} reduced={reduced} notice={notice} time={formatTime(state.clock.ms)} />
+        <p class="turn-hint" aria-hidden="true">Turn your phone sideways for a bigger room.</p>
+      </main>
+    );
+
+  if (state.mode === 'house' && state.clock && state.screen === 'escaped')
+    return (
+      <main class={`${rootClass} escaped-screen`} style={rootStyle}>
+        <div class="door-card">
+          <h1>You escaped {HOUSE_TITLE}</h1>
+          <p>Time: {formatTime(state.clock.ms)}</p>
+          <div class="actions column">
+            <button class="primary" onClick={() => dispatch({ type: 'to-title' })}>Back to the games</button>
+            <button onClick={() => dispatch({ type: 'restart-house' })}>Play it again</button>
+          </div>
+        </div>
+      </main>
+    );
+
   if (state.screen === 'title' || !state.room || !state.roomState) {
     const here = (mode: Mode): Shelved | undefined => (state.mode === mode ? state : state.shelf[mode]);
-    const progress = (mode: Mode) => progressOf(here(mode), mode);
+    const progress = (mode: Mode) => (mode === 'house' ? (state.clock ? (state.clock.s.won ? 'Escaped' : 'In progress') : null) : progressOf(here(mode)));
     const open = (mode: Mode) => dispatch({ type: 'open-game', mode, runSeed: newSeed() });
     return (
       <main class={`${rootClass} title-screen home`} style={rootStyle}>
@@ -179,7 +211,7 @@ export function App() {
           <GameTile
             mode="house"
             title={HOUSE_TITLE}
-            blurb="One house, from the cellar to the attic. About fifteen minutes."
+            blurb="One house, one long puzzle. Take your time with it."
             progress={progress('house')}
             onOpen={() => open('house')}
             onRestart={progress('house') ? () => dispatch({ type: 'restart-house' }) : null}
@@ -199,21 +231,13 @@ export function App() {
   }
 
   const { room, roomState: rs } = state;
-  const house = state.mode === 'house';
 
   if (state.screen === 'escaped' && !doorOpening) {
     return (
       <main class={`${rootClass} escaped-screen`} style={rootStyle}>
         <div class="door-card">
-          {house ? <h1>You escaped {HOUSE_TITLE}</h1> : <h1>Room {room.roomNumber} escaped</h1>}
+          <h1>Room {room.roomNumber} escaped</h1>
           <p>Time: {formatTime(state.roomElapsedMs)}</p>
-          {house ? (
-            <div class="actions column">
-              <button class="primary" onClick={() => dispatch({ type: 'to-title' })}>Back to the games</button>
-              <button onClick={() => dispatch({ type: 'restart-house' })}>Play it again</button>
-            </div>
-          ) : (
-            <>
               <p class="quiet">
                 {state.stats.roomsEscaped} {state.stats.roomsEscaped === 1 ? 'room' : 'rooms'} escaped this run · run seed {state.runSeed}
               </p>
@@ -221,8 +245,6 @@ export function App() {
                 <button class="primary" onClick={() => dispatch({ type: 'next-room' })}>Next room</button>
                 <button onClick={() => dispatch({ type: 'to-title' })}>Back to the games</button>
               </div>
-            </>
-          )}
         </div>
       </main>
     );
@@ -250,10 +272,10 @@ export function App() {
           </p>
         )}
         <div class="frame-corner">
-          <span class="timer" aria-label={`${house ? HOUSE_TITLE : `Room ${room.roomNumber}`}, time ${formatTime(state.roomElapsedMs)}`}>
+          <span class="timer" aria-label={`Room ${room.roomNumber}, time ${formatTime(state.roomElapsedMs)}`}>
             {formatTime(state.roomElapsedMs)}
           </span>
-          <HintButton room={room} rs={rs} />
+          <HintButton find={() => hintFor(room, rs)} changed={rs} />
           <button class="frame-button" onClick={() => dispatch({ type: 'to-title' })}>Menu</button>
         </div>
         {notice && <p class="frame-notice">{notice}</p>}

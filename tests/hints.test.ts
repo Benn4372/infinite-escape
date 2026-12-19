@@ -4,7 +4,6 @@ import { applyAction, initialState, type PlayAction } from '../src/core/play';
 import type { Room, RoomState } from '../src/core/types';
 import { generateRoom } from '../src/generator/generate';
 import { solve } from '../src/generator/solver';
-import { clockmakerHouse } from '../src/levels/clockmaker';
 
 /** Plays a room through, asking for a hint before every action. */
 function hintsAlongTheWay(room: Room): { asked: number; states: RoomState[] } {
@@ -31,10 +30,6 @@ describe('hints', () => {
   it('has a three-step hint at every moment of a generated room', () => {
     for (let seed = 1; seed <= 60; seed++) hintsAlongTheWay(generateRoom(seed, 1 + (seed % 40)));
   }, 60_000);
-
-  it('has a hint at every moment of the house', () => {
-    hintsAlongTheWay(clockmakerHouse());
-  });
 
   it('works from wherever she has got to, even after doing things in her own order', () => {
     const room = generateRoom(5, 12);

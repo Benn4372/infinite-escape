@@ -1,7 +1,7 @@
 // GameState and the single reducer: every change goes through `reduce`.
 
 import { generateRoom } from '../generator/generate';
-import { clockmakerHouse } from '../levels/clockmaker';
+import { newHouse, play as playHouse, type HouseState, type Move as HouseMove } from '../house/rules';
 import { applyAction, holderOf, initialState, isGone, lockById, objectById, type PlayAction } from './play';
 import type { Content, RecentRoom, Room, RoomState } from './types';
 
@@ -39,6 +39,8 @@ export interface GameState {
   recentRooms: RecentRoom[];
   stats: Stats;
   settings: Settings;
+  /** The Clockmaker's House, which has rules of its own: where she is in it, and for how long. */
+  clock: { s: HouseState; ms: number } | null;
   ui: {
     overlay: Overlay | null;
     selectedItem: string | null;
@@ -55,6 +57,9 @@ export type GameAction =
   | { type: 'open-game'; mode: Mode; runSeed: number }
   /** Start the house again from the front door. */
   | { type: 'restart-house' }
+  | { type: 'clock'; move: HouseMove }
+  /** The ending has played out. */
+  | { type: 'clock-done' }
   | { type: 'load'; state: GameState }
   | { type: 'to-title' }
   | { type: 'play'; action: PlayAction }
@@ -84,6 +89,7 @@ export function emptyState(): GameState {
     recentRooms: [],
     stats: { roomsEscaped: 0, totalMs: 0, wrongAttempts: 0 },
     settings: { ...DEFAULT_SETTINGS },
+    clock: null,
     ui: { overlay: null, selectedItem: null, message: null, messageSeq: 0, lastOutcome: null },
   };
 }
@@ -93,8 +99,7 @@ function enterRoom(state: GameState, runSeed: number, roomNumber: number, recent
 }
 
 function enterHouse(state: GameState): GameState {
-  const room = clockmakerHouse();
-  return showRoom({ ...state, mode: 'house', stats: { roomsEscaped: 0, totalMs: 0, wrongAttempts: 0 } }, room, 0, room.roomNumber, []);
+  return { ...state, mode: 'house', screen: 'room', clock: { s: newHouse(), ms: 0 }, ui: { ...emptyState().ui, messageSeq: state.ui.messageSeq } };
 }
 
 function showRoom(state: GameState, room: Room, runSeed: number, roomNumber: number, recent: RecentRoom[]): GameState {
@@ -345,15 +350,29 @@ export function reduce(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'new-run': {
       const s = switchTo(state, 'infinite');
-      return enterRoom({ ...emptyState(), settings: s.settings, shelf: s.shelf }, action.runSeed, 1, []);
+      return enterRoom({ ...emptyState(), settings: s.settings, shelf: s.shelf, clock: s.clock }, action.runSeed, 1, []);
     }
     case 'open-game': {
       const s = switchTo(state, action.mode);
+      if (action.mode === 'house') return s.clock ? { ...s, screen: s.clock.s.won ? 'escaped' : 'room', ui: { ...emptyState().ui, messageSeq: s.ui.messageSeq } } : enterHouse(s);
       if (s.room && s.roomState) return { ...s, screen: s.roomState.escaped ? 'escaped' : 'room' };
-      return action.mode === 'house' ? enterHouse(s) : enterRoom({ ...s, stats: NO_PROGRESS.stats }, action.runSeed, 1, []);
+      return enterRoom({ ...s, stats: NO_PROGRESS.stats }, action.runSeed, 1, []);
     }
     case 'restart-house':
       return enterHouse(switchTo(state, 'house'));
+    case 'clock': {
+      if (!state.clock) return state;
+      const res = playHouse(state.clock.s, action.move);
+      // Two things that do not go together: the one she clicked is simply the one in her hand now.
+      const held = action.move.type === 'join' ? (res.state === state.clock.s ? action.move.b : null) : state.ui.selectedItem;
+      return {
+        ...state,
+        clock: { ...state.clock, s: res.state },
+        ui: { ...state.ui, message: res.say, messageSeq: state.ui.messageSeq + 1, lastOutcome: res.fx ?? null, selectedItem: held && res.state.bag.some((t) => t === held) && res.fx !== 'won' ? held : null },
+      };
+    }
+    case 'clock-done':
+      return state.clock?.s.won && state.mode === 'house' && state.screen === 'room' ? { ...state, screen: 'escaped' } : state;
     case 'load':
       return action.state;
     case 'to-title':
@@ -407,7 +426,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
       if (state.runSeed === null || state.mode !== 'infinite') return state;
       return enterRoom(state, state.runSeed, state.roomNumber + 1, state.recentRooms);
     case 'jump': {
-      const s = enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf }, action.runSeed, action.roomNumber, []);
+      const s = enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf, clock: state.clock }, action.runSeed, action.roomNumber, []);
       const papers = action.carry ? (s.room?.clues ?? []).filter((c) => ['photo', 'map', 'tile', 'slide', 'pipes', 'sheet'].includes(c.kind)).map((c) => c.id) : [];
       if (s.roomState && papers.length) s.roomState = { ...s.roomState, pickedUp: papers, knownClues: [...s.roomState.knownClues, ...papers] };
       const area = s.room?.areas.find((a) => a.id === action.areaId);
@@ -418,6 +437,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
     }
     case 'tick':
       if (state.screen !== 'room') return state;
+      if (state.mode === 'house') return state.clock && !state.clock.s.won ? { ...state, clock: { ...state.clock, ms: state.clock.ms + action.ms } } : state;
       return { ...state, roomElapsedMs: state.roomElapsedMs + action.ms };
     case 'settings':
       return { ...state, settings: { ...state.settings, ...action.settings } };
