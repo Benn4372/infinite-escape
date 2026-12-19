@@ -45,6 +45,8 @@ never open. It only will if both are out at once.
 7. **The wedding.** Put her on her rail at noon. They still never meet. Under the
    blue paint of the wedding picture (the turpentine takes it off) is the day
    they did: an eclipse. Take the moon out of its hollow and put it over the sun.
+   (Clicking the moon turns the hand to it; clicking it again picks it up. The
+   tab on its rim picks it up straight away.)
 
 Steps 2-3 and 4-5 can be done in either order; 6 needs both. The painting
 explains step 7 but is not needed for it. Trying the eclipse early works, and

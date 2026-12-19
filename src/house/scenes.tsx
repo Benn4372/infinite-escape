@@ -75,7 +75,8 @@ export function placesIn(s: HouseState): Place[] {
     const moon = where(s, 'moon');
     const disc = moon === 'night' ? PICTURE_AT[0] : moon === 'sun' ? PICTURE_AT[2] : null;
     const goes = clockGoes(s);
-    const hour = (to: Hour): Move | undefined => (goes ? { type: 'hour', to } : undefined);
+    // A picture the hand already points to is touched instead of turned to: that is how the moon is picked up.
+    const hour = (to: Hour): Move | undefined => (goes && s.hour !== to ? { type: 'hour', to } : undefined);
     const open = hatchOpen(s);
     return [
       { label: 'Doorway to the workshop', box: { x: 10, y: FLOOR_Y - 300, w: 130, h: 300 }, move: walk('workshop') },
@@ -95,7 +96,7 @@ export function placesIn(s: HouseState): Place[] {
       { in: 'clock', label: moon === 'sun' ? 'The silver disc, over the sun' : 'A sun', box: around(PICTURE_AT[2].x, PICTURE_AT[2].y, 78), round: true, spot: 'sun-picture', move: hour(NOON) },
       { in: 'clock', label: 'A sunset', box: around(PICTURE_AT[3].x, PICTURE_AT[3].y, 78), round: true, spot: 'dial', move: hour(EVENING) },
       { in: 'clock', label: moon === 'night' ? 'A sleeping moon' : 'A round, empty hollow', box: around(PICTURE_AT[0].x, PICTURE_AT[0].y, 78), round: true, spot: 'moon-hollow', move: hour(MIDNIGHT) },
-      ...(disc ? [{ in: 'clock' as Look, label: 'A small notch at the edge of the disc', box: around(disc.x + 27, disc.y + 27, 30), round: true, spot: 'notch' as Spot }] : []),
+      ...(disc ? [{ in: 'clock' as Look, label: 'A small notch at the edge of the disc', box: around(disc.x + 34, disc.y + 32, 46), round: true, spot: 'notch' as Spot }] : []),
       { in: 'clock', label: 'A little door with a moon on it', box: { x: 566, y: 350, w: 150, h: 96 }, spot: 'rail-his' },
       { in: 'clock', label: 'A little door with a sun on it', box: { x: 884, y: 350, w: 150, h: 96 }, spot: 'rail-hers' },
       { in: 'door', label: 'The front door', box: { x: 600, y: FRONT.y, w: 400, h: FRONT.h }, spot: 'door' },

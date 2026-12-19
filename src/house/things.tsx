@@ -185,7 +185,8 @@ export function Bride({ x, y, s = 1, asleep }: At & { asleep?: boolean }) {
 export function MoonDisc({ x, y, r, milk }: { x: number; y: number; r: number; milk?: boolean }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${r / 34})`}>
-      <path d="M22 22 L31 24 L29 31 L21 27 Z" fill="#AEB6BC" stroke="#59636A" stroke-width="1.5" />
+      <path d="M14 28 L34 40 Q44 42 42 32 L28 14 Z" fill="#C9D1D6" stroke="#59636A" stroke-width="2" />
+      <circle cx="34" cy="32" r="3.5" fill="#59636A" />
       <circle r="34" fill="#DCE2E4" stroke="#59636A" stroke-width="2" />
       <circle r="29" fill={milk ? '#FBF8EE' : '#C9D1D6'} stroke="#9AA4AA" stroke-width="1" />
       {!milk && (

@@ -268,6 +268,8 @@ function use(s: HouseState, spot: Spot, item?: Thing): Result {
     case 'moon-hollow':
     case 'sun-picture': {
       const to: Place = spot === 'sun-picture' ? 'sun' : 'night';
+      // The disc itself comes away in her hand, whatever else she is holding.
+      if (where(s, 'moon') === to) return liftMoon(s);
       if (item === 'moon') {
         const say = to === 'sun' ? 'The silver disc fits over the sun, edge to edge, as if it had been cut to. A thin bright ring shows all round it.' : 'The silver face drops into the hollow with a click. The sleeping moon is back at the bottom of the day.';
         const next = place(s, 'moon', to, MIDNIGHT);
@@ -280,10 +282,7 @@ function use(s: HouseState, spot: Spot, item?: Thing): Result {
     case 'notch': {
       const place_ = where(s, 'moon');
       if (place_ !== 'night' && place_ !== 'sun') return { state: s, say: null };
-      if (item && item !== 'moon') return other(s, item, 'the disc');
-      if (place_ === 'night' && s.hour === MIDNIGHT) return no(s, 'You get a fingernail under the edge. It will not come while the hand is resting on it.');
-      const lit = eclipse(s);
-      return ok(take(s, 'moon'), lit ? 'You slip a fingernail into the notch and lift the disc away. Daylight falls back into the house.' : 'You slip a fingernail into the notch, and the disc comes away in your hand.', lit ? 'hour' : undefined);
+      return liftMoon(s);
     }
     case 'rail-hers':
       if (!hersOut(s)) return no(s, item === 'bride' ? 'The little door is shut. This is not her hour.' : 'A little door on the right, painted with a sun. It is shut.');
@@ -397,6 +396,11 @@ const ROOM_OF: Record<Spot, RoomId> = {
   arrow: 'garden', finger: 'garden', string: 'garden', cupid: 'garden', bed: 'garden', gun: 'garden', 'lens-arm': 'garden', 'touch-hole': 'garden', 'glass-roof': 'garden', 'night-cat': 'garden',
   mobile: 'attic', shadow: 'attic', panel: 'attic', 'wrong-panel': 'attic', candle: 'attic', 'round-window': 'attic', dress: 'attic', mold: 'attic',
 };
+
+function liftMoon(s: HouseState): Result {
+  const dark = eclipse(s);
+  return ok(take(s, 'moon'), dark ? 'You lift the disc away, and daylight falls back into the house.' : 'The silver disc comes away in your hand.', dark ? 'hour' : undefined);
+}
 
 /** The clock's weight and the attic hatch, and the string that can join them. */
 function cord(s: HouseState, spot: 'weight' | 'ring', item?: Thing): Result {
@@ -541,7 +545,7 @@ export function nextStep(s: HouseState): Step | null {
 
   const moonAt = where(s, 'moon');
   const brideReady = where(s, 'bride') === 'rail';
-  if (moonAt === 'sun' && !brideReady) return step('too-soon', 'hall', [], use_('notch'), ['He came out, and nobody was there to meet him. Someone is missing from the clock.', 'You have the right idea, too soon. The moon is needed in its own place for now.', 'Lift the moon off the sun by its notch, and put it back in the hollow at the bottom of the clock.']);
+  if (moonAt === 'sun' && !brideReady) return step('too-soon', 'hall', [], use_('notch'), ['He came out, and nobody was there to meet him. Someone is missing from the clock.', 'You have the right idea, too soon. The moon is needed in its own place for now.', 'Click the moon to lift it off the sun, and put it back in the hollow at the bottom of the clock.']);
 
   if (where(s, 'lens') === 'start') {
     const i = [0, 1, 2].find((n) => s.dials[n] !== DIAL_ANSWER[n]);
@@ -597,9 +601,9 @@ export function nextStep(s: HouseState): Step | null {
   if (!brideReady) return step('rail', 'hall', [NOON], use_('rail-hers', 'bride'), ['She holds out one hand, as somebody else does, somewhere in this house.', 'On the great clock, the door with the sun on it opens at one hour of the day, and its rail is empty.', 'Turn the clock to noon, and put her on the rail that comes out of the right-hand little door.']);
 
   const meet: [string, string, string] = shows(s, 'clean', EVENING)
-    ? ['She comes out by day and he by night, and the door needs both. They have stood together once. You have seen the picture.', 'On their wedding day the moon was in front of the sun. You have both of those, on the clock.', 'Lift the moon out of its hollow by the notch, put it over the sun at the top of the clock, and turn the hand to it.']
-    : ['She comes out by day and he by night, and the door needs both. They must have stood together once. Somebody has painted over part of that day.', 'There is a black, starry sky under the blue of the wedding painting. The cabinet’s fourth flower, the one that opens at midnight, gives you something to clean it with.', 'It was an eclipse. Lift the moon out of its hollow by the notch, put it over the sun at the top of the clock, and turn the hand to it.'];
-  if (moonAt === 'night') return step('meet', 'hall', [NOON, MORNING, EVENING], use_('notch'), meet);
+    ? ['She comes out by day and he by night, and the door needs both. They have stood together once. You have seen the picture.', 'On their wedding day the moon was in front of the sun. You have both of those, on the clock.', 'Lift the moon out of its hollow (click it, and again if the hand only turns to it), put it over the sun at the top of the clock, and turn the hand to it.']
+    : ['She comes out by day and he by night, and the door needs both. They must have stood together once. Somebody has painted over part of that day.', 'There is a black, starry sky under the blue of the wedding painting. The cabinet’s fourth flower, the one that opens at midnight, gives you something to clean it with.', 'It was an eclipse. Lift the moon out of its hollow (click it, and again if the hand only turns to it), put it over the sun at the top of the clock, and turn the hand to it.'];
+  if (moonAt === 'night') return step('meet', 'hall', [], use_('notch'), meet);
   if (moonAt === 'bag') return step('meet', 'hall', [], use_('sun-picture', 'moon'), meet);
   return step('meet', 'hall', [NOON], { type: 'hour', to: NOON }, meet);
 }

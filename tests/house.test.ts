@@ -152,6 +152,24 @@ describe('the two figures', () => {
     expect(early.say).toContain('empty rail');
   });
 
+  it('the moon can be picked up at every hour, from either place, with anything in hand', () => {
+    const s = follow(newHouse(), (x) => where(x, 'moon') === 'night' && x.bag.includes('lens') === false && x.bag.length > 0).s;
+    const home = s.room === 'hall' ? s : run(s, go('hall'));
+    for (const h of [0, 1, 2, 3] as Hour[]) {
+      const at = home.hour === h ? home : run(home, hour(h));
+      for (const held of [undefined, at.bag[0]]) {
+        const up = run(at, use('moon-hollow', held));
+        expect(up.bag).toContain('moon');
+        expect(run(up, use('sun-picture', 'moon'), use('sun-picture', held)).bag).toContain('moon');
+      }
+      expect(run(at, use('notch')).bag).toContain('moon');
+      // On screen: one click brings the hand to it, the next picks it up.
+      const click = (x: HouseState) => placesIn(x).find((p) => p.spot === 'moon-hollow');
+      if (h !== MIDNIGHT) expect(click(at)?.move).toEqual(hour(MIDNIGHT));
+      else expect(click(at)?.move).toBeUndefined();
+    }
+  });
+
   it('the painting under the paint is there to be found, but not needed', () => {
     let s = follow(newHouse(), (x) => where(x, 'bride') === 'rail').s;
     expect(shows(s, 'clean', EVENING)).toBe(false);
