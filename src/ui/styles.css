@@ -1454,3 +1454,132 @@ button.tile-restart:hover:not(:disabled) {
 .reduced-motion .heart {
   animation: none;
 }
+
+/* The Last Act: the weather, and what turns when it is worked. */
+.weather-rain {
+  animation: fall 1000ms linear infinite;
+}
+
+.weather-snow {
+  animation: fall 14s linear infinite;
+}
+
+@keyframes fall {
+  to {
+    transform: translateY(1000px);
+  }
+}
+
+.weather-wind {
+  animation: blow 2600ms linear infinite;
+}
+
+@keyframes blow {
+  to {
+    transform: translateX(1700px);
+  }
+}
+
+.drum {
+  animation: drum 1800ms linear infinite;
+}
+
+@keyframes drum {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.drum-lines {
+  animation: drum-lines 300ms steps(2) infinite;
+}
+
+@keyframes drum-lines {
+  to {
+    transform: translateY(14px);
+  }
+}
+
+.cradle {
+  animation: cradle 1400ms ease-in-out infinite alternate;
+}
+
+@keyframes cradle {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: rotate(3deg);
+  }
+}
+
+.sandbag,
+.trap-wheel {
+  transition: transform 1200ms ease-in-out;
+}
+
+.vine-up {
+  animation: vine-up 1600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes vine-up {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.chimney-smoke {
+  animation: smoke 2600ms ease-in-out infinite alternate;
+}
+
+@keyframes smoke {
+  to {
+    transform: translateX(14px);
+  }
+}
+
+.fireflies g {
+  animation: firefly 2400ms ease-in-out infinite alternate;
+}
+
+@keyframes firefly {
+  from {
+    opacity: 0.25;
+    transform: translate(0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate(14px, -18px);
+  }
+}
+
+.sift {
+  animation: sift 2200ms linear infinite;
+}
+
+@keyframes sift {
+  from {
+    transform: translateY(-120px);
+  }
+  to {
+    transform: translateY(140px);
+  }
+}
+
+.reduced-motion .weather-rain,
+.reduced-motion .weather-snow,
+.reduced-motion .weather-wind,
+.reduced-motion .drum,
+.reduced-motion .drum-lines,
+.reduced-motion .cradle,
+.reduced-motion .vine-up,
+.reduced-motion .chimney-smoke,
+.reduced-motion .fireflies g,
+.reduced-motion .sift {
+  animation: none;
+}
+
+.reduced-motion .sandbag,
+.reduced-motion .trap-wheel {
+  transition: none;
+}

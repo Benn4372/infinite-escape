@@ -184,7 +184,7 @@ describe('in the game', () => {
     let s = reduce(emptyState(), { type: 'new-run', runSeed: 5 });
     const room = s.room;
     s = reduce(s, { type: 'open-game', mode: 'house', runSeed: 1 });
-    s = reduce(s, { type: 'clock', move: go('garden') });
+    s = reduce(s, { type: 'scene', move: go('garden') });
     s = reduce(s, { type: 'tick', ms: 5000 });
     s = reduce(s, { type: 'to-title' });
     s = reduce(s, { type: 'open-game', mode: 'infinite', runSeed: 99 });
@@ -200,7 +200,7 @@ describe('in the game', () => {
 
   it('a house saved before the remake starts again, and the endless rooms survive', () => {
     const run_ = reduce(emptyState(), { type: 'new-run', runSeed: 5 });
-    const { clock: _none, ...old } = run_;
+    const { clock: _none, theatre: _neither, ...old } = run_;
     const playing = decodeSave(encodeSave({ ...old, mode: 'house', shelf: { infinite: run_ } } as unknown as typeof run_, 0));
     expect(playing?.screen).toBe('title');
     expect(playing?.clock).toBeNull();
@@ -213,7 +213,7 @@ describe('in the game', () => {
     let s = reduce(emptyState(), { type: 'open-game', mode: 'house', runSeed: 1 });
     const bag = follow(newHouse(), (x) => x.bag.includes('horn') && x.bag.includes('lens')).s;
     s = { ...s, clock: { s: bag, ms: 0 }, ui: { ...s.ui, selectedItem: 'horn' } };
-    expect(reduce(s, { type: 'clock', move: { type: 'join', a: 'horn', b: 'lens' } }).ui.selectedItem).toBe('lens');
+    expect(reduce(s, { type: 'scene', move: { type: 'join', a: 'horn', b: 'lens' } }).ui.selectedItem).toBe('lens');
   });
 
   it('every step of the hints has a spot to click, in the room or looking closer', () => {

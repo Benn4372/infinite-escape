@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import { emptyState, reduce, type Mode, type Shelved } from '../core/state';
+import { emptyState, isHandMade, reduce, sceneOf, type HandMade, type Mode, type Shelved } from '../core/state';
 import type { Room } from '../core/types';
 import { generateRoom } from '../generator/generate';
 import { hintFor } from '../core/hints';
-import { HouseGame } from '../house/HouseGame';
-import { HOUSE_TITLE, newHouse } from '../house/rules';
-import { HAND_AT, HouseScene, lightOf } from '../house/scenes';
+import { HOUSE } from '../house/def';
+import { THEATRE } from '../theatre/def';
+import { SceneGame, type SceneDef } from './SceneGame';
 import { AreaPicture } from './AreaPicture';
 import { browserStorage, claimWriterLock, loadSave, SaveService } from '../save/saveService';
 import { useCloseUp } from './CloseUp';
@@ -24,14 +24,16 @@ function formatTime(ms: number): string {
 
 /** Each game's first screen, drawn once for the home screen's tiles. */
 const PREVIEW_SEED = 7;
+const SCENES: Record<HandMade, SceneDef<any>> = { house: HOUSE, theatre: THEATRE };
 let preview: Room | null = null;
 function Preview({ mode }: { mode: Mode }) {
-  if (mode === 'house') {
-    const s = newHouse();
+  if (isHandMade(mode)) {
+    const { Scene, light, start } = SCENES[mode];
+    const s = start();
     return (
       <>
-        <HouseScene s={s} id="tile-house" angle={HAND_AT[s.hour]} finale={0} />
-        <rect class="hour-light" width={STAGE_W} height={STAGE_H} style={{ fill: lightOf(s) }} />
+        <Scene s={s} id={`tile-${mode}`} finale={0} />
+        <rect class="hour-light" width={STAGE_W} height={STAGE_H} style={{ fill: light(s, 0) }} />
       </>
     );
   }
@@ -43,7 +45,7 @@ function Preview({ mode }: { mode: Mode }) {
 function GameTile({ mode, title, blurb, progress, onOpen, onRestart }: { mode: Mode; title: string; blurb: string; progress: string | null; onOpen: () => void; onRestart: (() => void) | null }) {
   return (
     <div class="game-tile">
-      <button class="tile-face" onClick={onOpen} aria-label={`${title}. ${blurb}${progress ? ` ${progress}.` : ''}`}>
+      <button class="tile-face" data-game={mode} onClick={onOpen} aria-label={`${title}. ${blurb}${progress ? ` ${progress}.` : ''}`}>
         <svg class="tile-picture" viewBox={`0 0 ${STAGE_W} ${STAGE_H}`} aria-hidden="true">
           <Preview mode={mode} />
         </svg>
@@ -61,6 +63,11 @@ function GameTile({ mode, title, blurb, progress, onOpen, onRestart }: { mode: M
     </div>
   );
 }
+
+const BLURBS: Record<HandMade, string> = {
+  house: 'One house, one long puzzle. Take your time with it.',
+  theatre: 'An old theatre, and a play that was never finished.',
+};
 
 /** Where she is in a game, for its tile: null when it has not been started. */
 function progressOf(g: Shelved | undefined): string | null {
@@ -179,43 +186,68 @@ export function App() {
   const rootClass = `app ${reduced ? 'reduced-motion' : ''}`;
   const rootStyle = { '--text-scale': String(state.settings.textScale) } as Record<string, string>;
 
-  if (state.mode === 'house' && state.clock && state.screen === 'room')
+  const scene = sceneOf(state);
+  if (scene && isHandMade(state.mode) && state.screen === 'room')
     return (
       <main class={`${rootClass} playing`} style={rootStyle}>
-        <HouseGame state={state} dispatch={dispatch} reduced={reduced} notice={notice} time={formatTime(state.clock.ms)} />
+        <SceneGame
+          key={state.mode}
+          def={SCENES[state.mode]}
+          s={scene.s}
+          held={state.ui.selectedItem}
+          message={state.ui.message}
+          seq={state.ui.messageSeq}
+          fx={state.ui.lastOutcome}
+          reduced={reduced}
+          notice={notice}
+          time={formatTime(scene.ms)}
+          onMove={(move) => dispatch({ type: 'scene', move })}
+          onHold={(itemId) => dispatch({ type: 'select-item', itemId })}
+          onMenu={() => dispatch({ type: 'to-title' })}
+          onDone={() => dispatch({ type: 'scene-done' })}
+        />
         <p class="turn-hint" aria-hidden="true">Turn your phone sideways for a bigger room.</p>
       </main>
     );
 
-  if (state.mode === 'house' && state.clock && state.screen === 'escaped')
+  if (scene && isHandMade(state.mode) && state.screen === 'escaped') {
+    const mode = state.mode;
     return (
       <main class={`${rootClass} escaped-screen`} style={rootStyle}>
         <div class="door-card">
-          <h1>You escaped {HOUSE_TITLE}</h1>
-          <p>Time: {formatTime(state.clock.ms)}</p>
+          <h1>You escaped {SCENES[mode].title}</h1>
+          <p>Time: {formatTime(scene.ms)}</p>
           <div class="actions column">
             <button class="primary" onClick={() => dispatch({ type: 'to-title' })}>Back to the games</button>
-            <button onClick={() => dispatch({ type: 'restart-house' })}>Play it again</button>
+            <button onClick={() => dispatch({ type: 'restart-scene', mode })}>Play it again</button>
           </div>
         </div>
       </main>
     );
+  }
 
   if (state.screen === 'title' || !state.room || !state.roomState) {
     const here = (mode: Mode): Shelved | undefined => (state.mode === mode ? state : state.shelf[mode]);
-    const progress = (mode: Mode) => (mode === 'house' ? (state.clock ? (state.clock.s.won ? 'Escaped' : 'In progress') : null) : progressOf(here(mode)));
+    const progress = (mode: Mode): string | null => {
+      if (!isHandMade(mode)) return progressOf(here(mode));
+      const at = sceneOf(state, mode);
+      return at ? (at.s.won ? 'Escaped' : 'In progress') : null;
+    };
     const open = (mode: Mode) => dispatch({ type: 'open-game', mode, runSeed: newSeed() });
     return (
       <main class={`${rootClass} title-screen home`} style={rootStyle}>
         <div class="tiles">
-          <GameTile
-            mode="house"
-            title={HOUSE_TITLE}
-            blurb="One house, one long puzzle. Take your time with it."
-            progress={progress('house')}
-            onOpen={() => open('house')}
-            onRestart={progress('house') ? () => dispatch({ type: 'restart-house' }) : null}
-          />
+          {(['house', 'theatre'] as const).map((mode) => (
+            <GameTile
+              key={mode}
+              mode={mode}
+              title={SCENES[mode].title}
+              blurb={BLURBS[mode]}
+              progress={progress(mode)}
+              onOpen={() => open(mode)}
+              onRestart={progress(mode) ? () => dispatch({ type: 'restart-scene', mode }) : null}
+            />
+          ))}
           <GameTile
             mode="infinite"
             title="Infinite"

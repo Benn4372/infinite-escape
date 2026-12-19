@@ -2,9 +2,11 @@
 // click in them. The art is only drawn from the state; `placesIn` lists every
 // spot, so what can be clicked and what is drawn use the same numbers.
 
+import { useRef } from 'preact/hooks';
 import { Backdrop } from '../ui/Backdrop';
 import { WALKWAY_DOOR } from '../ui/glitchArt';
 import { Doorway } from '../ui/ObjectArt';
+import type { ScenePicture } from '../ui/SceneGame';
 import { CeilingHatch, Trapdoor } from '../ui/Passages';
 import type { Box } from '../ui/Systems';
 import { FLOOR_Y, STAGE_H, STAGE_W } from '../ui/theme';
@@ -743,20 +745,26 @@ function Attic({ s, id }: SceneProps) {
   );
 }
 
-export interface SceneProps {
+interface SceneProps {
   s: HouseState;
   /** Unique per picture on the page: patterns are defined by id. */
   id: string;
   /** Which way the clock's hand points, in degrees, counting every turn it has made. */
   angle: number;
   /** The ending: 0 not yet, 1 the two of them meet, 2 the door opens. */
-  finale: 0 | 1 | 2;
+  finale: number;
 }
 
-export const HAND_AT: Record<Hour, number> = { 0: 180, 1: 270, 2: 0, 3: 90 };
+const HAND_AT: Record<Hour, number> = { 0: 180, 1: 270, 2: 0, 3: 90 };
 
 /** The room she is in, at the hour it is. */
-export function HouseScene(props: SceneProps) {
-  const Room = { hall: Hall, workshop: Workshop, garden: Garden, attic: Attic }[props.s.room];
-  return <Room {...props} />;
+export function HouseScene({ s, id, finale }: ScenePicture<HouseState>) {
+  // The hand always goes forward, the way a clock does.
+  const turned = useRef({ hour: s.hour, angle: HAND_AT[s.hour] });
+  if (turned.current.hour !== s.hour) {
+    const on = (((HAND_AT[s.hour] - turned.current.angle) % 360) + 360) % 360;
+    turned.current = { hour: s.hour, angle: turned.current.angle + on };
+  }
+  const Room = { hall: Hall, workshop: Workshop, garden: Garden, attic: Attic }[s.room];
+  return <Room s={s} id={id} finale={finale} angle={turned.current.angle} />;
 }

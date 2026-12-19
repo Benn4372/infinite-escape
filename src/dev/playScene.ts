@@ -1,12 +1,12 @@
-// Plays the Clockmaker's House to the end with real, hit-tested clicks, the
-// way its hints say to. Development only: run it from the browser's console on
-// the home screen (README, "Run it").
+// Plays a hand-made room to the end with real, hit-tested clicks, the way its
+// hints say to. Development only: run it from the browser's console on the home
+// screen (README, "Run it").
 
-import { newHouse, nextStep, play, type Move } from '../house/rules';
-import { LOOKS, type Look } from '../house/scenes';
+import { HOUSE } from '../house/def';
+import { THEATRE } from '../theatre/def';
+import type { SceneDef, SceneMove, SceneState } from '../ui/SceneGame';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const keyOf = (m: Move): string => (m.type === 'hour' || m.type === 'go' ? `${m.type}:${m.to}` : m.type === 'dial' || m.type === 'turn' ? `${m.type}:${m.i}` : '');
 
 /** A click on the first bit of the element that nothing else covers. Throws if there is none. */
 async function click(find: () => Element | null | undefined, what: string): Promise<void> {
@@ -30,32 +30,31 @@ async function click(find: () => Element | null | undefined, what: string): Prom
   throw new Error(`nothing to click: ${what}`);
 }
 
-export async function playHouse(stopWhen?: (s: ReturnType<typeof newHouse>) => boolean): Promise<{ ok: boolean; moves: number; said: string[]; stuck?: string }> {
+export async function playScene(which: 'house' | 'theatre', stopWhen?: (s: any) => boolean): Promise<{ ok: boolean; moves: number; said: string[]; stuck?: string }> {
+  const def = (which === 'house' ? HOUSE : THEATRE) as SceneDef<any>;
   const $ = (q: string) => document.querySelector(q);
   const said: string[] = [];
-  let s = newHouse();
+  let s: SceneState = def.start();
   let moves = 0;
   try {
-    await click(() => $('.tile-face[aria-label^="The Clockmaker"]'), 'the tile');
+    await click(() => $(`.tile-face[data-game="${which}"]`), 'the tile');
     while (!s.won) {
       if (stopWhen?.(s)) return { ok: true, moves, said };
-      const m = nextStep(s)?.move;
+      const m: SceneMove | undefined = def.nextStep(s)?.move;
       if (!m) throw new Error('no hint');
-      const spot = m.type === 'use' ? m.spot : null;
       const item = m.type === 'use' ? m.item : undefined;
-      const target = spot ? `.stage [data-spot="${spot}"]` : `.stage [data-move="${keyOf(m)}"]`;
+      const target = m.type === 'use' ? `.stage [data-spot="${m.spot}"]` : `.stage [data-move="${m.type}:${m.to ?? m.i}"]`;
       const held = () => $('.slot.held')?.getAttribute('data-thing') ?? undefined;
       if (m.type === 'join') {
-        if (held() !== m.a) await click(() => $(`[data-thing="${m.a}"]`), m.a);
-        await click(() => $(`[data-thing="${m.b}"]`), m.b);
+        if (held() !== m.a) await click(() => $(`[data-thing="${m.a}"]`), `${m.a}`);
+        await click(() => $(`[data-thing="${m.b}"]`), `${m.b}`);
       } else {
         if (held() !== item) await click(() => $(`[data-thing="${item ?? held()}"]`), `bag: ${item}`);
         // Not here? Step back, or look closer at whatever it is part of.
         if (!$(target)) {
           if ($('.closeup-back')) await click(() => $('.closeup-back'), 'Back');
           if (!$(target)) {
-            const looks = (Object.keys(LOOKS) as Look[]).filter((l) => LOOKS[l].room === s.room);
-            for (const l of looks) {
+            for (const l of Object.keys(def.looks).filter((k) => $(`.stage [data-look="${k}"]`))) {
               await click(() => $(`.stage [data-look="${l}"]`), `look: ${l}`);
               await wait(950);
               if ($(target)) break;
@@ -66,7 +65,7 @@ export async function playHouse(stopWhen?: (s: ReturnType<typeof newHouse>) => b
         }
         await click(() => $(target), `${target} for ${JSON.stringify(m)}`);
       }
-      s = play(s, m).state;
+      s = def.play(s, m as never).state;
       moves++;
       const line = $('.closeup-caption strong, .house-message strong')?.textContent;
       if (line && said.at(-1) !== line) said.push(line);
@@ -74,7 +73,7 @@ export async function playHouse(stopWhen?: (s: ReturnType<typeof newHouse>) => b
       const bag = [...document.querySelectorAll('[data-thing]')].map((x) => x.getAttribute('data-thing')).join();
       if (bag !== s.bag.join()) throw new Error(`after ${JSON.stringify(m)} the bag is ${bag}, not ${s.bag.join()}`);
     }
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 500; i++) {
       if ($('.escaped-screen')) return { ok: true, moves, said };
       await wait(60);
     }

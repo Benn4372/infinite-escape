@@ -1,7 +1,9 @@
 // GameState and the single reducer: every change goes through `reduce`.
 
 import { generateRoom } from '../generator/generate';
-import { newHouse, play as playHouse, type HouseState, type Move as HouseMove } from '../house/rules';
+import { newHouse, play as playHouse, type HouseState } from '../house/rules';
+import { newTheatre, play as playTheatre, type TheatreState } from '../theatre/rules';
+import type { SceneMove, SceneResult, SceneState } from '../ui/SceneGame';
 import { applyAction, holderOf, initialState, isGone, lockById, objectById, type PlayAction } from './play';
 import type { Content, RecentRoom, Room, RoomState } from './types';
 
@@ -20,7 +22,17 @@ export interface Stats {
 }
 
 /** The two games on the home screen: endless generated rooms, or the hand-made house. */
-export type Mode = 'infinite' | 'house';
+export type Mode = 'infinite' | HandMade;
+export type HandMade = 'house' | 'theatre';
+
+/** Where each hand-made room's progress is kept, how it starts, and how it is played. */
+export const HAND_MADE: Record<HandMade, { slot: 'clock' | 'theatre'; start: () => SceneState; play: (s: SceneState, m: SceneMove) => SceneResult }> = {
+  house: { slot: 'clock', start: newHouse, play: (s, m) => playHouse(s as HouseState, m as never) },
+  theatre: { slot: 'theatre', start: newTheatre, play: (s, m) => playTheatre(s as TheatreState, m as never) },
+};
+export const isHandMade = (m: Mode): m is HandMade => m !== 'infinite';
+/** The hand-made room being played, if one is. */
+export const sceneOf = (state: GameState, mode: Mode = state.mode): { s: SceneState; ms: number } | null => (isHandMade(mode) ? state[HAND_MADE[mode].slot] : null);
 
 /** One game's progress, set aside while the other is played. */
 export type Shelved = Pick<GameState, 'screen' | 'runSeed' | 'roomNumber' | 'room' | 'roomState' | 'roomElapsedMs' | 'recentRooms' | 'stats'>;
@@ -41,6 +53,8 @@ export interface GameState {
   settings: Settings;
   /** The Clockmaker's House, which has rules of its own: where she is in it, and for how long. */
   clock: { s: HouseState; ms: number } | null;
+  /** The Last Act, the same. */
+  theatre: { s: TheatreState; ms: number } | null;
   ui: {
     overlay: Overlay | null;
     selectedItem: string | null;
@@ -55,11 +69,11 @@ export type GameAction =
   | { type: 'new-run'; runSeed: number }
   /** From the home screen: resume that game where she left it, or start it. */
   | { type: 'open-game'; mode: Mode; runSeed: number }
-  /** Start the house again from the front door. */
-  | { type: 'restart-house' }
-  | { type: 'clock'; move: HouseMove }
+  /** Start a hand-made room again from the beginning. */
+  | { type: 'restart-scene'; mode: HandMade }
+  | { type: 'scene'; move: SceneMove }
   /** The ending has played out. */
-  | { type: 'clock-done' }
+  | { type: 'scene-done' }
   | { type: 'load'; state: GameState }
   | { type: 'to-title' }
   | { type: 'play'; action: PlayAction }
@@ -90,6 +104,7 @@ export function emptyState(): GameState {
     stats: { roomsEscaped: 0, totalMs: 0, wrongAttempts: 0 },
     settings: { ...DEFAULT_SETTINGS },
     clock: null,
+    theatre: null,
     ui: { overlay: null, selectedItem: null, message: null, messageSeq: 0, lastOutcome: null },
   };
 }
@@ -98,8 +113,9 @@ function enterRoom(state: GameState, runSeed: number, roomNumber: number, recent
   return showRoom({ ...state, mode: 'infinite' }, generateRoom(runSeed, roomNumber, recent), runSeed, roomNumber, recent);
 }
 
-function enterHouse(state: GameState): GameState {
-  return { ...state, mode: 'house', screen: 'room', clock: { s: newHouse(), ms: 0 }, ui: { ...emptyState().ui, messageSeq: state.ui.messageSeq } };
+function enterScene(state: GameState, mode: HandMade): GameState {
+  const { slot, start } = HAND_MADE[mode];
+  return { ...state, mode, screen: 'room', [slot]: { s: start(), ms: 0 }, ui: { ...emptyState().ui, messageSeq: state.ui.messageSeq } };
 }
 
 function showRoom(state: GameState, room: Room, runSeed: number, roomNumber: number, recent: RecentRoom[]): GameState {
@@ -350,29 +366,34 @@ export function reduce(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'new-run': {
       const s = switchTo(state, 'infinite');
-      return enterRoom({ ...emptyState(), settings: s.settings, shelf: s.shelf, clock: s.clock }, action.runSeed, 1, []);
+      return enterRoom({ ...emptyState(), settings: s.settings, shelf: s.shelf, clock: s.clock, theatre: s.theatre }, action.runSeed, 1, []);
     }
     case 'open-game': {
       const s = switchTo(state, action.mode);
-      if (action.mode === 'house') return s.clock ? { ...s, screen: s.clock.s.won ? 'escaped' : 'room', ui: { ...emptyState().ui, messageSeq: s.ui.messageSeq } } : enterHouse(s);
+      if (isHandMade(action.mode)) {
+        const scene = sceneOf(s);
+        return scene ? { ...s, screen: scene.s.won ? 'escaped' : 'room', ui: { ...emptyState().ui, messageSeq: s.ui.messageSeq } } : enterScene(s, action.mode);
+      }
       if (s.room && s.roomState) return { ...s, screen: s.roomState.escaped ? 'escaped' : 'room' };
       return enterRoom({ ...s, stats: NO_PROGRESS.stats }, action.runSeed, 1, []);
     }
-    case 'restart-house':
-      return enterHouse(switchTo(state, 'house'));
-    case 'clock': {
-      if (!state.clock) return state;
-      const res = playHouse(state.clock.s, action.move);
+    case 'restart-scene':
+      return enterScene(switchTo(state, action.mode), action.mode);
+    case 'scene': {
+      const scene = sceneOf(state);
+      if (!scene || !isHandMade(state.mode)) return state;
+      const { slot, play } = HAND_MADE[state.mode];
+      const res = play(scene.s, action.move);
       // Two things that do not go together: the one she clicked is simply the one in her hand now.
-      const held = action.move.type === 'join' ? (res.state === state.clock.s ? action.move.b : null) : state.ui.selectedItem;
+      const held = action.move.type === 'join' ? (res.state === scene.s ? (action.move.b ?? null) : null) : state.ui.selectedItem;
       return {
         ...state,
-        clock: { ...state.clock, s: res.state },
+        [slot]: { ...scene, s: res.state },
         ui: { ...state.ui, message: res.say, messageSeq: state.ui.messageSeq + 1, lastOutcome: res.fx ?? null, selectedItem: held && res.state.bag.some((t) => t === held) && res.fx !== 'won' ? held : null },
       };
     }
-    case 'clock-done':
-      return state.clock?.s.won && state.mode === 'house' && state.screen === 'room' ? { ...state, screen: 'escaped' } : state;
+    case 'scene-done':
+      return sceneOf(state)?.s.won && state.screen === 'room' ? { ...state, screen: 'escaped' } : state;
     case 'load':
       return action.state;
     case 'to-title':
@@ -426,7 +447,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
       if (state.runSeed === null || state.mode !== 'infinite') return state;
       return enterRoom(state, state.runSeed, state.roomNumber + 1, state.recentRooms);
     case 'jump': {
-      const s = enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf, clock: state.clock }, action.runSeed, action.roomNumber, []);
+      const s = enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf, clock: state.clock, theatre: state.theatre }, action.runSeed, action.roomNumber, []);
       const papers = action.carry ? (s.room?.clues ?? []).filter((c) => ['photo', 'map', 'tile', 'slide', 'pipes', 'sheet'].includes(c.kind)).map((c) => c.id) : [];
       if (s.roomState && papers.length) s.roomState = { ...s.roomState, pickedUp: papers, knownClues: [...s.roomState.knownClues, ...papers] };
       const area = s.room?.areas.find((a) => a.id === action.areaId);
@@ -437,7 +458,10 @@ export function reduce(state: GameState, action: GameAction): GameState {
     }
     case 'tick':
       if (state.screen !== 'room') return state;
-      if (state.mode === 'house') return state.clock && !state.clock.s.won ? { ...state, clock: { ...state.clock, ms: state.clock.ms + action.ms } } : state;
+      if (isHandMade(state.mode)) {
+        const scene = sceneOf(state);
+        return scene && !scene.s.won ? { ...state, [HAND_MADE[state.mode].slot]: { ...scene, ms: scene.ms + action.ms } } : state;
+      }
       return { ...state, roomElapsedMs: state.roomElapsedMs + action.ms };
     case 'settings':
       return { ...state, settings: { ...state.settings, ...action.settings } };

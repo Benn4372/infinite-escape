@@ -69,5 +69,6 @@ shows the groom waiting beside an empty rail.
   thing was put where it is.
 - `scenes.tsx`: the four rooms at every hour, and `placesIn`, every spot to click.
 - `things.tsx`: flowers, the cat, the figures, the candle, the painting, her bag.
-- `HouseGame.tsx`: camera, captions, bag, ending.
+- `def.tsx`: what the shared view (`src/ui/SceneGame.tsx`) needs: camera, captions,
+  bag and ending are there.
 - Changing the house means bumping `HOUSE_VERSION`: an older saved house starts again.

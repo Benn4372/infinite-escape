@@ -1,11 +1,13 @@
 # Infinite Escape
 
 A browser point-and-click escape room game. Built as a gift; runs entirely in
-the browser with no server. The home screen offers two games as picture tiles,
+the browser with no server. The home screen offers three games as picture tiles,
 each showing its first screen:
 
 - **The Clockmaker's House**: one hand-made house of four rooms, with one long
   puzzle running through it.
+- **The Last Act**: a hand-made old theatre, where whatever is set on the stage
+  is real.
 - **Infinite**: a new, fair, generated house every time you escape, spread
   over two to four floors.
 
@@ -31,6 +33,20 @@ explains the design and the whole route (it gives everything away).
 `tests/house.test.ts` plays the route, checks the rules about time, and wanders
 at random 1,500 times to check that the hints always lead out. Changing the
 house means bumping `HOUSE_VERSION`, so an older saved house starts again.
+
+## The Last Act
+
+`src/theatre/`. An old theatre and a play about two marionettes whose last act was
+never written. Painted scenery is a real place while it hangs over the stage, the
+weather machines in the wings make real weather, and whatever stands on the
+boards stays there when the scenery changes.
+[docs/the-last-act.md](docs/the-last-act.md) explains the design and the whole
+route (it gives everything away); `tests/theatre.test.ts` checks it.
+
+Both hand-made rooms are played in `src/ui/SceneGame.tsx` (camera, captions, bag,
+ending). A room describes itself in a `SceneDef`: its rules, its picture, its
+spots and its ending. To add one: write its folder, its `SceneDef`, and a line
+each in `HAND_MADE` (`src/core/state.ts`) and `SCENES` (`src/ui/App.tsx`).
 
 ## Status
 
@@ -290,11 +306,12 @@ that the keyhole is needed, `tests/lines.test.ts` plays each whole line and chec
 differ, and `tests/clickable.test.ts` checks that everything there is to take has
 a spot to click.
 
-To see the Clockmaker's House played to the end with real clicks, run this in
-the browser's console on the home screen (`src/dev/playHouse.ts`):
+To see a hand-made room played to the end with real clicks, run this in the
+browser's console on the home screen (`src/dev/playScene.ts`; `'house'` or
+`'theatre'`):
 
 ```js
-await (await import('/src/dev/playHouse.ts')).playHouse()
+await (await import('/src/dev/playScene.ts')).playScene('theatre')
 ```
 
 To see a generated house played to the end with real, hit-tested clicks, run this in the
@@ -330,11 +347,12 @@ Pages to "GitHub Actions" as the source.
 ```
 src/core/       rng.ts (seeded PRNG), types.ts, play.ts (room rules), state.ts (reducer), hints.ts, markers.ts
 src/generator/  generate.ts, solver.ts, params.ts (how big and hard a house is)
-src/house/      the Clockmaker's House: rules, scenes, things, the game view
+src/house/      the Clockmaker's House: rules, scenes, things
+src/theatre/    the Last Act: rules, scenes, things
 src/mechanics/  registry with the version each mechanic was introduced in
 src/save/       saveService.ts
 src/ui/         App (home screen), RoomView, CloseUp, Puzzles, HintButton, Papers (photo, plan), AreaPicture, ObjectArt, ClueView, theme, styles.css
-tests/          fuzz, generator (determinism and mutation), house-layouts, hints, state and save, house, camera, theme contrast
+tests/          fuzz, generator (determinism and mutation), house-layouts, hints, state and save, house, theatre, camera, theme contrast
 ```
 
 `core`, `generator`, `levels` and `mechanics` import nothing from `ui`, so they run in
