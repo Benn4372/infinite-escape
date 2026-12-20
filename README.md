@@ -8,7 +8,7 @@ each showing its first screen:
   puzzle running through it.
 - **The Last Act**: a hand-made old theatre, where whatever is set on the stage
   is real.
-- **Next Door**: a hand-made pair of apartments, seen from both sides of the wall
+- **Next Door**: a hand-made pair of apartments, with a hidden door in the wall
   between them.
 - **Infinite**: a new, fair, generated house every time you escape, spread
   over two to four floors.
@@ -48,8 +48,9 @@ route (it gives everything away); `tests/theatre.test.ts` checks it.
 ## Next Door
 
 `src/nextdoor/`. Two apartments with one wall between them, both on screen at
-once, and two neighbors who have never met. She plays both. Whatever one does to
-the wall, the pipes, the fuse or the air, the other one gets.
+once, and two neighbors who have never met. She plays both. There is a papered-over
+door in the wall, and what one does with the light, the heat, the noise or the steam
+reaches the other. Reworked after a playtest (version 2).
 [docs/next-door.md](docs/next-door.md) explains the design and the whole route (it
 gives everything away); `tests/nextdoor.test.ts` checks it.
 

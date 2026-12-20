@@ -1,5 +1,5 @@
-// The small things of Next Door, drawn in code: the two neighbors, the knobs,
-// the two walls nobody sees, and everything they can carry.
+// The small things of Next Door, drawn in code: the two neighbors, the pair of
+// doorknobs, what the light from the hole shows, and everything they can carry.
 
 import type { NextDoorState, Thing } from './rules';
 
@@ -7,23 +7,31 @@ export const ink = '#2A1A14';
 
 type At = { x: number; y: number; s?: number };
 
-/** A brass knob, with a lily or a star on it. */
-export function Knob({ x, y, s = 1, sign, ribbon }: At & { sign: 'lily' | 'star'; ribbon?: boolean }) {
+/** An old brass doorknob; one of the pair still has a ribbon on it. */
+export function Knob({ x, y, s = 1, ribbon }: At & { ribbon?: boolean }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${s})`}>
       {ribbon && <path d="M-4 -22 C-26 -44 -40 -22 -16 -22 M4 -22 C26 -44 40 -22 16 -22 M-2 -20 l-12 20 M2 -20 l12 22" fill="none" stroke="#C2452E" stroke-width="6" stroke-linecap="round" />}
       <circle r="24" fill="url(#g-brass)" stroke="#4A3410" stroke-width="3" />
-      <circle r="18" fill="none" stroke="#8A6424" stroke-width="2" />
-      <Sign sign={sign} s={0.62} />
+      <circle r="17" fill="none" stroke="#8A6424" stroke-width="2.5" />
+      <circle r="5" fill="#8A6424" />
       <path d="M-15 -11 A19 19 0 0 1 0 -19" fill="none" stroke="#FFF2C0" stroke-width="4" stroke-linecap="round" />
     </g>
   );
 }
 
-export function Sign({ sign, s = 1 }: { sign: 'lily' | 'star'; s?: number }) {
+/** Her electric kettle, standing on (x, y). */
+export function KettleArt({ x, y, s = 1, full, on }: At & { full: boolean; on: boolean }) {
   return (
-    <g transform={`scale(${s})`} fill="#5A3E10" stroke="#5A3E10" stroke-width="2" stroke-linejoin="round">
-      {sign === 'star' ? <path d="M0 -20 L5.5 -7 L19 -6 L8.5 3 L12 17 L0 9 L-12 17 L-8.5 3 L-19 -6 L-5.5 -7 Z" /> : <path d="M0 -21 Q8 -10 4 4 Q12 -4 19 -9 Q20 4 8 9 H-8 Q-20 4 -19 -9 Q-12 -4 -4 4 Q-8 -10 0 -21 Z M-9 11 H9 M0 11 V21" />}
+    <g transform={`translate(${x} ${y}) scale(${s})`} stroke={ink} stroke-width="3.5" stroke-linejoin="round">
+      <path d="M26 -52 q26 0 24 22 q-2 18 -24 18" fill="none" stroke-width="10" />
+      <path d="M26 -52 q26 0 24 22 q-2 18 -24 18" fill="none" stroke="#3A4244" stroke-width="5" />
+      <path d="M-28 0 L-24 -58 H24 L30 0 Z" fill="#D9E2E4" />
+      <path d="M-24 -56 L-42 -46 L-27 -34 Z" fill="#D9E2E4" />
+      <path d="M-18 -60 Q0 -74 18 -60 Z" fill="#3A4244" />
+      <rect x="-7" y="-46" width="14" height="36" rx="5" fill="#8A9698" stroke-width="2.5" />
+      {full && <rect x="-5" y="-36" width="10" height="24" rx="3" fill="#5E9ACC" stroke="none" />}
+      <circle cx="20" cy="-7" r="5" fill={on ? '#FF9A3A' : '#5A3A3A'} stroke-width="2" />
     </g>
   );
 }
@@ -88,75 +96,45 @@ export function Neighbor({ who, x, y, s = 1, face = 1, reaching }: At & { who: '
   );
 }
 
+/** Where the knob lies in the picture of his room, right way up (800 x 800). */
+export const LEDGE_KNOB_AT = { x: 520, y: 176 };
+
 /**
- * The wall behind him: the one that is never on screen, drawn 800 x 800 the
- * right way up. His wardrobe, and what is on top of it.
+ * What the hole sees of his room, as it lands on her side: the far end, with his
+ * red front door and the top of the ledge over it, upside down (800 x 800).
  */
-export function WallBehindHim({ knob }: { knob: boolean }) {
+export function HisRoomUpsideDown({ knob }: { knob: boolean }) {
   return (
-    <g stroke={ink} stroke-width="6" stroke-linejoin="round">
-      <rect width="800" height="640" fill="#E2CFA0" stroke="none" />
-      <rect y="640" width="800" height="160" fill="#A8794C" />
-      {/* Rain on the window */}
-      <rect x="40" y="110" width="200" height="270" fill="#4E6A8E" />
-      <path d="M140 110 V380 M40 245 H240" stroke="#F4ECD6" stroke-width="13" />
-      <path d="M70 140 l-12 44 M110 180 l-12 44 M190 150 l-12 44 M220 270 l-12 44 M90 290 l-12 44 M170 310 l-12 44" stroke="#BCD4EA" stroke-width="6" />
-      {/* Wardrobe */}
-      <path d="M330 190 H690 V690 H330 Z" fill="#8A5A36" />
-      <path d="M356 236 H500 V664 H356 Z M520 236 H664 V664 H520 Z" fill="#9E6C44" />
-      <circle cx="486" cy="450" r="10" fill="#E0B84E" />
-      <circle cx="534" cy="450" r="10" fill="#E0B84E" />
-      <path d="M310 160 H710 V200 H310 Z" fill="#6E4426" />
-      <rect x="352" y="84" width="128" height="76" fill="#B8A07A" />
-      <path d="M352 110 H480" stroke="#8A6E48" />
+    <g transform="rotate(180 400 400)" stroke={ink} stroke-width="7" stroke-linejoin="round">
+      <rect width="800" height="650" fill="#E2CFA0" stroke="none" />
+      <rect y="650" width="800" height="150" fill="#A8794C" />
+      {/* The front door */}
+      <rect x="250" y="270" width="300" height="400" fill="#5A3A26" />
+      <rect x="272" y="292" width="256" height="378" fill="#B0453A" />
+      <path d="M304 322 h84 v140 h-84 Z M412 322 h84 v140 h-84 Z M304 490 h84 v80 h-84 Z M412 490 h84 v80 h-84 Z" fill="none" stroke-width="6" opacity="0.6" />
+      <rect x="352" y="596" width="96" height="62" fill="#2A1A14" stroke="#C9A24A" stroke-width="9" />
+      <circle cx="504" cy="476" r="12" fill="#E0B84E" />
+      {/* The ledge, and what is on it */}
+      <path d="M190 206 H610 V252 H190 Z" fill="#A87A4C" />
+      <path d="M210 252 l20 34 M590 252 l-20 34" />
+      <rect x="236" y="140" width="110" height="66" fill="#B8A07A" />
+      <path d="M236 164 H346 M291 140 V206" stroke="#8A6E48" />
       {knob && (
         <g>
-          <circle cx="590" cy="130" r="60" fill="#FFF2B0" opacity="0.5" stroke="none" />
-          <Knob x={590} y={132} s={1.45} sign="lily" ribbon />
-          <path class="glint" d="M590 62 v-30 M540 84 l-20 -22 M640 84 l20 -22" stroke="#FFF2B0" stroke-width="9" stroke-linecap="round" />
+          <circle cx={LEDGE_KNOB_AT.x} cy={LEDGE_KNOB_AT.y} r="78" fill="#FFF2B0" opacity="0.7" stroke="none" />
+          <Knob x={LEDGE_KNOB_AT.x} y={LEDGE_KNOB_AT.y - 8} s={1.6} ribbon />
         </g>
       )}
-      {/* A coat on a hook, and paint pots */}
-      <path d="M100 440 h80 l26 170 h-132 Z M140 420 v20" fill="#4E7A78" />
-      <path d="M716 600 h56 v70 h-56 Z" fill="#C2452E" />
-      <path d="M738 600 l14 -90" stroke="#E0B84E" stroke-width="10" />
-    </g>
-  );
-}
-
-/** The wall behind her: an armchair, a lamp, and her knitting. */
-export function WallBehindHer({ wool }: { wool: boolean }) {
-  return (
-    <g stroke={ink} stroke-width="6" stroke-linejoin="round">
-      <rect width="800" height="640" fill="#BFD4CC" stroke="none" />
-      <rect y="640" width="800" height="160" fill="#A8794C" />
-      <rect x="560" y="110" width="200" height="270" fill="#4E6A8E" />
-      <path d="M660 110 V380 M560 245 H760" stroke="#F4ECD6" stroke-width="13" />
-      <path d="M590 140 l-12 44 M630 180 l-12 44 M710 150 l-12 44 M740 270 l-12 44 M610 290 l-12 44 M690 310 l-12 44" stroke="#BCD4EA" stroke-width="6" />
-      {/* Books */}
-      <path d="M50 120 H330 V360 H50 Z" fill="#8A5A36" />
-      <path d="M66 136 H314 V230 H66 Z M66 250 H314 V344 H66 Z" fill="#4A2E1C" />
-      {Array.from({ length: 9 }, (_, i) => <path key={i} d={`M${74 + i * 26} 230 v${-66 - (i % 3) * 10} h20 v${66 + (i % 3) * 10} Z M${74 + i * 26} 344 v${-70 + (i % 2) * 14} h20 v${70 - (i % 2) * 14} Z`} fill={['#C2554A', '#3E4E7A', '#E8B84A', '#5E8A54'][i % 4]} stroke-width="4" />)}
-      {/* Armchair */}
-      <path d="M190 690 V500 Q190 410 290 400 H470 Q570 410 570 500 V690 Z" fill="#C98A4E" />
-      <path d="M150 700 V560 Q150 520 200 520 Q240 520 240 560 V620 H520 V560 Q520 520 560 520 Q610 520 610 560 V700 Z" fill="#D99C5E" />
-      <path d="M240 620 H520 V662 H240 Z" fill="#E6B478" />
-      {/* The knitting basket on it */}
-      <path d="M296 620 L310 552 H450 L464 620 Z" fill="#B98A54" />
-      <path d="M306 574 H456 M302 596 H460" stroke="#7A5230" stroke-width="5" />
-      <path d="M320 552 L290 460 M440 552 L474 456" stroke="#AEB6BC" stroke-width="10" stroke-linecap="round" />
-      {wool && (
-        <g>
-          <circle cx="380" cy="528" r="66" fill="#FFF2B0" opacity="0.5" stroke="none" />
-          <WoolBall x={380} y={528} s={1.8} />
-        </g>
-      )}
+      {/* Wall lamps and a coat, so it reads as a room */}
+      <path d="M80 300 h70 l20 190 h-110 Z M115 280 v20" fill="#4E7A78" />
+      <path d="M660 320 h90 v120 h-90 Z" fill="#8FC0D8" />
+      <path d="M660 410 q24 -30 46 -4 t44 -6 v40 h-90 Z" fill="#6E9A5A" />
     </g>
   );
 }
 
 /** A thing in one of their bags, drawn about the origin in a 120 x 80 space. */
-export function NextDoorThing({ thing }: { thing: string; s: NextDoorState }) {
+export function NextDoorThing({ thing, s }: { thing: string; s: NextDoorState }) {
   switch (thing as Thing) {
     case 'hammer':
       return (
@@ -177,22 +155,16 @@ export function NextDoorThing({ thing }: { thing: string; s: NextDoorState }) {
         <g stroke={ink} stroke-width="2.5">
           <path d="M-42 -20 Q0 -30 42 -20 V14 Q0 4 -42 14 Z" fill="#F8F6EE" />
           <path d="M-42 -6 Q0 -16 42 -6 M-42 14 Q0 4 42 14 V26 Q0 16 -42 26 Z" fill="#E6E9EC" />
-          <path d="M-22 30 q-5 8 0 9 q5 -1 0 -9 M18 27 q-5 8 0 9 q5 -1 0 -9" fill="#6EA4CC" stroke="none" />
         </g>
       );
-    case 'canvas':
-      return (
-        <g stroke={ink} stroke-width="2.5">
-          <rect x="-34" y="-34" width="68" height="68" fill="#FBF9F0" />
-          <path d="M-34 -34 H34 V34 H-34 Z M-27 -27 H27 V27 H-27 Z" fill="#D9BE90" fill-rule="evenodd" />
-        </g>
-      );
+    case 'kettle':
+      return <KettleArt x={-2} y={34} s={1.0} full={s.flags.includes('full')} on={false} />;
     case 'wool':
       return <WoolBall x={0} y={0} s={1.25} />;
-    case 'lily-knob':
-      return <Knob x={0} y={4} s={1.2} sign="lily" ribbon />;
-    case 'star-knob':
-      return <Knob x={0} y={0} s={1.35} sign="star" />;
+    case 'ledge-knob':
+      return <Knob x={0} y={6} s={1.2} ribbon />;
+    case 'shelf-knob':
+      return <Knob x={0} y={0} s={1.35} />;
     default:
       return null;
   }

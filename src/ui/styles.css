@@ -1664,3 +1664,47 @@ button.tile-restart:hover:not(:disabled) {
 .reduced-motion .knob {
   transition: none;
 }
+
+/* Next Door: a record through the wall, and what it shakes. */
+.tremble {
+  animation: tremble 260ms ease-in-out infinite alternate;
+}
+
+@keyframes tremble {
+  from {
+    transform: translateX(-1.5px);
+  }
+  to {
+    transform: translateX(1.5px);
+  }
+}
+
+.thump {
+  animation: thump 900ms ease-out infinite;
+}
+
+@keyframes thump {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+}
+
+.rolled {
+  animation: rolled 1100ms ease-out;
+}
+
+@keyframes rolled {
+  from {
+    transform: translate(-260px, -40px);
+  }
+}
+
+.reduced-motion .tremble,
+.reduced-motion .thump,
+.reduced-motion .rolled {
+  animation: none;
+}

@@ -1,76 +1,75 @@
 # Next Door
 
-**This gives the whole room away.** Two apartments back to back, one wall between
-them, and two neighbors who have never met. Code: `src/nextdoor/`.
+**This gives the whole room away.** Two apartments, one wall between them, and two
+neighbors who have never met. Code: `src/nextdoor/`.
 
 ## The idea
 
-Both apartments are on screen at once, and each faces the shared wall from its
-own side, so one is the mirror image of the other: what goes through the wall at
-`x` on the left comes out at `1600 - x` on the right. She plays both people. Each
-has a bag of their own, and can only use what is in it. Three rules follow:
+A building cut open. The wall between the two apartments is in the middle of the
+screen, seen from the side, and everything that goes from one to the other is drawn
+going through it, under it or round it. There is a door in that wall. She can see it
+from the first moment; the two neighbors cannot, because it was papered over on both
+sides. She plays both of them, each with a bag of their own.
 
-1. **Everything on the wall has two sides**: the nail, the vent, the radiators on
-   one pipe, the fuse, and one strip of wallpaper that does not line up.
-2. **What one of them does, the other one gets**: light, dark, heat, steam, noise.
-3. **Things do not cross by themselves.** The building leans his way, so round
-   things roll from her to him under the wall, never back. From him to her there
-   is only the cat.
+The door says what it needs when it is clicked: steam for the paper, a knob on each
+side, and both turned at once. The rest of the room is finding those.
 
 ## The thread
 
-1. **The nail.** He hammers a very long nail in at his pencil cross, and it comes
-   out above her piano. She pushes it back. It leaves a pinhole.
-2. **The wall behind him.** The apartments share one good fuse, so only one side has
-   light. With his lit and hers dark, the pinhole throws a picture onto her wet
-   sheet: the wall he has behind him, which is never on screen, upside down and back
-   to front (a camera obscura). Something shines on top of his wardrobe. Clicked in
-   the picture, he turns round and takes it: a knob with a lily.
-3. **The cat.** It lies wherever the radiator is hot, and one is only hot when the
-   other is shut. It lets nobody tie anything to it unless it is asleep, and
-   "Cradle Song" puts it to sleep (the record player needs his light). Tie the knob
-   to it, stop the music, and send the heat to her side.
-4. **The march.** "The Elephants' March" would shake the knob with the star off her
-   shelf, but the record sticks. Her piano stands back to back with the record
-   player: one loud chord, and the needle jumps the scratch. The knob falls; move
-   the stuffed snake, and it rolls under the wall to him.
-5. **The steam.** Her wet sheet on her hot radiator loosens the wallpaper on her
-   side. His needs the vent (stuffed with newspaper) and the fan (which needs her
-   light). His mirror fogs, and shows an old drawing: a door, with a hand turning
-   the knob on each side.
-6. **The door.** Behind both strips is one door. Her plate has a lily, his a star:
-   each has been keeping the other one's knob. It opens only if both are turned at
-   once, and only one can be clicked.
-7. **The wall behind her.** The pinhole works the other way round too. His empty
-   canvas, hung from the hook in his ceiling, catches her other wall: an armchair,
-   and a ball of wool.
-8. **Both at once.** The wool rolls under the wall, if no waking cat sees it. He ties
-   it to his knob and to the record player. While a record turns, the wool holds
-   his knob round, and she turns hers.
+1. **The nail.** He hammers a very long nail in at his pencil cross, and it comes out
+   on her side. She shoves it back, and it leaves a hole.
+2. **The light.** One fuse serves both, so only one side has lamps. While his are on,
+   his light goes through the hole and lands, blurred, on the flowered wallpaper at
+   the far end of her dark room. Her white sheet, hung there, turns it into a picture
+   (a camera obscura): his room upside down, with a doorknob on the ledge over his
+   front door, where he cannot see it.
+3. **The march.** The two shelves are bolted to the same wall. "The Elephants' March"
+   shakes hers until the second knob falls off, rolls down the leaning floor and
+   comes out under the wall on his side.
+4. **The cat.** He has both knobs now, and the floor leans the wrong way. The cat goes
+   to whichever radiator is warm, and one pipe feeds both, so the valves decide where
+   it goes. He ties a knob to its collar and sends it to her.
+5. **The steam.** Her electric kettle stands by the wall. It wants water (the bucket)
+   and her lamps on. His side gets the steam once the newspaper is out of the vent.
+   The paper comes off on both sides, and his mirror fogs to show an old drawing of
+   two people turning both knobs at once.
+6. **Both at once.** Each knob springs back. The wool rolls under the wall if the cat
+   is out or asleep ("Cradle Song"). He winds it round his knob and hangs his hammer
+   on it, and the weight holds the knob round while she turns hers.
 
-Most of these can be done in other orders, and the fuse, the valves, the records,
-the sheet, the cat and the pinhole are each needed more than once.
+Steps 2 to 5 can be done in almost any order.
+
+## Version 2
+
+The first version put the shared wall at the back of both rooms, and a brick wall
+between them that meant nothing. A playtest found it unintuitive after the first
+puzzle. What changed, and what to keep in mind for other rooms:
+
+- The wall that matters is the wall that is drawn.
+- The goal is in sight from the start, and says what it wants.
+- Every effect is seen before it has to be used: the light lands on her wall before
+  there is a sheet, the cat sits on the warm radiator from the first moment.
+- Nothing is solved or picked up by a stray click, and nothing changes without words
+  (`tests/nextdoor.test.ts` checks both).
+- Gone: the canvas, the piano and the scratched record, the stuffed snake, the fan, the
+  signs on the knobs, the second picture, and the wool tied to the record player.
 
 ## Fairness
 
-- Nothing can be lost: whatever the cat spoils goes back to the basket, and whatever
-  is on the wrong side can be sent across again.
-- `nextStep` in `rules.ts` knows a sure way on from any state, and the hint button
-  uses it. `tests/nextdoor.test.ts` wanders at random 1,500 times and then follows
-  it out every time.
+- Nothing can be lost: what the cat takes goes back to the knitting, and whatever is on
+  the wrong side can be sent across again.
+- `nextStep` in `rules.ts` knows a sure way on from any state, and the hint button uses
+  it. The tests wander at random 1,500 times and then follow it out every time.
 
 ## Code
 
 - `rules.ts`: the state, every move, every line of text, the hints. `settle` is what
-  follows by itself (the cat moves, steam rises, the knob falls).
-- `scenes.tsx`: both apartments, and every spot to click. `mirror` turns a place on
-  her side into the same place on his; `inPicture` turns a place on a wall behind
-  into where it shows on the sheet or the canvas.
-- `things.tsx`: the neighbors, the knobs, the two walls behind, their bags.
-- `def.ts`: what the shared view (`src/ui/SceneGame.tsx`) needs, with `sides` for the
-  two bags.
-- Changing the room means bumping `NEXT_DOOR_VERSION`: an older saved one starts
-  again.
+  follows by itself (the cat moves, the light lands, paper peels, the knob falls).
+- `scenes.tsx`: both apartments, the wall, and every spot to click.
+- `things.tsx`: the neighbors, the knobs, the picture of his room, their bags.
+- `def.ts`: what the shared view (`src/ui/SceneGame.tsx`) needs, with `sides` for the two
+  bags.
+- Changing the room means bumping `NEXT_DOOR_VERSION`: an older saved one starts again.
 
 ## Other ideas, not built
 
