@@ -232,8 +232,10 @@ function use(s: NextDoorState, spot: Spot, item?: Thing): Result {
       return no(s, 'A china dog and a glass bird, looking down at where the knob went.');
     case 'fan':
       if (item) return tried(s, item, 'the fan');
+      // Without power nothing changes, so nothing is remembered either.
+      if (s.power === 'his') return empty(s, 'She presses the switch of the fan. Nothing happens. While her lamps are out, nothing electric works on her side.');
       if (s.fan) return ok({ ...s, fan: false }, 'She switches the fan off.', 'change');
-      return ok({ ...s, fan: true }, s.power === 'hers' ? 'The fan starts up, and blows straight at the vent.' : 'She presses the switch of the fan. Nothing: there is no power on this side.', 'change');
+      return ok({ ...s, fan: true }, 'The fan starts up, and blows straight at the vent.', 'change');
     case 'vent-hers':
       if (item) return tried(s, item, 'the vent');
       return no(s, has(s, 'vent') ? 'A brass vent, high up. Through it comes a smell of paint and coffee.' : 'A brass vent, high up. No air comes through it. Somebody has stuffed the other side with newspaper. She thinks it may have been about the piano.');
@@ -269,8 +271,8 @@ function use(s: NextDoorState, spot: Spot, item?: Thing): Result {
     case 'march': {
       if (item) return tried(s, item, 'the record');
       if (s.music === spot) return ok({ ...s, music: 'off' }, 'He lifts the needle off.', 'change');
+      if (s.power === 'hers') return empty(s, 'He tries the record, but the player will not turn, and he puts it back. While his lamps are out, nothing electric works on his side.');
       const next = { ...s, music: spot };
-      if (s.power === 'hers') return ok(next, 'He puts the record on. It does not turn: there is no power on this side.', 'change');
       if (spot === 'lullaby') return ok(next, `He puts on “Cradle Song”. It comes through the wall like warm milk.${s.cat !== 'hall' ? ' On the radiator the cat gives one enormous yawn, and is gone.' : ''}`, 'change');
       return ok(next, has(s, 'march-freed') ? 'He puts on “The Elephants’ March”. The wall goes boom, boom, boom.' : 'He puts on “The Elephants’ March”. It gets as far as boom, ba-boom, click. Boom, ba-boom, click. There is a scratch. He has tried breathing on it. What it needs is a good thump, and he does not dare.', 'change');
     }
@@ -479,7 +481,7 @@ export function nextStep(s: NextDoorState): Step | null {
     if (has(s, 'loose-hers') && !has(s, 'peeled-hers')) return step('steam', use_('strip-hers'), say);
     if (has(s, 'loose-his')) return step('steam', use_('strip-his'), say);
     if (!has(s, 'vent')) return step('steam', use_('vent-his'), say);
-    if (!s.fan) return step('steam', use_('fan'), say);
+    if (!s.fan) return step('steam', use_('fan'), say, { power: 'hers' });
     if (where(s, 'sheet') === 'line') return step('steam', use_('sheet'), say);
     if (where(s, 'sheet') === 'hers') return step('steam', use_('radiator-hers', 'sheet'), say);
     return step('steam', use_('radiator-hers'), say, { power: 'hers', heat: 'hers' });

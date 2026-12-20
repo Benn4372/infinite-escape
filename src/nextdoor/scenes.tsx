@@ -464,8 +464,8 @@ export function NextDoorScene({ s, id, finale }: ScenePicture<NextDoorState>) {
       )}
       <Thread s={s} />
       {/* Whoever has no light */}
-      <rect class="dark-side" x="20" y="50" width="760" height="912" fill="#6672AC" style={dark('hers')} />
-      <rect class="dark-side" x="820" y="50" width="760" height="912" fill="#6672AC" style={dark('his')} />
+      <rect class="dark-side" x="20" y="50" width="760" height="912" fill="#7F8BC0" style={dark('hers')} />
+      <rect class="dark-side" x="820" y="50" width="760" height="912" fill="#7F8BC0" style={dark('his')} />
       {finale > 1 && (
         <g>
           <Neighbor who="her" x={320} y={884} s={1.16} face={1} reaching />

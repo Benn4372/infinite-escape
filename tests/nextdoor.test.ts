@@ -116,6 +116,18 @@ describe('one wall, two sides', () => {
     expect(play(rolled, use('gap-his', 'wool')).state).toBe(rolled);
   });
 
+  it('in the dark everything still works except what is electric, and that changes nothing', () => {
+    const start = newNextDoor();
+    for (const m of [use('lullaby'), use('march')]) expect(play(start, m)).toMatchObject({ state: start, fx: 'empty' });
+    expect(run(start, use('valve-his')).valves.his).toBe(false);
+    expect(run(start, use('toolbox')).bag).toContain('nail');
+    const dark = run(start, use('fuse-his'));
+    expect(play(dark, use('fan'))).toMatchObject({ state: dark, fx: 'empty' });
+    expect(has(run(dark, use('gap-hers')), 'snake')).toBe(true);
+    // A record left on can still be taken off in the dark.
+    expect(run(dark, use('lullaby'), use('fuse-his'), use('lullaby')).music).toBe('off');
+  });
+
   it('neither of them can use what the other is carrying', () => {
     const s = run(newNextDoor(), use('toolbox'));
     expect(play(s, use('piano', 'hammer')).state).toBe(s);
