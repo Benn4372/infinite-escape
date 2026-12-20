@@ -141,6 +141,12 @@ describe('the two of them', () => {
     expect(has(run({ ...awake, flags: [...awake.flags, 'he-free'] }, use('lady', 'scissors')), 'she-free')).toBe(true);
   });
 
+  it('the last page of the script says what the last act wants, and stays readable after the cutting', () => {
+    const cut = follow(newTheatre(), (x) => has(x, 'cut')).s;
+    const page = play({ ...cut, room: 'wings' }, use('script')).say ?? '';
+    for (const word of ['places', 'Night', 'snow']) expect(page).toContain(word);
+  });
+
   it('the last act wants a bare stage, night and snow, all three', () => {
     const end = follow(newTheatre()).s;
     const set = { ...end, won: false, room: 'wings' as const };

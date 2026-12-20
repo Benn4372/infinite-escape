@@ -224,7 +224,7 @@ export const PAGES = [
   '“Act One. A harbor, at night. He waits by his boat. She has lit the lamp for him; but its light goes past him, out over the edge of the stage, and finds the one person sitting up there in the dark.”',
   '“Act Two. A forest, in a wind. Acorns fall like rain.” Somebody has underlined the last three words. “Then night, and no wind at all, and the ferns are full of little lights.”',
   '“Act Three. The rooftops, in the rain. One by one the fires go out. She is at her window. ‘I would climb down,’ she says, ‘if there were anybody to climb down to.’”',
-  '“The Last Act.” The rest of the page is empty. In pencil, very small: “I have written them three places, and they are never in the same one. Perhaps it is the places that are wrong.”',
+  '“The Last Act.” The rest of the page is empty. In pencil, very small: “I have written them three places, and they are never in the same one. Perhaps it is the places that are wrong.” And under that, crossed out and written again: “Night. And let it snow.”',
 ];
 
 function use(s: TheatreState, spot: Spot, item?: Thing): Result {

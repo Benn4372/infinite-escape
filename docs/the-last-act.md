@@ -43,7 +43,8 @@ together.
    fall if their strings were cut. She comes down only once he is standing on
    her roof; dry the vine with wind and move it to the right-hand cross to reach
    her.
-8. **The last act.** The snow globe on the dressing table shows it: bare boards,
+8. **The last act.** The snow globe on the dressing table shows it, and the last page
+   of the script (the one page left after cutting) says it: night, and snow. Bare boards,
    blue light, snow. Cut the script up for snow, raise the scenery, and step
    onto the stage. The places were what kept them apart.
 
