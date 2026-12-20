@@ -3,6 +3,10 @@
 **This gives the whole room away.** Two apartments, one wall between them, and two
 neighbors who have never met. Code: `src/nextdoor/`.
 
+**Not on the home screen.** The second version was clearer but still felt messy and forced:
+a collection of gadgets, each with a trick of its own, instead of one rule that changes
+everything. That is the lesson for other rooms. The code and its tests are kept.
+
 ## The idea
 
 A building cut open. The wall between the two apartments is in the middle of the

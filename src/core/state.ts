@@ -4,6 +4,7 @@ import { generateRoom } from '../generator/generate';
 import { newHouse, play as playHouse, type HouseState } from '../house/rules';
 import { newTheatre, play as playTheatre, type TheatreState } from '../theatre/rules';
 import { newNextDoor, play as playNextDoor, type NextDoorState } from '../nextdoor/rules';
+import { newDarkroom, play as playDarkroom, type DarkroomState } from '../darkroom/rules';
 import type { SceneMove, SceneResult, SceneState } from '../ui/SceneGame';
 import { applyAction, holderOf, initialState, isGone, lockById, objectById, type PlayAction } from './play';
 import type { Content, RecentRoom, Room, RoomState } from './types';
@@ -24,13 +25,14 @@ export interface Stats {
 
 /** The two games on the home screen: endless generated rooms, or the hand-made house. */
 export type Mode = 'infinite' | HandMade;
-export type HandMade = 'house' | 'theatre' | 'nextdoor';
+export type HandMade = 'house' | 'theatre' | 'nextdoor' | 'darkroom';
 
 /** Where each hand-made room's progress is kept, how it starts, and how it is played. */
-export const HAND_MADE: Record<HandMade, { slot: 'clock' | 'theatre' | 'nextdoor'; start: () => SceneState; play: (s: SceneState, m: SceneMove) => SceneResult }> = {
+export const HAND_MADE: Record<HandMade, { slot: 'clock' | 'theatre' | 'nextdoor' | 'darkroom'; start: () => SceneState; play: (s: SceneState, m: SceneMove) => SceneResult }> = {
   house: { slot: 'clock', start: newHouse, play: (s, m) => playHouse(s as HouseState, m as never) },
   theatre: { slot: 'theatre', start: newTheatre, play: (s, m) => playTheatre(s as TheatreState, m as never) },
   nextdoor: { slot: 'nextdoor', start: newNextDoor, play: (s, m) => playNextDoor(s as NextDoorState, m as never) },
+  darkroom: { slot: 'darkroom', start: newDarkroom, play: (s, m) => playDarkroom(s as DarkroomState, m as never) },
 };
 export const isHandMade = (m: Mode): m is HandMade => m !== 'infinite';
 /** The hand-made room being played, if one is. */
@@ -59,6 +61,8 @@ export interface GameState {
   theatre: { s: TheatreState; ms: number } | null;
   /** Next Door, the same. */
   nextdoor: { s: NextDoorState; ms: number } | null;
+  /** The Darkroom, the same. */
+  darkroom: { s: DarkroomState; ms: number } | null;
   ui: {
     overlay: Overlay | null;
     selectedItem: string | null;
@@ -110,6 +114,7 @@ export function emptyState(): GameState {
     clock: null,
     theatre: null,
     nextdoor: null,
+    darkroom: null,
     ui: { overlay: null, selectedItem: null, message: null, messageSeq: 0, lastOutcome: null },
   };
 }
@@ -371,7 +376,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'new-run': {
       const s = switchTo(state, 'infinite');
-      return enterRoom({ ...emptyState(), settings: s.settings, shelf: s.shelf, clock: s.clock, theatre: s.theatre, nextdoor: s.nextdoor }, action.runSeed, 1, []);
+      return enterRoom({ ...emptyState(), settings: s.settings, shelf: s.shelf, clock: s.clock, theatre: s.theatre, nextdoor: s.nextdoor, darkroom: s.darkroom }, action.runSeed, 1, []);
     }
     case 'open-game': {
       const s = switchTo(state, action.mode);
@@ -452,7 +457,7 @@ export function reduce(state: GameState, action: GameAction): GameState {
       if (state.runSeed === null || state.mode !== 'infinite') return state;
       return enterRoom(state, state.runSeed, state.roomNumber + 1, state.recentRooms);
     case 'jump': {
-      const s = enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf, clock: state.clock, theatre: state.theatre, nextdoor: state.nextdoor }, action.runSeed, action.roomNumber, []);
+      const s = enterRoom({ ...emptyState(), settings: state.settings, shelf: state.shelf, clock: state.clock, theatre: state.theatre, nextdoor: state.nextdoor, darkroom: state.darkroom }, action.runSeed, action.roomNumber, []);
       const papers = action.carry ? (s.room?.clues ?? []).filter((c) => ['photo', 'map', 'tile', 'slide', 'pipes', 'sheet'].includes(c.kind)).map((c) => c.id) : [];
       if (s.roomState && papers.length) s.roomState = { ...s.roomState, pickedUp: papers, knownClues: [...s.roomState.knownClues, ...papers] };
       const area = s.room?.areas.find((a) => a.id === action.areaId);

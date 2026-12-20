@@ -10,6 +10,7 @@ import { initialState } from '../core/play';
 import { hashString } from '../core/rng';
 import { emptyState, type GameState } from '../core/state';
 import { generateRoom } from '../generator/generate';
+import { DARKROOM_VERSION } from '../darkroom/rules';
 import { HOUSE_VERSION } from '../house/rules';
 import { NEXT_DOOR_VERSION } from '../nextdoor/rules';
 import { THEATRE_VERSION } from '../theatre/rules';
@@ -92,9 +93,10 @@ function freshHouse(state: GameState): GameState {
   const clock = state.clock?.s?.version === HOUSE_VERSION ? state.clock : null;
   const theatre = state.theatre?.s?.version === THEATRE_VERSION ? state.theatre : null;
   const nextdoor = state.nextdoor?.s?.version === NEXT_DOOR_VERSION ? state.nextdoor : null;
-  const kept = { ...state, shelf, clock, theatre, nextdoor };
+  const darkroom = state.darkroom?.s?.version === DARKROOM_VERSION ? state.darkroom : null;
+  const kept = { ...state, shelf, clock, theatre, nextdoor, darkroom };
   if (state.mode === 'infinite') return kept;
-  return { ...kept, room: null, roomState: null, screen: { house: clock, theatre, nextdoor }[state.mode] ? state.screen : 'title' };
+  return { ...kept, room: null, roomState: null, screen: { house: clock, theatre, nextdoor, darkroom }[state.mode] ? state.screen : 'title' };
 }
 
 export function decodeSave(raw: string | null): GameState | null {
@@ -158,7 +160,7 @@ export class SaveService {
   }
 
   schedule(state: GameState): void {
-    if (!this.storage || (state.runSeed === null && !state.clock && !state.theatre && !state.nextdoor && !Object.keys(state.shelf).length)) return;
+    if (!this.storage || (state.runSeed === null && !state.clock && !state.theatre && !state.nextdoor && !state.darkroom && !Object.keys(state.shelf).length)) return;
     // Keep the latest state even while read-only, so it is written once the lock arrives.
     this.pending = state;
     if (!this.writable || this.timer) return;

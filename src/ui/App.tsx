@@ -3,6 +3,7 @@ import { emptyState, isHandMade, reduce, sceneOf, type HandMade, type Mode, type
 import type { Room } from '../core/types';
 import { generateRoom } from '../generator/generate';
 import { hintFor } from '../core/hints';
+import { DARKROOM } from '../darkroom/def';
 import { HOUSE } from '../house/def';
 import { NEXT_DOOR } from '../nextdoor/def';
 import { THEATRE } from '../theatre/def';
@@ -25,7 +26,9 @@ function formatTime(ms: number): string {
 
 /** Each game's first screen, drawn once for the home screen's tiles. */
 const PREVIEW_SEED = 7;
-const SCENES: Record<HandMade, SceneDef<any>> = { house: HOUSE, theatre: THEATRE, nextdoor: NEXT_DOOR };
+const SCENES: Record<HandMade, SceneDef<any>> = { house: HOUSE, theatre: THEATRE, nextdoor: NEXT_DOOR, darkroom: DARKROOM };
+/** The rooms on the home screen. Next Door is still here to be played from the code, but two playtests went badly, so it is not offered. */
+const OFFERED = ['house', 'theatre', 'darkroom'] as const;
 let preview: Room | null = null;
 function Preview({ mode }: { mode: Mode }) {
   if (isHandMade(mode)) {
@@ -69,6 +72,7 @@ const BLURBS: Record<HandMade, string> = {
   house: 'One house, one long puzzle. Take your time with it.',
   theatre: 'An old theatre, and a play that was never finished.',
   nextdoor: 'Two apartments, one wall, and two people who have never met.',
+  darkroom: 'A locked photographer’s studio, three locks, and one light switch.',
 };
 
 /** Where she is in a game, for its tile: null when it has not been started. */
@@ -240,7 +244,7 @@ export function App() {
     return (
       <main class={`${rootClass} title-screen home`} style={rootStyle}>
         <div class="tiles">
-          {(['house', 'theatre', 'nextdoor'] as const).map((mode) => (
+          {OFFERED.map((mode) => (
             <GameTile
               key={mode}
               mode={mode}
