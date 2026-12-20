@@ -41,7 +41,7 @@ export type Spot =
   | 'chimney' | 'window' | 'lady' | 'sky';
 
 export type Move = { type: 'use'; spot: Spot; item?: Thing } | { type: 'go'; to: RoomId } | { type: 'join'; a: Thing; b: Thing };
-export type Effect = 'no' | 'won' | 'change';
+export type Effect = 'no' | 'won' | 'change' | 'empty';
 
 export interface TheatreState {
   version: number;
@@ -114,6 +114,8 @@ const flag = (s: TheatreState, ...fs: Flag[]): TheatreState => ({ ...s, flags: [
 const take = (s: TheatreState, t: Thing): TheatreState => ({ ...s, at: { ...s.at, [t]: 'bag' }, bag: s.bag.includes(t) ? s.bag : [...s.bag, t] });
 const place = (s: TheatreState, t: Thing, p: Place): TheatreState => ({ ...s, at: { ...s.at, [t]: p }, bag: s.bag.filter((x) => x !== t) });
 const no = (s: TheatreState, say: string | null): Result => ({ state: s, say, fx: 'no' });
+/** There is nothing here, or nothing comes of it: the picture gives a small shake. */
+const empty = (s: TheatreState, say: string): Result => ({ state: s, say, fx: 'empty' });
 const ok = (state: TheatreState, say: string | null, fx?: Effect): Result => ({ state, say, fx });
 
 /** What happens by itself, once something has changed. */
@@ -220,7 +222,7 @@ const ROOM_OF: Partial<Record<Spot, RoomId>> = {
 
 export const PAGES = [
   '“Act One. A harbor, at night. He waits by his boat. She has lit the lamp for him; but its light goes past him, out over the edge of the stage, and finds the one person sitting up there in the dark.”',
-  '“Act Two. A forest, in a wind. Acorns fall like rain.” Somebody has underlined the last three words.',
+  '“Act Two. A forest, in a wind. Acorns fall like rain.” Somebody has underlined the last three words. “Then night, and no wind at all, and the ferns are full of little lights.”',
   '“Act Three. The rooftops, in the rain. One by one the fires go out. She is at her window. ‘I would climb down,’ she says, ‘if there were anybody to climb down to.’”',
   '“The Last Act.” The rest of the page is empty. In pencil, very small: “I have written them three places, and they are never in the same one. Perhaps it is the places that are wrong.”',
 ];
@@ -235,7 +237,7 @@ function use(s: TheatreState, spot: Spot, item?: Thing): Result {
     case 'chandelier':
       return no(s, 'Dusty glass, and no light in it.');
     case 'box':
-      if (where(s, 'anchor-heart') !== 'start') return no(s, 'The best seats in the house, and nobody in them now.');
+      if (where(s, 'anchor-heart') !== 'start') return empty(s, 'The best seats in the house, and nobody in them now.');
       if (!boxLit(s)) return no(s, beam(s) ? 'The little box beside the stage is black as a cupboard. The lighthouse beam goes everywhere but here.' : 'A little box beside the stage, the best seats in the house. It is so dark in there that you cannot see the chairs.');
       return ok(take(s, 'anchor-heart'), 'In the light from the stage you can see right into the box. In the front seat, as if it had come to watch, sits a small wooden heart with an anchor carved on it.');
 
@@ -290,7 +292,7 @@ function use(s: TheatreState, spot: Spot, item?: Thing): Result {
     case 'script':
       return script(s, item);
     case 'pot':
-      if (where(s, 'pot') !== 'start') return no(s, 'An empty place on the prop table, with a ring in the dust.');
+      if (where(s, 'pot') !== 'start') return empty(s, 'An empty stool, with a ring in the dust.');
       if (item) return other(s, item, 'the pot');
       return ok(take(s, 'pot'), 'A flower pot with a wad of green paper in it, folded small as a letter. Blotting paper, by the feel of it: it clings to your damp fingers, and the corner you touched uncurls. The tag says: “ONE VINE. KEEP DRY.”');
     case 'stage-door':
@@ -299,14 +301,14 @@ function use(s: TheatreState, spot: Spot, item?: Thing): Result {
 
     // ---- The dressing room ----
     case 'trunk':
-      if (where(s, 'silk') !== 'start') return no(s, 'A costume trunk. Mothballs, a crown, one boot.');
+      if (where(s, 'silk') !== 'start') return empty(s, 'A costume trunk. Mothballs, a crown, one boot.');
       if (item) return other(s, item, 'the trunk');
       return ok(take(s, 'silk'), 'Under a crown and one boot lies a long piece of blue silk. Hold it up to your eyes, and the whole room goes to moonlight.');
     case 'table':
       return no(s, 'A dressing table: grease paint, a jar of cold cream, a small mirror on a stand, and a snow globe.');
     case 'jar':
       if (where(s, 'jar') !== 'start') return { state: s, say: null };
-      return ok(take(s, 'jar'), 'A cold cream jar, with a lid that screws. Scraped clean. Somebody has punched tiny holes in the lid.');
+      return ok(take(s, 'jar'), 'A cold cream jar, with a lid that screws. Scraped clean. Somebody has punched tiny holes in the lid, as if whatever they kept in it had to breathe.');
     case 'mirror':
       if (where(s, 'mirror') !== 'start') return { state: s, say: null };
       return ok(take(s, 'mirror'), 'A round mirror on a brass stand. It swivels.');
@@ -328,7 +330,7 @@ function use(s: TheatreState, spot: Spot, item?: Thing): Result {
       return ok(take(s, t), t === 'lamp-heart' ? 'You fish it out of the soot and wipe it on your sleeve: a small wooden heart, with a lamp carved on it.' : `You lift the ${THING_NAMES[t]} out of the heap and dust it off.`);
     }
     case 'brush':
-      if (where(s, 'brush') !== 'start') return no(s, 'Pots of paint. Only the brass was still wet.');
+      if (where(s, 'brush') !== 'start') return empty(s, 'Pots of paint. Only the brass was still wet.');
       if (item) return other(s, item, 'the paint pots');
       return ok(take(s, 'brush'), 'The scene painter’s corner. Every pot has dried out but one: a bright, brassy yellow, with a brush standing in it. You take the brush.');
     case 'paints':
@@ -346,7 +348,7 @@ function use(s: TheatreState, spot: Spot, item?: Thing): Result {
     case 'beach':
       if (item === 'sandbag') return has(s, 'sand') ? no(s, 'It is full.') : ok(flag(s, 'sand'), 'You kneel down and fill the bag, handful by handful. It is real sand, cold and damp. It should not be. It is a painting.');
       if (item) return other(s, item, 'the sand');
-      return no(s, 'You run the sand through your fingers. It gets under your nails.');
+      return no(s, 'You scoop up a handful. You hold it out past the footlights, and it is still sand. You could carry off as much of this beach as you had something to put it in.');
     case 'sea':
       return no(s, item ? `You think about throwing the ${THING_NAMES[item]} in, and do not.` : s.night ? 'The sea is black, and breathes.' : 'The sea goes out much farther than the back wall of the theatre.');
     case 'oar':
@@ -373,7 +375,7 @@ function use(s: TheatreState, spot: Spot, item?: Thing): Result {
       if (item) return other(s, item, 'the lamp');
       return no(s, 'A great glass lens, and behind it an empty bracket, where a light should stand. It is not a big one. The lens does all the work.');
     case 'nest':
-      if (where(s, 'scissors') !== 'start') return no(s, 'A magpie’s nest, with nothing in it now but a button.');
+      if (where(s, 'scissors') !== 'start') return empty(s, 'A magpie’s nest, with nothing in it now but a button.');
       if (reach(s, 'L')) return item ? other(s, item, 'the nest') : ok(take(s, 'scissors'), 'You climb the paper vine, which creaks, up to the magpie’s nest. A button, a thimble, and a pair of silver scissors. You take the scissors and leave the rest.');
       if (item === 'oar') return no(s, 'Even with the oar you are a whole ladder short.');
       if (item) return other(s, item, 'the nest');
@@ -384,7 +386,7 @@ function use(s: TheatreState, spot: Spot, item?: Thing): Result {
       if (!has(s, 'acorns-down') || where(s, 'acorns') !== 'start') return { state: s, say: null };
       return ok(take(s, 'acorns'), 'You gather up a double handful of acorns. They rattle in your pocket.');
     case 'ferns':
-      if (!s.night) return no(s, 'Deep ferns. Cool, dark and quite empty, by day.');
+      if (!s.night) return no(s, 'Deep ferns. Far in, where it is darkest, something tiny lights up, and goes out again. It is waiting for something: the dark, perhaps.');
       if (s.weather !== 'calm') return no(s, 'Far down among the ferns a few small lights are hiding. They will not come out in this weather.');
       if (item === 'jar' && !has(s, 'fireflies')) return ok(flag(s, 'fireflies'), 'You hold the open jar still among the ferns, and wait. One comes, then five, then more than you can count. You put the lid on, gently. They do not seem to mind.');
       if (has(s, 'fireflies')) return no(s, 'There are just as many as before.');
@@ -440,6 +442,8 @@ const MIRROR_SAYS = ['The mirror is turned up the stage, toward the scenery.', '
 
 function mark(s: TheatreState, m: Mark, item?: Thing): Result {
   const there = onMark(s, m);
+  // Sand is sand, whichever bit of the beach she kneels on.
+  if (item === 'sandbag' && s.drop === 'harbor' && !there) return use(s, 'beach', item);
   if (item === 'pot' || item === 'mirror') {
     if (there) return no(s, 'There is something standing on that cross already.');
     const next = place(s, item, m);
@@ -485,7 +489,7 @@ function sailor(s: TheatreState, item?: Thing): Result {
 }
 
 function lady(s: TheatreState, item?: Thing): Result {
-  if (has(s, 'she-free')) return no(s, 'An empty window, with the curtain blowing.');
+  if (has(s, 'she-free')) return empty(s, 'An empty window, with the curtain blowing.');
   if (!reach(s, 'R')) return no(s, item === 'oar' ? 'You could knock on the sill with the oar. You could not climb it.' : 'High up on the right, at an attic window, sits a wooden woman in a lamplighter’s cape. Strings go up from her hands into the sky. You cannot reach her from here.');
   if (!has(s, 'she-heart')) {
     if (item === 'anchor-heart') return ok(flag(place(s, 'anchor-heart', 'gone'), 'she-heart'), 'It fits without a sound. Her hand closes on the sill. She leans out as far as her strings will let her, and looks down over the roofs for someone.');
@@ -516,7 +520,7 @@ function chimney(s: TheatreState, item?: Thing): Result {
     return no(s, 'The fire is out, and the bricks are wet. Something is wedged in the flue, farther down than your arm will go. Something small and wooden.');
   }
   if (heart === 'trap') return no(s, 'It is lying down there on a square of boards, out of reach. The boards look just like the ones you are standing on.');
-  return no(s, item === 'oar' ? 'There is nothing left in there but soot.' : s.trapOpen ? 'You look down the chimney, straight into the cellar of the theatre.' : 'An empty chimney, with a wooden bottom.');
+  return empty(s, item === 'oar' ? 'There is nothing left in there but soot.' : s.trapOpen ? 'You look down the chimney, straight into the cellar of the theatre.' : 'An empty chimney, with a wooden bottom.');
 }
 
 function company(s: TheatreState, item?: Thing): Result {
@@ -539,7 +543,7 @@ function company(s: TheatreState, item?: Thing): Result {
 
 /** An item tried on something it has nothing to do with. */
 function other(s: TheatreState, item: Thing, on: string): Result {
-  return no(s, `You try the ${thingName(s, item)} on ${on}. Nothing comes of it.`);
+  return empty(s, `You try the ${thingName(s, item)} on ${on}. Nothing comes of it.`);
 }
 
 // ---------------------------------------------------------------------------

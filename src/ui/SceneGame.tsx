@@ -5,7 +5,7 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { HintButton } from './HintButton';
-import { FULL, useCamera } from './motion';
+import { FULL, useCamera, useShake } from './motion';
 import type { Box } from './Systems';
 import { STAGE_H, STAGE_W } from './theme';
 
@@ -160,7 +160,7 @@ export function SceneGame({ def, s, held, message, seq, fx, reduced, notice, tim
     setLook(l);
     const at = l ? def.looks[l] : undefined;
     const res = at ? def.play(s, { type: 'use', spot: at.spot } as never) : null;
-    setCaption(at ? (res?.fx === 'no' && res.say) || at.plain : null);
+    setCaption(at ? ((res?.fx === 'no' || res?.fx === 'empty') && res.say) || at.plain : null);
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -191,7 +191,7 @@ export function SceneGame({ def, s, held, message, seq, fx, reduced, notice, tim
     if (p.spot) onMove({ type: 'use', spot: p.spot, item: held ?? undefined });
   };
   const places = def.placesIn(s).filter((p) => (look ? p.in === look : !p.in));
-  const shake = !reduced && fx === 'bang' ? `bang-${seq % 2}` : '';
+  useShake(svg, !reduced && (fx === 'bang' || fx === 'empty') ? `${seq}` : null, fx === 'bang');
   const hint = () => {
     const n = def.nextStep(s);
     return n ? { key: n.key, steps: n.say } : null;
@@ -201,7 +201,7 @@ export function SceneGame({ def, s, held, message, seq, fx, reduced, notice, tim
   return (
     <div class="game-frame house-frame">
       <div class="stage-wrap">
-        <svg ref={svg} key={s.room} class={`stage ${came.current.from} ${shake}`} viewBox={`${camera.x} ${camera.y} ${camera.w} ${camera.h}`} role="group" aria-label={def.roomName(s)}>
+        <svg ref={svg} key={s.room} class={`stage ${came.current.from}`} viewBox={`${camera.x} ${camera.y} ${camera.w} ${camera.h}`} role="group" aria-label={def.roomName(s)}>
           <g aria-hidden="true" pointer-events="none">
             <Scene s={s} id="scene" finale={finale} />
             <rect class="hour-light" x="0" y="0" width={STAGE_W} height={STAGE_H} style={{ fill: def.light(s, finale) }} />

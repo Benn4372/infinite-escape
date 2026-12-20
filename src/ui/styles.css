@@ -14,6 +14,8 @@
 
 * {
   box-sizing: border-box;
+  /* No colored box flashing over whatever she taps. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -465,24 +467,7 @@ button.item.used {
   gap: 12px;
 }
 
-.shake-0 {
-  animation: shake-a 120ms linear;
-}
-
-.shake-1 {
-  animation: shake-b 120ms linear;
-}
-
 @keyframes shake-a {
-  25% {
-    transform: translateX(-8px);
-  }
-  75% {
-    transform: translateX(8px);
-  }
-}
-
-@keyframes shake-b {
   25% {
     transform: translateX(-8px);
   }
@@ -781,6 +766,8 @@ button.tile-restart:hover:not(:disabled) {
 
 .game-frame {
   position: relative;
+  user-select: none;
+  -webkit-user-select: none;
   /* The room is 16:10 and the band under it 8% of the width: 0.705 of the width in all. */
   width: min(100vw, 141dvh);
   display: flex;
@@ -1402,28 +1389,6 @@ button.tile-restart:hover:not(:disabled) {
   to {
     opacity: 0;
   }
-}
-
-.stage.bang-0 {
-  animation: bang-0 600ms linear;
-}
-
-.stage.bang-1 {
-  animation: bang-1 600ms linear;
-}
-
-@keyframes bang-0 {
-  20% { translate: -9px 5px; }
-  40% { translate: 8px -5px; }
-  60% { translate: -5px 3px; }
-  80% { translate: 3px -2px; }
-}
-
-@keyframes bang-1 {
-  20% { translate: 9px 5px; }
-  40% { translate: -8px -5px; }
-  60% { translate: 5px 3px; }
-  80% { translate: -3px -2px; }
 }
 
 /* There is more to read here: along the bottom, over the floor, with the whole width to itself. */

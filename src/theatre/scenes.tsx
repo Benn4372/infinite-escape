@@ -113,7 +113,7 @@ function onStage(s: TheatreState): ScenePlace[] {
   if (s.drop === 'harbor')
     return [
       { label: 'The sea', box: { x: 100, y: 430, w: 1400, h: 170 }, spot: 'sea' },
-      { label: 'The sand', box: { x: 100, y: 780, w: 1400, h: 164 }, spot: 'beach' },
+      { label: 'The sand', box: { x: 100, y: 612, w: 1400, h: 332 }, spot: 'beach' },
       { label: has(s, 'he-free') ? 'A boat on the sand' : 'A sailor beside a boat', box: { x: 170, y: 500, w: 330, h: 300 }, look: 'sailor' },
       ...(where(s, 'oar') === 'start' ? [{ label: 'An oar, stuck in the sand', box: { x: 600, y: 520, w: 90, h: 300 }, spot: 'oar' }] : []),
       { label: 'A lighthouse', box: { x: 1180, y: 110, w: 240, h: 660 }, look: 'lighthouse' },

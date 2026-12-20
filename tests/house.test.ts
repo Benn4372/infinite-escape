@@ -70,9 +70,8 @@ describe("the clockmaker's house", () => {
           : r < 0.56 && s.bag.length > 1 ? { type: 'join', a: pick(s.bag), b: pick(s.bag) }
           : use(pick(spots), rng() < 0.65 && s.bag.length ? pick(s.bag) : undefined);
         s = play(s, m).state;
-        // Nothing is ever in two places, or lost.
-        expect(new Set(s.bag).size).toBe(s.bag.length);
-        for (const t of s.bag) expect(where(s, t)).toBe('bag');
+        // Nothing is ever in two places, or lost. (A plain check: `expect` a million times over takes a minute.)
+        if (new Set(s.bag).size !== s.bag.length || s.bag.some((t) => where(s, t) !== 'bag')) throw new Error(`her bag is wrong after ${JSON.stringify(m)}: ${JSON.stringify(s)}`);
       }
       if (!s.won) longest.push(follow(s).steps.length);
     }
@@ -133,6 +132,15 @@ describe('what is done at one hour shows only later', () => {
       expect(tried.bag.includes('bride')).toBe(h === MIDNIGHT);
       if (h !== MIDNIGHT) expect(run(tried, hour(h), use('stick')).bag).toContain('candle');
     }
+  });
+});
+
+describe('an emptied spot', () => {
+  it('shakes instead of pretending there is something there', () => {
+    const s = started();
+    expect(play(s, use('door')).fx).toBe('no');
+    const took = run(s, use('lantern'));
+    expect(play(took, use('lantern')).fx).toBe('empty');
   });
 });
 

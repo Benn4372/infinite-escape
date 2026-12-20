@@ -62,8 +62,8 @@ describe('the last act', () => {
         const r = rng();
         const m: Move = r < 0.14 ? (nextStep(s)?.move as Move) : r < 0.34 ? go(pick(['seats', 'wings', 'stage', 'dressing', 'below'] as const)) : r < 0.38 && s.bag.length > 1 ? { type: 'join', a: pick(s.bag), b: pick(s.bag) } : use(pick(SPOTS), rng() < 0.5 && s.bag.length ? pick(s.bag) : undefined);
         s = play(s, m).state;
-        expect(new Set(s.bag).size).toBe(s.bag.length);
-        for (const t of THINGS) expect(s.bag.includes(t)).toBe(where(s, t) === 'bag');
+        // Nothing is ever in two places, or lost. (A plain check: `expect` a million times over takes a minute.)
+        if (new Set(s.bag).size !== s.bag.length || THINGS.some((t) => s.bag.includes(t) !== (where(s, t) === 'bag'))) throw new Error(`her bag is wrong after ${JSON.stringify(m)}: ${JSON.stringify(s)}`);
       }
       if (!s.won) {
         follow(s);
@@ -85,6 +85,21 @@ describe('the last act', () => {
     }
     expect([...keys]).toEqual(['sand', 'acorns', 'handle', 'wheel', 'chimney', 'nest', 'sailor', 'fireflies', 'beam', 'lady', 'snow']);
     expect(nextStep(s)).toBeNull();
+  });
+});
+
+describe('when nothing comes of it', () => {
+  it('a spot that has been emptied, or the wrong thing on it, shakes; looking at something does not', () => {
+    const s = run(newTheatre(), go('stage'), go('wings'));
+    expect(play(s, use('stage-door')).fx).toBe('no');
+    const took = run(s, use('pot'));
+    expect(play(took, use('pot')).fx).toBe('empty');
+    expect(play(took, use('script', 'pot')).fx).toBe('empty');
+  });
+
+  it('the bag fills anywhere on the beach, crosses and all', () => {
+    const s = run(newTheatre(), go('stage'), go('wings'), use('rope-forest'), go('stage'));
+    for (const spot of ['beach', 'mark-L', 'mark-C', 'mark-R'] as Spot[]) expect(has(run(s, use(spot, 'sandbag')), 'sand')).toBe(true);
   });
 });
 

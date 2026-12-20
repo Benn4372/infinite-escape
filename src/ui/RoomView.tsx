@@ -2,7 +2,7 @@ import { useRef } from 'preact/hooks';
 import { isDark, partKey, isGone } from '../core/play';
 import { DARK_TEXT, type GameAction } from '../core/state';
 import type { Lock, Room, RoomObject, RoomState } from '../core/types';
-import { lockSpot, UnlockEffect, useCamera } from './motion';
+import { lockSpot, UnlockEffect, useCamera, useShake } from './motion';
 import { artStateFor } from './artState';
 import { ladderUp, passagesIn } from './Passages';
 import { groundFirst, ScenePainting } from './AreaPicture';
@@ -33,8 +33,8 @@ interface Props {
   /** Locks playing their opening animation. */
   unlocking: Lock[];
   reduced: boolean;
-  /** A shake class after a wrong try. */
-  shake: string;
+  /** Changes each time nothing came of a click, which shakes the picture; null otherwise. */
+  shake: string | null;
 }
 
 function activate(handler: () => void) {
@@ -105,6 +105,7 @@ function RoomPickups({ room, rs, o, b }: { room: Room; rs: RoomState; o: RoomObj
 export function RoomView({ room, rs, dispatch, arrivedFrom, camera, focusLayers, focused, onBack, fresh, unlocking, reduced, shake }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const view = useCamera(svg, camera, reduced);
+  useShake(svg, shake);
   const area = room.areas.find((a) => a.id === rs.currentArea);
   if (!area) return null;
   // Things on the open floor first: furniture is drawn (and clicked) over them.
@@ -119,7 +120,7 @@ export function RoomView({ room, rs, dispatch, arrivedFrom, camera, focusLayers,
   const doorway = passages[0]?.box;
 
   return (
-    <svg ref={svg} class={`stage ${anim} ${shake}`} key={area.id} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label={`Room ${room.roomNumber}`}>
+    <svg ref={svg} class={`stage ${anim}`} key={area.id} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} role="group" aria-label={`Room ${room.roomNumber}`}>
       {/* Wall, skirting and floor */}
       <Backdrop id="room" scheme={schemeFor(room.roomNumber, area.column, area.floor)} x={0} w={STAGE_W} floorY={FLOOR_Y} h={STAGE_H} />
 

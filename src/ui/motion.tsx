@@ -124,6 +124,18 @@ export function useCamera(svg: RefObject<SVGSVGElement | null>, target: Box, red
   return move ? FULL : cam;
 }
 
+/**
+ * A small shake when nothing comes of a click, or a hard one for a bang. Played
+ * on the element itself, so it never disturbs the slide a room comes in with.
+ */
+export function useShake(el: RefObject<SVGSVGElement | null>, key: string | null, hard = false): void {
+  useEffect(() => {
+    if (!key) return;
+    const by = hard ? [9, -8, 6, -4, 2] : [5, -4, 2];
+    el.current?.animate?.({ translate: ['0px 0px', ...by.map((x, i) => `${x}px ${hard ? (i % 2 ? -4 : 4) : 0}px`), '0px 0px'] }, { duration: hard ? 600 : 200 });
+  }, [key]);
+}
+
 /** Puts a lock back as it was before it opened, with whatever it held still shut. */
 function rollback(room: Room, rs: RoomState, ids: LockId[]): RoomState {
   let s: RoomState = { ...rs, openedLocks: rs.openedLocks.filter((id) => !ids.includes(id)) };

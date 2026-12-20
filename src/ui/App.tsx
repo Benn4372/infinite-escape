@@ -89,7 +89,8 @@ function newSeed(): number {
 function Stage({ state, rs: real, room, dispatch, arrivedFrom, reduced }: { state: GameState; rs: RoomState; room: Room; dispatch: (a: GameAction) => void; arrivedFrom: Arrival; reduced: boolean }) {
   const motion = useMotion(room, real, reduced);
   const close = useCloseUp(state, motion.rs, dispatch);
-  const shake = state.ui.lastOutcome === 'wrong' && !reduced ? `shake-${state.ui.messageSeq % 2}` : '';
+  const nothing = state.ui.lastOutcome === 'wrong' || state.ui.lastOutcome === 'nothing';
+  const shake = nothing && !reduced ? `${state.ui.messageSeq}` : null;
   return (
     <>
       <RoomView

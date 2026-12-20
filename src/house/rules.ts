@@ -40,7 +40,7 @@ export type Move =
   | { type: 'turn'; i: number };
 
 /** Something to see or hear besides the words. */
-export type Effect = 'shot' | 'bang' | 'hour' | 'won' | 'no';
+export type Effect = 'shot' | 'bang' | 'hour' | 'won' | 'no' | 'empty';
 
 export interface HouseState {
   version: number;
@@ -235,6 +235,8 @@ function join(s: HouseState, a: Thing, b: Thing): Result {
 }
 
 const no = (s: HouseState, say: string | null): Result => ({ state: s, say, fx: 'no' });
+/** There is nothing here, or nothing comes of it: the picture gives a small shake. */
+const empty = (s: HouseState, say: string): Result => ({ state: s, say, fx: 'empty' });
 const ok = (state: HouseState, say: string | null, fx?: Effect): Result => ({ state, say, fx });
 
 /** Fire without matches: noon sun through the lens, under the glass roof. */
@@ -304,7 +306,7 @@ function use(s: HouseState, spot: Spot, item?: Thing): Result {
     case 'stick':
       return stick(s, item);
     case 'lantern':
-      if (where(s, 'lantern') !== 'start') return no(s, 'An empty hook.');
+      if (where(s, 'lantern') !== 'start') return empty(s, 'An empty hook.');
       if (item) return other(s, item, 'the lantern');
       return ok(take(s, 'lantern'), 'You unhook the lantern. There is oil in it. The matchbox beside it is empty.');
     case 'hall-window':
@@ -323,7 +325,7 @@ function use(s: HouseState, spot: Spot, item?: Thing): Result {
       if (!shows(s, 'lower') || where(s, 'turps') !== 'start') return { state: s, say: null };
       return ok(take(s, 'turps'), 'A bottle with a paint-stained rag stuffed in its neck. It makes your eyes water.');
     case 'horn':
-      if (where(s, 'horn') !== 'start') return no(s, 'An empty nail.');
+      if (where(s, 'horn') !== 'start') return empty(s, 'An empty nail.');
       if (item) return other(s, item, 'the horn');
       return ok(take(s, 'horn'), 'A little horn with a wooden stopper. Something inside it runs like sand. You put a few grains on your palm: black, and they smell of New Year’s Eve.');
     case 'cushion':
@@ -339,11 +341,11 @@ function use(s: HouseState, spot: Spot, item?: Thing): Result {
       if (item) return other(s, item, 'the stone finger');
       return ok(place(mark(s, 'shot', MIDNIGHT), 'arrow', 'portrait', MIDNIGHT), 'The stone finger clicks down. The string sings, the arrow goes past your ear and out through the open door, and something in the hall goes THOCK.', 'shot');
     case 'arrow':
-      if (where(s, 'arrow') !== 'start') return no(s, 'His hands are empty.');
+      if (where(s, 'arrow') !== 'start') return empty(s, 'His hands are empty.');
       return no(s, 'A brass arrow with a feathered tail, and a small square hole right through the middle of it. The string is drawn back hard against it: you cannot pull it free. One stone finger holds the string.');
     case 'string':
       if (!shows(s, 'shot')) return no(s, 'Stretched tight as a wire. You cannot get a finger behind it.');
-      if (where(s, 'string') !== 'start') return no(s, 'A bow with no string.');
+      if (where(s, 'string') !== 'start') return empty(s, 'A bow with no string.');
       if (item) return other(s, item, 'the bowstring');
       return ok(take(s, 'string'), 'Now that it is slack, the string unhooks from the bow. It is long, and strong enough to hang a piano from.');
     case 'cupid':
@@ -367,9 +369,9 @@ function use(s: HouseState, spot: Spot, item?: Thing): Result {
     case 'shadow':
       return no(s, s.hour !== EVENING ? 'A wall of square wooden panels, dozens of them, all alike.' : shadowRight(s) ? 'The scraps have made a woman, as clear as a portrait, reaching out. Her fingertip rests on one panel.' : 'The low sun throws the hanging things onto the paneling, huge and black. They make no sense. Almost.');
     case 'wrong-panel':
-      return no(s, item ? `You tap the panel with the ${THING_NAMES[item]}. Solid.` : 'You knock. Solid. There must be forty of these.');
+      return empty(s, item ? `You tap the panel with the ${THING_NAMES[item]}. Solid.` : 'You knock. Solid. There must be forty of these.');
     case 'panel':
-      if (shows(s, 'panel')) return no(s, where(s, 'candle') === 'start' ? 'A narrow space behind the panel.' : 'A narrow space behind the panel, empty now.');
+      if (shows(s, 'panel')) return empty(s, 'A narrow space behind the panel, empty now.');
       return ok(mark(s, 'panel'), 'This one sounds different. You press, and it swings in. Behind it, upright in the dust, stands a tall white candle.');
     case 'candle':
       if (!shows(s, 'panel') || where(s, 'candle') !== 'start') return { state: s, say: null };
@@ -431,7 +433,7 @@ function portrait(s: HouseState, item?: Thing): Result {
     return ok(take(s, 'arrow'), 'You work the arrow loose. It has gone through the blue sky, and a flake of blue comes away with it. Underneath, the sky is black. There is a star in it.');
   }
   if (item === 'turps') {
-    if (shows(s, 'clean')) return no(s, 'There is no more blue to wipe away.');
+    if (shows(s, 'clean')) return empty(s, 'There is no more blue to wipe away.');
     return ok(mark(s, 'clean'), 'You wipe, and the blue comes off on the rag. Under it is a black sky full of stars, and in the middle of it a dark sun with a ring of fire. Under that sky the two of them are holding hands.');
   }
   if (item === 'lens') return no(s, shows(s, 'clean') ? 'In the corner, tiny: “Noon.”' : 'Through the lens you can see the blue was brushed on thick, long after the rest, by someone in a hurry.');
@@ -456,7 +458,7 @@ function stick(s: HouseState, item?: Thing): Result {
   const gone = burned(s);
   if (shows(s, 'burn') && gone === 3) {
     if (where(s, 'bride') === 'start') return ok(take(s, 'bride'), 'The last of the wax has run away, and there she stands: a little porcelain woman in a yellow dress, one hand held out. You lift her free.');
-    return no(s, 'A pool of wax, and a burnt-out wick.');
+    return empty(s, 'A pool of wax, and a burnt-out wick.');
   }
   if (gone === 2) return no(s, 'The wax has burned down to her waist. A little porcelain woman, held fast by the skirts. You dare not pull. The candle needed longer, and there is no more day.');
   if (gone === 1) return no(s, 'The wax has burned away from a tiny porcelain face with its eyes shut. The rest of her is still inside.');
@@ -485,7 +487,7 @@ function cushion(s: HouseState, item?: Thing): Result {
     return no(s, dish ? 'A gray cat, fast asleep, curled up in a round dish that is much too small for it. You can see a rim of silver. You try to slide it out. The cat gets heavier. Then a door creaks somewhere, and for a second every hair on it stands on end.' : 'A gray cat, asleep on a bare cushion. It looks put out, even asleep.');
   }
   if (pos === 'drinking') return no(s, item ? 'The cat growls without lifting its nose from the milk.' : dish ? 'A gray cat, drinking milk from a round dish. It growls at your hand without stopping.' : 'The gray cat sits in front of an empty place on its cushion, and looks at you.');
-  return no(s, dish ? (s.hour === MIDNIGHT ? 'The cushion is empty. The cat is out, and so is the dish.' : 'A dish of milk, full to the brim, and no cat. You would only spill it.') : 'A cushion covered in gray hairs.');
+  return (dish ? no : empty)(s, dish ? (s.hour === MIDNIGHT ? 'The cushion is empty. The cat is out, and so is the dish.' : 'A dish of milk, full to the brim, and no cat. You would only spill it.') : 'A cushion covered in gray hairs.');
 }
 
 function gun(s: HouseState, spot: Spot, item?: Thing): Result {
@@ -510,7 +512,7 @@ function gun(s: HouseState, spot: Spot, item?: Thing): Result {
 
 /** An item tried on something it has nothing to do with. */
 function other(s: HouseState, item: Thing, on: string): Result {
-  return no(s, `You try the ${THING_NAMES[item]} on ${on}. Nothing comes of it.`);
+  return empty(s, `You try the ${THING_NAMES[item]} on ${on}. Nothing comes of it.`);
 }
 
 // ---------------------------------------------------------------------------
