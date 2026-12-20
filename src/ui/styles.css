@@ -656,9 +656,9 @@ button.item.used {
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 20px;
-  width: min(1000px, 100%);
+  width: min(1200px, 100%);
 }
 
 .game-tile {
@@ -859,6 +859,8 @@ button.tile-restart:hover:not(:disabled) {
 
 .frame-notice {
   position: absolute;
+  /* It lies over the picture: what is under it can still be clicked. */
+  pointer-events: none;
   top: 12%;
   left: 50%;
   transform: translateX(-50%);
@@ -1546,5 +1548,119 @@ button.tile-restart:hover:not(:disabled) {
 
 .reduced-motion .sandbag,
 .reduced-motion .trap-wheel {
+  transition: none;
+}
+
+/* Next Door: two bags, and what moves. */
+.inventory-band.two-bags {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: stretch;
+}
+
+.two-bags > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.two-bags > div:first-child {
+  border-right: 4px solid #120c07;
+}
+
+.dark-side {
+  mix-blend-mode: multiply;
+  transition: opacity 700ms ease-in-out;
+}
+
+.knob {
+  transition: transform 1200ms ease-in-out;
+}
+
+.drum.fast {
+  animation-duration: 500ms;
+}
+
+.heat {
+  animation: heat 1600ms ease-in-out infinite alternate;
+}
+
+@keyframes heat {
+  from {
+    opacity: 0.35;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 0.85;
+    transform: translateY(-6px);
+  }
+}
+
+.drip {
+  animation: drip 2200ms ease-in infinite;
+}
+
+@keyframes drip {
+  70%,
+  100% {
+    transform: translateY(440px);
+    opacity: 0;
+  }
+}
+
+.note {
+  animation: note 1900ms ease-out infinite;
+}
+
+@keyframes note {
+  from {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-70px);
+    opacity: 0;
+  }
+}
+
+.groove {
+  animation: groove 500ms steps(2) infinite;
+}
+
+@keyframes groove {
+  to {
+    opacity: 0.2;
+  }
+}
+
+.steam {
+  animation: steam 3600ms ease-in-out infinite alternate;
+}
+
+@keyframes steam {
+  from {
+    opacity: 0.35;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 0.8;
+    transform: translateY(-40px);
+  }
+}
+
+.reduced-motion .heat,
+.reduced-motion .drip,
+.reduced-motion .note,
+.reduced-motion .groove {
+  animation: none;
+}
+
+.reduced-motion .steam {
+  animation: none;
+  opacity: 0.3;
+}
+
+.reduced-motion .dark-side,
+.reduced-motion .knob {
   transition: none;
 }

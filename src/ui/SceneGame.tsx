@@ -31,6 +31,8 @@ export interface ScenePlace {
   move?: SceneMove;
   /** Only there when looking closer at this. */
   in?: string;
+  /** Rooms with two people in them: whose spot this is. Only what that one carries can be used on it. */
+  side?: string;
 }
 
 /** What every hand-made room's state has. */
@@ -73,6 +75,10 @@ export interface SceneDef<S extends SceneState = SceneState> {
   light: (s: S, finale: number) => string;
   thingName: (s: S, t: string) => string;
   ThingArt: ComponentType<{ thing: string; s: S }>;
+  /** Two people at once: each with a bag of their own, under their own half of the picture. */
+  sides?: { names: [string, string]; labels: [string, string]; of: (s: S, t: string) => string | null };
+  /** Said once, when the room is entered for the first time. */
+  intro?: string;
   /** The ending, part by part. */
   finale: { camera: Box; ms: number; caption?: string }[];
 }
@@ -121,10 +127,10 @@ interface Props {
   onDone: () => void;
 }
 
-export function SceneGame({ def, s, held, message, seq, fx, reduced, notice, time, onMove, onHold, onMenu, onDone }: Props) {
+export function SceneGame({ def, s, held: inHand, message, seq, fx, reduced, notice, time, onMove, onHold, onMenu, onDone }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [look, setLook] = useState<string | null>(null);
-  const [caption, setCaption] = useState<string | null>(null);
+  const [caption, setCaption] = useState<string | null>(() => (def.intro && JSON.stringify(s) === JSON.stringify(def.start()) ? def.intro : null));
   const [finale, setFinale] = useState(0);
 
   // The words for what she just did take the place of the caption.
@@ -165,7 +171,7 @@ export function SceneGame({ def, s, held, message, seq, fx, reduced, notice, tim
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || s.won) return;
-      if (held) onHold(held);
+      if (inHand) onHold(inHand);
       else step(null);
     };
     window.addEventListener('keydown', onKey);
@@ -180,6 +186,8 @@ export function SceneGame({ def, s, held, message, seq, fx, reduced, notice, tim
   const camera = useCamera(svg, finale ? (def.finale[finale - 1]?.camera ?? FULL) : at && at.room === s.room ? at.camera : FULL, reduced);
   const touch = (p: ScenePlace) => {
     if (s.won) return;
+    // What one of them is holding is no use to the other.
+    const held = inHand && p.side && def.sides && def.sides.of(s, inHand) !== p.side ? null : inHand;
     if (p.look) return step(p.look);
     if (p.move && (!held || !p.spot || def.anyHand?.(p, held))) {
       if (p.move.type === 'go') {
@@ -197,6 +205,19 @@ export function SceneGame({ def, s, held, message, seq, fx, reduced, notice, tim
     return n ? { key: n.key, steps: n.say } : null;
   };
   const { Scene, Glow, ThingArt } = def;
+  const bag = (things: string[], label: string) => (
+    <ul class="inventory" aria-label={label}>
+      {things.map((t) => (
+        <li key={t}>
+          <button class={`slot ${inHand === t ? 'held' : ''}`} data-thing={t} aria-label={def.thingName(s, t)} aria-pressed={inHand === t} onClick={() => (inHand && inHand !== t ? onMove({ type: 'join', a: inHand, b: t }) : onHold(t))}>
+            <svg viewBox="-60 -40 120 80" aria-hidden="true">
+              <ThingArt thing={t} s={s} />
+            </svg>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <div class="game-frame house-frame">
@@ -235,21 +256,15 @@ export function SceneGame({ def, s, held, message, seq, fx, reduced, notice, tim
         )}
         {notice && <p class="frame-notice">{notice}</p>}
       </div>
-      <div class="inventory-band">
-        {s.bag.length > 0 && (
-          <ul class="inventory" aria-label="What you are carrying">
-            {s.bag.map((t) => (
-              <li key={t}>
-                <button class={`slot ${held === t ? 'held' : ''}`} data-thing={t} aria-label={def.thingName(s, t)} aria-pressed={held === t} onClick={() => (held && held !== t ? onMove({ type: 'join', a: held, b: t }) : onHold(t))}>
-                  <svg viewBox="-60 -40 120 80" aria-hidden="true">
-                    <ThingArt thing={t} s={s} />
-                  </svg>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {def.sides ? (
+        <div class="inventory-band two-bags">
+          {def.sides.names.map((side, i) => (
+            <div key={side}>{bag(s.bag.filter((t) => def.sides?.of(s, t) === side), def.sides?.labels[i] ?? '')}</div>
+          ))}
+        </div>
+      ) : (
+        <div class="inventory-band">{s.bag.length > 0 && bag(s.bag, 'What you are carrying')}</div>
+      )}
     </div>
   );
 }

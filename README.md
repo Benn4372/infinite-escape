@@ -1,13 +1,15 @@
 # Infinite Escape
 
 A browser point-and-click escape room game. Built as a gift; runs entirely in
-the browser with no server. The home screen offers three games as picture tiles,
+the browser with no server. The home screen offers four games as picture tiles,
 each showing its first screen:
 
 - **The Clockmaker's House**: one hand-made house of four rooms, with one long
   puzzle running through it.
 - **The Last Act**: a hand-made old theatre, where whatever is set on the stage
   is real.
+- **Next Door**: a hand-made pair of apartments, seen from both sides of the wall
+  between them.
 - **Infinite**: a new, fair, generated house every time you escape, spread
   over two to four floors.
 
@@ -43,7 +45,17 @@ boards stays there when the scenery changes.
 [docs/the-last-act.md](docs/the-last-act.md) explains the design and the whole
 route (it gives everything away); `tests/theatre.test.ts` checks it.
 
-Both hand-made rooms are played in `src/ui/SceneGame.tsx` (camera, captions, bag,
+## Next Door
+
+`src/nextdoor/`. Two apartments with one wall between them, both on screen at
+once, and two neighbors who have never met. She plays both. Whatever one does to
+the wall, the pipes, the fuse or the air, the other one gets.
+[docs/next-door.md](docs/next-door.md) explains the design and the whole route (it
+gives everything away); `tests/nextdoor.test.ts` checks it.
+
+## How the hand-made rooms are played
+
+All three are played in `src/ui/SceneGame.tsx` (camera, captions, bag,
 ending). A room describes itself in a `SceneDef`: its rules, its picture, its
 spots and its ending. To add one: write its folder, its `SceneDef`, and a line
 each in `HAND_MADE` (`src/core/state.ts`) and `SCENES` (`src/ui/App.tsx`).
@@ -307,8 +319,8 @@ differ, and `tests/clickable.test.ts` checks that everything there is to take ha
 a spot to click.
 
 To see a hand-made room played to the end with real clicks, run this in the
-browser's console on the home screen (`src/dev/playScene.ts`; `'house'` or
-`'theatre'`):
+browser's console on the home screen (`src/dev/playScene.ts`; `'house'`,
+`'theatre'` or `'nextdoor'`):
 
 ```js
 await (await import('/src/dev/playScene.ts')).playScene('theatre')
@@ -349,10 +361,11 @@ src/core/       rng.ts (seeded PRNG), types.ts, play.ts (room rules), state.ts (
 src/generator/  generate.ts, solver.ts, params.ts (how big and hard a house is)
 src/house/      the Clockmaker's House: rules, scenes, things
 src/theatre/    the Last Act: rules, scenes, things
+src/nextdoor/   Next Door: rules, scenes, things
 src/mechanics/  registry with the version each mechanic was introduced in
 src/save/       saveService.ts
 src/ui/         App (home screen), RoomView, CloseUp, Puzzles, HintButton, Papers (photo, plan), AreaPicture, ObjectArt, ClueView, theme, styles.css
-tests/          fuzz, generator (determinism and mutation), house-layouts, hints, state and save, house, theatre, camera, theme contrast
+tests/          fuzz, generator (determinism and mutation), house-layouts, hints, state and save, house, theatre, nextdoor, camera, theme contrast
 ```
 
 `core`, `generator`, `levels` and `mechanics` import nothing from `ui`, so they run in

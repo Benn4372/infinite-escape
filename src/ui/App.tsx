@@ -4,6 +4,7 @@ import type { Room } from '../core/types';
 import { generateRoom } from '../generator/generate';
 import { hintFor } from '../core/hints';
 import { HOUSE } from '../house/def';
+import { NEXT_DOOR } from '../nextdoor/def';
 import { THEATRE } from '../theatre/def';
 import { SceneGame, type SceneDef } from './SceneGame';
 import { AreaPicture } from './AreaPicture';
@@ -24,7 +25,7 @@ function formatTime(ms: number): string {
 
 /** Each game's first screen, drawn once for the home screen's tiles. */
 const PREVIEW_SEED = 7;
-const SCENES: Record<HandMade, SceneDef<any>> = { house: HOUSE, theatre: THEATRE };
+const SCENES: Record<HandMade, SceneDef<any>> = { house: HOUSE, theatre: THEATRE, nextdoor: NEXT_DOOR };
 let preview: Room | null = null;
 function Preview({ mode }: { mode: Mode }) {
   if (isHandMade(mode)) {
@@ -67,6 +68,7 @@ function GameTile({ mode, title, blurb, progress, onOpen, onRestart }: { mode: M
 const BLURBS: Record<HandMade, string> = {
   house: 'One house, one long puzzle. Take your time with it.',
   theatre: 'An old theatre, and a play that was never finished.',
+  nextdoor: 'Two apartments, one wall, and two people who have never met.',
 };
 
 /** Where she is in a game, for its tile: null when it has not been started. */
@@ -238,7 +240,7 @@ export function App() {
     return (
       <main class={`${rootClass} title-screen home`} style={rootStyle}>
         <div class="tiles">
-          {(['house', 'theatre'] as const).map((mode) => (
+          {(['house', 'theatre', 'nextdoor'] as const).map((mode) => (
             <GameTile
               key={mode}
               mode={mode}

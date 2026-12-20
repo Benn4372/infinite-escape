@@ -3,6 +3,7 @@
 // screen (README, "Run it").
 
 import { HOUSE } from '../house/def';
+import { NEXT_DOOR } from '../nextdoor/def';
 import { THEATRE } from '../theatre/def';
 import type { SceneDef, SceneMove, SceneState } from '../ui/SceneGame';
 
@@ -30,13 +31,14 @@ async function click(find: () => Element | null | undefined, what: string): Prom
   throw new Error(`nothing to click: ${what}`);
 }
 
-export async function playScene(which: 'house' | 'theatre', stopWhen?: (s: any) => boolean): Promise<{ ok: boolean; moves: number; said: string[]; stuck?: string }> {
-  const def = (which === 'house' ? HOUSE : THEATRE) as SceneDef<any>;
+export async function playScene(which: 'house' | 'theatre' | 'nextdoor', stopWhen?: (s: any) => boolean): Promise<{ ok: boolean; moves: number; said: string[]; stuck?: string }> {
+  const def = { house: HOUSE, theatre: THEATRE, nextdoor: NEXT_DOOR }[which] as SceneDef<any>;
   const $ = (q: string) => document.querySelector(q);
   const said: string[] = [];
   let s: SceneState = def.start();
   let moves = 0;
   try {
+    $(`.tile-face[data-game="${which}"]`)?.scrollIntoView({ block: 'center' });
     await click(() => $(`.tile-face[data-game="${which}"]`), 'the tile');
     while (!s.won) {
       if (stopWhen?.(s)) return { ok: true, moves, said };
@@ -49,6 +51,7 @@ export async function playScene(which: 'house' | 'theatre', stopWhen?: (s: any) 
         if (held() !== m.a) await click(() => $(`[data-thing="${m.a}"]`), `${m.a}`);
         await click(() => $(`[data-thing="${m.b}"]`), `${m.b}`);
       } else {
+        // What the other one is holding does not count, so it can stay in hand; but a click to put it down is what she would do.
         if (held() !== item) await click(() => $(`[data-thing="${item ?? held()}"]`), `bag: ${item}`);
         // Not here? Step back, or look closer at whatever it is part of.
         if (!$(target)) {
@@ -71,7 +74,8 @@ export async function playScene(which: 'house' | 'theatre', stopWhen?: (s: any) 
       if (line && said.at(-1) !== line) said.push(line);
       // Her bag on screen must be what the rules say she has.
       const bag = [...document.querySelectorAll('[data-thing]')].map((x) => x.getAttribute('data-thing')).join();
-      if (bag !== s.bag.join()) throw new Error(`after ${JSON.stringify(m)} the bag is ${bag}, not ${s.bag.join()}`);
+      const want = def.sides ? def.sides.names.flatMap((side) => s.bag.filter((t) => def.sides?.of(s, t) === side)).join() : s.bag.join();
+      if (bag !== want) throw new Error(`after ${JSON.stringify(m)} the bag is ${bag}, not ${want}`);
     }
     for (let i = 0; i < 500; i++) {
       if ($('.escaped-screen')) return { ok: true, moves, said };
