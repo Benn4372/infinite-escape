@@ -123,6 +123,8 @@ button:disabled {
 
 .notice {
   background: var(--light);
+  /* Its own colour: on the home screen the text around it is light too. */
+  color: var(--dark);
   border-left: 4px solid var(--dark);
   padding: 8px 12px;
   margin: 0;
@@ -661,10 +663,14 @@ button.item.used {
   width: min(1200px, 100%);
 }
 
+/* Each tile takes two rows of the grid (the card, then its Start over link),
+   shared with the tiles beside it, so the cards in a row are all one height
+   even when one description runs to an extra line. */
 .game-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 6px;
 }
 
 button.tile-face {
@@ -718,7 +724,7 @@ button.tile-face:hover:not(:disabled) {
 }
 
 button.tile-restart {
-  align-self: flex-end;
+  justify-self: end;
   background: transparent;
   color: var(--light);
   border-color: transparent;
