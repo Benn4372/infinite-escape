@@ -1,8 +1,9 @@
-# Infinite Escape
+# Rooms for Two
 
-A browser point-and-click escape room game. Built as a gift; runs entirely in
-the browser with no server. The home screen offers four games as picture tiles,
-each showing its first screen:
+A collection of hand-made, point-and-click escape rooms for the browser, built as
+a gift; it runs entirely in the browser with no server. Every room has a couple
+in it, kept apart, and every one is meant to be solved together. The home screen
+shows the rooms as picture tiles, each showing its first screen:
 
 - **The Clockmaker's House**: one hand-made house of four rooms, with one long
   puzzle running through it.
@@ -10,8 +11,14 @@ each showing its first screen:
   is real.
 - **The Darkroom**: a hand-made photographer's studio, with three locks on the
   front door and a light switch that changes everything.
-- **Infinite**: a new, fair, generated house every time you escape, spread
-  over two to four floors.
+- **The Dead Letter Office**: a post office after closing time, where every
+  puzzle is a trace that writing really leaves behind.
+
+The site used to be called Infinite Escape, after its generated rooms. Those are
+set aside for now (`SHOW_INFINITE` in `src/ui/App.tsx`), along with Next Door
+(`OFFERED`); their code, tests and saved progress are all kept, and the save keys
+still carry the old name so that nobody loses a game. The repository and its web
+address keep the old name too.
 
 Each game keeps its own progress in the one save, so switching between them
 loses nothing.
@@ -44,6 +51,16 @@ weather machines in the wings make real weather, and whatever stands on the
 boards stays there when the scenery changes.
 [docs/the-last-act.md](docs/the-last-act.md) explains the design and the whole
 route (it gives everything away); `tests/theatre.test.ts` checks it.
+
+## The Dead Letter Office
+
+`src/letters/`. A small-town post office in 1912, after closing time, and a year of
+letters between two people that were all returned to sender. Every puzzle is a real
+trace that writing leaves: a blotter keeps notes back to front, a typewriter ribbon
+keeps whatever was typed, a renamed street is still on old envelopes, and lemon juice
+shows only when warmed. [docs/the-dead-letter-office.md](docs/the-dead-letter-office.md)
+explains the design and the whole route (it gives everything away);
+`tests/letters.test.ts` checks it.
 
 ## The Darkroom
 
@@ -331,7 +348,7 @@ a spot to click.
 
 To see a hand-made room played to the end with real clicks, run this in the
 browser's console on the home screen (`src/dev/playScene.ts`; `'house'`,
-`'theatre'` or `'darkroom'`):
+`'theatre'`, `'darkroom'` or `'letters'`):
 
 ```js
 await (await import('/src/dev/playScene.ts')).playScene('theatre')
@@ -373,11 +390,12 @@ src/generator/  generate.ts, solver.ts, params.ts (how big and hard a house is)
 src/house/      the Clockmaker's House: rules, scenes, things
 src/theatre/    the Last Act: rules, scenes, things
 src/darkroom/   the Darkroom: rules, a file for each room, things
+src/letters/    the Dead Letter Office: rules, scenes
 src/nextdoor/   Next Door: rules, scenes, things
 src/mechanics/  registry with the version each mechanic was introduced in
 src/save/       saveService.ts
 src/ui/         App (home screen), RoomView, CloseUp, Puzzles, HintButton, Papers (photo, plan), AreaPicture, ObjectArt, ClueView, theme, styles.css
-tests/          fuzz, generator (determinism and mutation), house-layouts, hints, state and save, house, theatre, darkroom, nextdoor, camera, theme contrast
+tests/          fuzz, generator (determinism and mutation), house-layouts, hints, state and save, house, theatre, darkroom, letters, nextdoor, camera, theme contrast
 ```
 
 `core`, `generator`, `levels` and `mechanics` import nothing from `ui`, so they run in

@@ -5,6 +5,7 @@ import { generateRoom } from '../generator/generate';
 import { hintFor } from '../core/hints';
 import { DARKROOM } from '../darkroom/def';
 import { HOUSE } from '../house/def';
+import { LETTERS } from '../letters/def';
 import { NEXT_DOOR } from '../nextdoor/def';
 import { THEATRE } from '../theatre/def';
 import { SceneGame, type SceneDef } from './SceneGame';
@@ -26,9 +27,10 @@ function formatTime(ms: number): string {
 
 /** Each game's first screen, drawn once for the home screen's tiles. */
 const PREVIEW_SEED = 7;
-const SCENES: Record<HandMade, SceneDef<any>> = { house: HOUSE, theatre: THEATRE, nextdoor: NEXT_DOOR, darkroom: DARKROOM };
+const SCENES: Record<HandMade, SceneDef<any>> = { house: HOUSE, theatre: THEATRE, nextdoor: NEXT_DOOR, darkroom: DARKROOM, letters: LETTERS };
 /** The rooms on the home screen. Next Door is still here to be played from the code, but two playtests went badly, so it is not offered. */
-const OFFERED = ['house', 'theatre', 'darkroom'] as const;
+const OFFERED = ['house', 'theatre', 'darkroom', 'letters'] as const;
+const SHOW_INFINITE = false;
 let preview: Room | null = null;
 function Preview({ mode }: { mode: Mode }) {
   if (isHandMade(mode)) {
@@ -73,6 +75,7 @@ const BLURBS: Record<HandMade, string> = {
   theatre: 'An old theatre, and a play that was never finished.',
   nextdoor: 'Two apartments, one wall, and two people who have never met.',
   darkroom: 'A locked photographer’s studio, three locks, and one light switch.',
+  letters: 'A post office after closing time, and a year of letters that never arrived.',
 };
 
 /** Where she is in a game, for its tile: null when it has not been started. */
@@ -255,14 +258,15 @@ export function App() {
               onRestart={progress(mode) ? () => dispatch({ type: 'restart-scene', mode }) : null}
             />
           ))}
-          <GameTile
+          {/* Infinite is set aside for now: its code and any run in progress are kept. */}
+          {SHOW_INFINITE && <GameTile
             mode="infinite"
             title="Infinite"
             blurb="A new room every time, as many as you like."
             progress={progress('infinite')}
             onOpen={() => open('infinite')}
             onRestart={progress('infinite') ? () => dispatch({ type: 'new-run', runSeed: newSeed() }) : null}
-          />
+          />}
         </div>
         {notice && <p class="notice">{notice}</p>}
       </main>

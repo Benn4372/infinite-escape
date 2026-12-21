@@ -4,6 +4,7 @@
 
 import { DARKROOM } from '../darkroom/def';
 import { HOUSE } from '../house/def';
+import { LETTERS } from '../letters/def';
 import { NEXT_DOOR } from '../nextdoor/def';
 import { THEATRE } from '../theatre/def';
 import type { SceneDef, SceneMove, SceneState } from '../ui/SceneGame';
@@ -32,8 +33,8 @@ async function click(find: () => Element | null | undefined, what: string): Prom
   throw new Error(`nothing to click: ${what}`);
 }
 
-export async function playScene(which: 'house' | 'theatre' | 'nextdoor' | 'darkroom', stopWhen?: (s: any) => boolean): Promise<{ ok: boolean; moves: number; said: string[]; stuck?: string }> {
-  const def = { house: HOUSE, theatre: THEATRE, nextdoor: NEXT_DOOR, darkroom: DARKROOM }[which] as SceneDef<any>;
+export async function playScene(which: 'house' | 'theatre' | 'nextdoor' | 'darkroom' | 'letters', stopWhen?: (s: any) => boolean): Promise<{ ok: boolean; moves: number; said: string[]; stuck?: string }> {
+  const def = { house: HOUSE, theatre: THEATRE, nextdoor: NEXT_DOOR, darkroom: DARKROOM, letters: LETTERS }[which] as SceneDef<any>;
   const $ = (q: string) => document.querySelector(q);
   const said: string[] = [];
   let s: SceneState = def.start();
